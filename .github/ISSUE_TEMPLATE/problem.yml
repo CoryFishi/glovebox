@@ -1,0 +1,18 @@
+name: Something else is wrong
+description: A problem with the page or the connector for Claude, or an idea.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everything you write here is public.** Please leave out your full VIN and your license plate.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Which device and browser?
+      placeholder: Android phone with Chrome

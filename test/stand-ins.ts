@@ -1,0 +1,63 @@
+import { fakeDevice, type FakeAdapter } from './fake-bluetooth.ts';
+
+/** Takes the place of what a test can't use in a browser. Loaded into the page before everything else. */
+export interface StandIns {
+  plugIn(adapter: FakeAdapter): void;
+  /** What the page has copied. The real clipboard belongs to whoever runs the tests. */
+  copied: string;
+  /** Everything in the chosen folder, by path. */
+  files(): Promise<Record<string, string>>;
+  write(path: string, text: string): Promise<void>;
+}
+
+declare global {
+  interface Window {
+    standIns: StandIns;
+  }
+}
+
+/** A folder inside the browser, because the real picker is a window of the operating system. */
+const pick = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Cars', { create: true });
+
+async function* walk(folder: FileSystemDirectoryHandle, path = ''): AsyncGenerator<[path: string, file: File]> {
+  for await (const [name, entry] of folder.entries()) {
+    if (entry.kind === 'directory') yield* walk(entry as FileSystemDirectoryHandle, `${path}${name}/`);
+    else yield [path + name, await (entry as FileSystemFileHandle).getFile()];
+  }
+}
+
+// The browser's own empty start page gets this script too, but can't do any of it.
+if (isSecureContext) {
+  window.standIns = {
+    plugIn(adapter) {
+      const device = fakeDevice(adapter);
+      const bluetooth = { requestDevice: async () => device, getAvailability: async () => true };
+      Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: bluetooth });
+    },
+    copied: '',
+    async files() {
+      const found: Record<string, string> = {};
+      for await (const [path, file] of walk(await pick())) found[path] = await file.text();
+      return found;
+    },
+    async write(path, text) {
+      const [folder = '', file = ''] = path.split('/');
+      const handle = await (await (await pick()).getDirectoryHandle(folder, { create: true })).getFileHandle(file, { create: true });
+      const writer = await handle.createWritable();
+      await writer.write(text);
+      await writer.close();
+    },
+  };
+
+  window.showDirectoryPicker = pick;
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => void (window.standIns.copied = text) } });
+
+  // Browsers forget the permission for a folder when they are closed. Setting "locked" does the same.
+  Object.assign(FileSystemHandle.prototype, {
+    queryPermission: async () => (localStorage.getItem('locked') ? 'prompt' : 'granted'),
+    requestPermission: async () => {
+      localStorage.removeItem('locked');
+      return 'granted';
+    },
+  });
+}

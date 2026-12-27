@@ -1,0 +1,58 @@
+name: I tried it on a car
+description: How did the check-up go? Good news helps as much as bad news.
+title: "Car: "
+labels: [car]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying it!
+
+        **Everything you write here is public.** Please leave out your full VIN and your license plate.
+  - type: input
+    id: car
+    attributes:
+      label: Which car?
+      description: Year, make, model and engine, as far as you know them.
+      placeholder: 2008 Pontiac Torrent, 3.4 L V6
+    validations:
+      required: true
+  - type: input
+    id: adapter
+    attributes:
+      label: Which adapter?
+      placeholder: Veepeak OBDCheck BLE
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Which device and browser?
+      placeholder: Windows laptop with Chrome
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: How did it go?
+      options:
+        - The check-up worked, and it looks right
+        - The check-up worked, but something looks wrong
+        - The adapter worked, but the car didn't answer
+        - The adapter didn't connect
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Anything else?
+      description: For example, a reading that doesn't match the dashboard.
+  - type: textarea
+    id: raw
+    attributes:
+      label: Raw data
+      description: |
+        After a check-up, open "How this check-up was made" on the car's page and press "Copy the raw data". After an error, press "Copy the details".
+        Glovebox leaves the VIN out, but please look it over before you post it.
+      render: text
