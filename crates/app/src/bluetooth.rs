@@ -63,13 +63,23 @@ pub enum Heard {
 }
 
 /// Ends an attempt to connect.
+#[derive(Clone)]
 pub struct Patience {
     until: Instant,
     is_over: Arc<AtomicBool>,
 }
 impl Patience {
+    #[cfg(not(feature = "stand-in"))]
+    pub fn fresh(&self) -> Self {
+        Self { until: Instant::now() + LIMIT, is_over: self.is_over.clone() }
+    }
+
+    pub fn cancelled(&self) -> bool {
+        self.is_over.load(Ordering::Relaxed)
+    }
+
     pub fn is_out(&self) -> bool {
-        self.is_over.load(Ordering::Relaxed) || Instant::now() > self.until
+        self.cancelled() || Instant::now() > self.until
     }
 }
 
@@ -240,7 +250,7 @@ impl Bluetooth {
                 }),
             );
             match made {
-                Err(trouble) if attempts == 1 && trouble != "not-an-adapter" && !is_over.load(Ordering::Relaxed) => {
+                Err(trouble) if attempts == 1 && trouble != "not-an-adapter" && trouble != PAIRING_REFUSED && !is_over.load(Ordering::Relaxed) => {
                     is_heard.store(false, Ordering::Relaxed);
                     thread::sleep(Duration::from_millis(500));
                 }
@@ -276,6 +286,8 @@ impl Bluetooth {
         }
     }
 }
+
+pub const PAIRING_REFUSED: &str = "The adapter wasn’t paired. Add it in Windows Bluetooth settings, then try again.";
 
 #[cfg(test)]
 mod tests {
