@@ -36,12 +36,11 @@ use crate::{
     garage::{Found, Garage, Tell, say},
     papers::{Meant, about_in, car_of, keys_at, meant_by},
     pen::{Pen, Step},
-    pending::open_without_its,
     settling::{reopen, settled_text},
 };
 use glovebox_core::{
     for_claude::entry_line,
-    papers::stack::stack_of,
+    papers::{moving::open_without_its, stack::stack_of},
     records::{Entry, GloveboxRecord as Record, Kind, Paper, is_inbox, papers_in},
     same::Same,
     words::listed,
