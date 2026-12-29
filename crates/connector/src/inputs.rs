@@ -23,14 +23,36 @@ pub fn tool(name: &str, title: &str, description: &str, effect: Effect, required
         }
         Effect::Replaces => json!({"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}),
     };
-    let mut input = json!({"type": "object", "properties": properties});
+    let mut properties = properties;
+    // Zod puts the description of an optional field before its type, after any default.
+    for (name, field) in properties.as_object_mut().unwrap() {
+        if !required.contains(&name.as_str())
+            && let Some(fields) = field.as_object_mut()
+            && let Some(description) = fields.shift_remove("description")
+        {
+            fields.shift_insert(usize::from(fields.contains_key("default")), "description".into(), description);
+        }
+    }
+    let mut input = json!({});
     if name != "list_cars" {
         input["$schema"] = "http://json-schema.org/draft-07/schema#".into();
     }
+    input["type"] = "object".into();
+    input["properties"] = properties;
     if !required.is_empty() {
         input["required"] = json!(required);
     }
     json!({"name": name, "title": title, "description": description, "inputSchema": input, "annotations": annotations, "execution": {"taskSupport": "forbidden"}})
+}
+#[test]
+fn descriptions_keep_their_place_in_the_tool_schema() {
+    let schema = &crate::work::tools()[0]["inputSchema"];
+    let keys = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    assert_eq!(keys(schema), ["$schema", "type", "properties", "required"]);
+    let fields = &schema["properties"];
+    assert_eq!(keys(&fields["on"]), ["type", "pattern", "description"]);
+    assert_eq!(keys(&fields["title"]), ["description", "type", "minLength", "maxLength"]);
+    assert_eq!(keys(&fields["jobs"]), ["default", "description", "maxItems", "type", "items"]);
 }
 pub fn described(mut schema: Value, description: &str) -> Value {
     schema["description"] = description.into();
