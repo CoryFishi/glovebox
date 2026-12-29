@@ -2,7 +2,7 @@
 
 use crate::{
     Done, Trouble,
-    files::{create, in_folder, names_in, patiently, read, remove_if_there, replace},
+    files::{create, in_folder, names_in, read, remove_if_there, replace},
 };
 use glovebox_core::{
     js::{Date, json},
@@ -148,7 +148,7 @@ pub fn replace_record(root: &Path, record: &GloveboxRecord, after: &GloveboxReco
 pub fn remove_record(root: &Path, record: &GloveboxRecord) -> Done<()> {
     expect_known(root, record)?;
     for file in read_folder(root)?.files.get(record.id()).into_iter().flatten() {
-        patiently(|| remove_if_there(&root.join(file)))?;
+        remove_if_there(&root.join(file))?;
     }
     Ok(())
 }
@@ -164,4 +164,19 @@ fn expect_known(root: &Path, record: &GloveboxRecord) -> Done<()> {
         Some(there) if there.at() <= record.at() => Ok(()),
         _ => Err(Trouble::from(JUST_CHANGED)),
     }
+}
+
+#[test]
+fn a_deleted_note_cannot_return_from_a_sync_copy() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    let note = new_note("2008-pontiac-torrent", "Windows cleaned", Writer::Claude, None).into_record();
+    let path = path_of(root, note.id());
+    create(&path, text_of(&note)?.as_bytes())?;
+    let copy = path.with_file_name("conflicting copy.json");
+    std::fs::copy(&path, &copy)?;
+    remove_record(root, &note)?;
+    assert!(!path.exists() && !copy.exists());
+    assert!(remove_record(root, &note).is_err());
+    Ok(())
 }

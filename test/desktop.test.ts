@@ -67,7 +67,7 @@ describe('the desktop app', { skip: process.platform !== 'win32' && 'the app is 
     made = await mkdtemp(join(tmpdir(), 'glovebox-app-'));
     pages = join(made, 'page');
     // With files instead of the dialogs of Windows, the programs it opens and Bluetooth: crates/app/src/stand_in.rs
-    const app = run('cargo', ['build', '--quiet', '-p', 'glovebox', '--features', 'glovebox/stand-in'], { maxBuffer: 2 ** 26 });
+    const app = run('cargo', ['build', '--quiet', '-p', 'glovebox', '-p', 'glovebox-connector', '--features', 'glovebox/stand-in'], { maxBuffer: 2 ** 26 });
     await build({ mode: 'app', logLevel: 'error', build: { outDir: pages, emptyOutDir: true } });
     // The parts of the page that use the app, so that a test can call them inside the page.
     const entry = ['desktop', 'desktop-shelf', 'bluetooth'].map((part) => `src/web/${part}.ts`);
