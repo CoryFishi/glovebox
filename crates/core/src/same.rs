@@ -77,7 +77,7 @@ impl<'de, T: DeserializeOwned + 'static> Deserialize<'de> for Same<T> {
         let value = Value::deserialize(from)?;
         match kept::number_in(&value) {
             Some(number) => kept::find(number).map(Self).map_err(D::Error::custom),
-            None => serde_json::from_value(value).map(Self::new).map_err(D::Error::custom),
+            None => T::deserialize(&value).map(Self::new).map_err(D::Error::custom),
         }
     }
 }
@@ -164,7 +164,7 @@ pub mod kept {
             Ok::<_, String>(kept.read.iter().find_map(|read| read.shared.downcast_ref::<Arc<T>>()).cloned().ok_or_else(|| kept.value.clone()))
         })?;
         known.or_else(|value| {
-            let read = Arc::new(serde_json::from_value::<T>(value).map_err(|error| error.to_string())?);
+            let read = Arc::new(T::deserialize(&value).map_err(|error| error.to_string())?);
             let place = Arc::as_ptr(&read).cast();
             SHELF.with_borrow_mut(|shelf| {
                 shelf.numbers.insert(place, number);

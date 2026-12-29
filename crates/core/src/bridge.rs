@@ -48,14 +48,15 @@ impl Given {
 /// Numbers of kept records go to types that share them. A type that doesn't gets everything written out.
 fn read<T: DeserializeOwned + 'static>(value: Value) -> Result<T, serde_json::Error> {
     let numbers = if kept::in_use() { numbers_in(&value) } else { 0 };
+    // Always from a reference, because every other way would be all of this code once more.
     if numbers == 0 {
-        return serde_json::from_value(value);
+        return T::deserialize(&value);
     }
     // One that nobody looked up was taken for an object with nothing in it, or for a plain value.
     let before = kept::looked_up();
     match T::deserialize(&value) {
         Ok(read) if kept::looked_up() - before >= numbers => Ok(read),
-        _ => serde_json::from_value(kept::written_out(value)),
+        _ => T::deserialize(&kept::written_out(value)),
     }
 }
 fn numbers_in(value: &Value) -> usize {
@@ -92,6 +93,40 @@ pub fn say_bytes(bytes: &[u8]) -> Answer {
     Ok(json!({ "$bytes": base64::engine::general_purpose::STANDARD.encode(bytes) }))
 }
 
+/// Whether this build answers to a function. The page says which ones it calls in `GLOVEBOX_ASKED`, such as
+/// `days::addDays,` with the module as Rust calls it and the function as TypeScript does, and nothing else goes into its file.
+pub const fn is_asked(module: &str, name: &str) -> bool {
+    let Some(asked) = option_env!("GLOVEBOX_ASKED") else { return true };
+    const fn is_at(all: &[u8], at: usize, part: &[u8], from: usize) -> bool {
+        let length = part.len() - from;
+        if at + length > all.len() {
+            return false;
+        }
+        let mut i = 0;
+        while i < length {
+            if all[at + i] != part[from + i] {
+                return false;
+            }
+            i += 1;
+        }
+        true
+    }
+    let (asked, module, name) = (asked.as_bytes(), module.as_bytes(), name.as_bytes());
+    let from = "glovebox_core::".len();
+    let mut at = 0;
+    while at < asked.len() {
+        let colon = at + module.len() - from;
+        if is_at(asked, at, module, from) && is_at(asked, colon, b"::", 0) && is_at(asked, colon + 2, name, 0) && is_at(asked, colon + 2 + name.len(), b",", 0) {
+            return true;
+        }
+        while asked[at] != b',' {
+            at += 1;
+        }
+        at += 1;
+    }
+    false
+}
+
 /// Names what TypeScript can call in a module. `None` if it has no function of that name.
 ///
 /// ```ignore
@@ -107,7 +142,7 @@ macro_rules! bridge {
             #[allow(unused_imports)]
             use $crate::bridge::{say, or_undefined, say_number, say_set, say_map, say_bytes};
             match name {
-                $($name => Some((|#[allow(unused)] $given: &mut $crate::bridge::Given| -> $crate::bridge::Answer { $answer })(given)),)*
+                $($name if const { $crate::bridge::is_asked(module_path!(), $name) } => Some((|#[allow(unused)] $given: &mut $crate::bridge::Given| -> $crate::bridge::Answer { $answer })(given)),)*
                 _ => None,
             }
         }
@@ -177,6 +212,21 @@ modules! {
     "models/value" => models::value,
     "name" => name,
     "now" => now,
+    "parts" => parts,
+    "places" => places,
+    "pretend" => pretend,
+    "qr" => qr,
+    "readings" => readings,
+    "records" => records,
+    "report" => report,
+    "stories" => stories,
+    "suggestions" => suggestions,
+    "symptom-list" => symptom_list,
+    "symptoms" => symptoms,
+    "versions" => versions,
+    "vin" => vin,
+    "words" => words,
+    "zip" => zip,
     "papers/csv" => papers::csv,
     "papers/file-paper" => papers::file_paper,
     "papers/file-type" => papers::file_type,
@@ -260,19 +310,4 @@ modules! {
     "papers/visit-zones" => papers::visit_zones,
     "papers/which-car" => papers::which_car,
     "papers/workbook" => papers::workbook,
-    "parts" => parts,
-    "places" => places,
-    "pretend" => pretend,
-    "qr" => qr,
-    "readings" => readings,
-    "records" => records,
-    "report" => report,
-    "stories" => stories,
-    "suggestions" => suggestions,
-    "symptom-list" => symptom_list,
-    "symptoms" => symptoms,
-    "versions" => versions,
-    "vin" => vin,
-    "words" => words,
-    "zip" => zip,
 }
