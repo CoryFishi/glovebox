@@ -198,7 +198,6 @@ fn checked_type(content: &[u8], name: &str) -> Done<String> {
         return Err(format!("“{name}” is empty. If somebody is scanning it right now, try again in a moment. Otherwise, it has to be scanned or saved again.").into());
     }
     let type_ = type_of(content, name);
-    let type_: &str = type_.as_ref();
     if type_ == "locked" {
         return Err(format!("“{name}” is protected with a password. Ask the owner to save it without one.").into());
     }

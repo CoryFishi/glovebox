@@ -4,8 +4,7 @@
 
 use crate::same::kept;
 use serde::{Serialize, de::DeserializeOwned};
-use serde_json::{Map, Value, json};
-use std::any::TypeId;
+use serde_json::{Value, json};
 
 /// The arguments of a call.
 pub struct Given(Vec<Value>);
@@ -48,20 +47,23 @@ impl Given {
 
 /// Numbers of kept records go to types that share them. A type that doesn't gets everything written out.
 fn read<T: DeserializeOwned + 'static>(value: Value) -> Result<T, serde_json::Error> {
-    if !kept::in_use() || !names_kept(&value) {
+    let numbers = if kept::in_use() { numbers_in(&value) } else { 0 };
+    if numbers == 0 {
         return serde_json::from_value(value);
     }
-    // These take a number for what it is.
-    if [TypeId::of::<Value>(), TypeId::of::<Vec<Value>>(), TypeId::of::<Option<Value>>(), TypeId::of::<Map<String, Value>>()].contains(&TypeId::of::<T>()) {
-        return serde_json::from_value(kept::written_out(value));
+    // One that nobody looked up was taken for an object with nothing in it, or for a plain value.
+    let before = kept::looked_up();
+    match T::deserialize(&value) {
+        Ok(read) if kept::looked_up() - before >= numbers => Ok(read),
+        _ => serde_json::from_value(kept::written_out(value)),
     }
-    T::deserialize(&value).or_else(|_| serde_json::from_value(kept::written_out(value)))
 }
-fn names_kept(value: &Value) -> bool {
+fn numbers_in(value: &Value) -> usize {
     match value {
-        Value::Array(all) => all.iter().any(names_kept),
-        Value::Object(fields) => fields.contains_key("$ref") || fields.values().any(names_kept),
-        _ => false,
+        Value::Array(all) => all.iter().map(numbers_in).sum(),
+        Value::Object(fields) if fields.contains_key("$ref") => 1,
+        Value::Object(fields) => fields.values().map(numbers_in).sum(),
+        _ => 0,
     }
 }
 

@@ -3,7 +3,7 @@
 use crate::{
     Done,
     files::{
-        in_folder, is_created, is_there, last_touched, make_folders, names_in, read, read_if_there, remove_if_there, rename, replace,
+        in_folder, is_created, is_there, last_touched, make_folders, names_in, now, read, read_if_there, remove_if_there, rename, replace,
     },
     inbox::{ToBin, add_to},
     records::{Contents, path_of, read_folder, read_json, text_of},
@@ -170,12 +170,15 @@ impl RecordFolder {
 
     /// What was deleted more than a day ago goes into the Recycle Bin.
     pub fn empty_removed(&self, to_bin: &ToBin) {
+        self.empty_removed_at(now(), to_bin);
+    }
+    fn empty_removed_at(&self, now: f64, to_bin: &ToBin) {
         self.in_turn(|root| {
             let root = root.join(REMOVED);
             for folder in names_in(&root).unwrap_or_default() {
                 for file in names_in(&root.join(&folder)).unwrap_or_default() {
                     let path = root.join(&folder).join(file);
-                    if last_touched(&path).is_ok_and(|since| Date::now().0 as f64 - since > DAY) {
+                    if last_touched(&path).is_ok_and(|since| now - since > DAY) {
                         // Not every drive has one. Then it stays where it is.
                         let _ = to_bin(&path);
                     }
@@ -429,3 +432,6 @@ fn place_of(path: &Path) -> Option<Where> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests;

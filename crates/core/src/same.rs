@@ -119,6 +119,7 @@ pub mod kept {
         static SHELF: RefCell<Shelf> = RefCell::default();
         static IN_USE: Cell<bool> = const { Cell::new(false) };
         static ANSWERING: Cell<bool> = const { Cell::new(false) };
+        static LOOKED_UP: Cell<usize> = const { Cell::new(0) };
     }
 
     pub fn put(number: u32, value: Value) {
@@ -139,6 +140,10 @@ pub mod kept {
     pub(crate) fn in_use() -> bool {
         IN_USE.get()
     }
+    /// How many times a number was looked up so far.
+    pub(crate) fn looked_up() -> usize {
+        LOOKED_UP.get()
+    }
     pub(super) fn number_in(value: &Value) -> Option<u32> {
         value.get("$ref")?.as_u64().map(|number| number as u32)
     }
@@ -153,6 +158,7 @@ pub mod kept {
         written
     }
     pub(super) fn find<T: DeserializeOwned + 'static>(number: u32) -> Result<Arc<T>, String> {
+        LOOKED_UP.set(LOOKED_UP.get() + 1);
         let known = SHELF.with_borrow(|shelf| {
             let kept = shelf.kept.get(&number).ok_or_else(|| format!("nothing is kept as {number}"))?;
             Ok::<_, String>(kept.read.iter().find_map(|read| read.shared.downcast_ref::<Arc<T>>()).cloned().ok_or_else(|| kept.value.clone()))
