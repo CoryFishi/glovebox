@@ -1,18 +1,76 @@
-# Glovebox
+<p align="center">
+  <a href="https://coryfishi.github.io/glovebox/#/demo">
+    <img src="docs/readme/banner.webp" alt="Glovebox: know what your car needs next. The log, the care plan and the check-ups, all in one place.">
+  </a>
+</p>
 
-Your at-home mechanic. Log everything about your car, and Glovebox tells you what to do next: what is due, what may be wrong, and where in the car to look. With a small Bluetooth adapter it also reads trouble codes and sensors, and Claude can answer questions from all of it.
+<h1 align="center">Glovebox</h1>
+
+<p align="center">
+Your at-home mechanic. Log everything about your car,<br>
+and Glovebox tells you what to do next.
+</p>
+
+<p align="center">
+    <a href="https://coryfishi.github.io/glovebox/#/demo"><b>Try the demo</b></a> •
+    <a href="https://github.com/CoryFishi/glovebox/releases/latest"><b>Windows app</b></a> •
+    <a href="https://coryfishi.github.io/glovebox/"><b>Open in a browser</b></a> •
+    <a href="docs/cars.md"><b>Tested cars</b></a> •
+    <a href="https://github.com/CoryFishi/glovebox/issues"><b>Issues</b></a> •
+    <a href="CONTRIBUTING.md"><b>Contributing</b></a>
+</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/glovebox-dark.webp">
   <img alt="Glovebox with a pretend 2008 Pontiac Torrent. A list says what to do next. Beside it stands the car, see-through, with the parts from the list lit up in its engine bay" src="docs/glovebox-light.webp">
 </picture>
 
-**[Get the Windows app](https://github.com/CoryFishi/glovebox/releases/latest)**, or [open Glovebox in a browser](https://coryfishi.github.io/glovebox/) on a phone, a Mac or any other computer. To look around first, [try it with pretend cars](https://coryfishi.github.io/glovebox/#/demo).
+# What is Glovebox?
+
+Glovebox keeps everything about your car in one place and works out what is due, what may be wrong, and where in the car to look.
+
+- **A log.** Repairs, fill-ups, receipts and things you noticed, so it knows when each job was last done.
+- **A care plan.** What to do now and what can wait, with the parts that fit.
+- **Check-ups.** With a small Bluetooth adapter it reads trouble codes and sensors, and says what they mean in plain words.
+- **Claude.** Ask questions, and Claude can answer them from all of it.
 
 > [!NOTE]
 > Nobody has run a check-up on a real car yet. The first two will be a 2008 Pontiac Torrent and a 2026 Honda Civic Hybrid. The [list of cars](docs/cars.md) shows what has been tried.
 
-## What it does
+# Installation
+
+To look around without installing anything, [try it with pretend cars](https://coryfishi.github.io/glovebox/#/demo).
+
+## Windows app
+
+Download the installer from the [latest release](https://github.com/CoryFishi/glovebox/releases/latest) and open it. It isn't signed, so Windows may warn you: press "More info", then "Run anyway". It needs no administrator rights. The app shows its page with Microsoft's WebView2, which comes with Windows 11 and most of Windows 10. If it is missing, the installer gets it from Microsoft.
+
+The app doesn't update itself. To get a newer version, run its installer over the old one. What you logged stays, even if you remove the app.
+
+## In a browser
+
+[Open Glovebox](https://coryfishi.github.io/glovebox/) on a phone, a Mac or any other computer. There is no account, and what you log stays in that browser.
+
+# Screenshots
+
+The cars in these pictures are pretend ones.
+
+<table>
+  <tr>
+    <td width="50%"><picture> <source media="(prefers-color-scheme: dark)" srcset="docs/readme/problem-dark.webp"> <img src="docs/readme/problem.webp" alt="The usual causes of an engine that runs lean, numbered in the list and in the car"></picture><br><b>Find the cause</b></td>
+    <td width="50%"><picture> <source media="(prefers-color-scheme: dark)" srcset="docs/readme/care-dark.webp"> <img src="docs/readme/care.webp" alt="The care plan of the Torrent, with an oil change due now"></picture><br><b>Care plan</b></td>
+  </tr>
+  <tr>
+    <td width="50%"><picture> <source media="(prefers-color-scheme: dark)" srcset="docs/readme/parts-dark.webp"> <img src="docs/readme/parts.webp" alt="The shopping list with the oil filter that fits"></picture><br><b>Parts</b></td>
+    <td width="50%"><picture> <source media="(prefers-color-scheme: dark)" srcset="docs/readme/log-dark.webp"> <img src="docs/readme/log.webp" alt="The log with what the car costs and how much fuel it uses"></picture><br><b>Log</b></td>
+  </tr>
+  <tr>
+    <td width="50%"><picture> <source media="(prefers-color-scheme: dark)" srcset="docs/readme/receipts-dark.webp"> <img src="docs/readme/receipts.webp" alt="The page for receipts, with a pretend one to try"></picture><br><b>Receipts</b></td>
+    <td width="50%"><picture> <source media="(prefers-color-scheme: dark)" srcset="docs/readme/check-up-dark.webp"> <img src="docs/readme/check-up.webp" alt="A check-up with its trouble code and what has changed"></picture><br><b>Check-ups</b></td>
+  </tr>
+</table>
+
+# Features
 
 - **It says what's next.** Each car's page starts with a short list: first what needs a look, then what is due. Put off what can wait, and it comes back later.
 - **It remembers.** Log repairs, fill-ups, messages on the dash, things you noticed and things to do. From then on it knows when each job was last done, what the car costs you and how much fuel it uses.
@@ -23,7 +81,7 @@ Your at-home mechanic. Log everything about your car, and Glovebox tells you wha
 - **It shows where.** Whatever has a place in the car lights up there, in 3D. What needs a look has the same number in the list and in the car.
 - **It reads the car.** A check-up shows trouble codes and sensors in plain words, and what has changed since the last one.
 
-## Check a car
+# Check a car
 
 The log and the care plan work without any hardware. For a check-up you need:
 
@@ -39,19 +97,13 @@ Then:
 
 A check-up reads the trouble codes, the warning light, the car's self-tests and its standard readings, such as fuel trims, temperatures and voltages.
 
-## Install the Windows app
-
-Download the installer from the [latest release](https://github.com/CoryFishi/glovebox/releases/latest) and open it. It isn't signed, so Windows may warn you: press "More info", then "Run anyway". It needs no administrator rights. The app shows its page with Microsoft's WebView2, which comes with Windows 11 and most of Windows 10. If it is missing, the installer gets it from Microsoft.
-
-The app doesn't update itself. To get a newer version, run its installer over the old one. What you logged stays, even if you remove the app.
-
-## Ask Claude
+# Ask Claude
 
 - **From the app:** if Claude Code is on the computer, press "Ask Claude" on a car's page. Claude Code opens with a question typed in, and it can look into the log, the care plan and the check-ups. It can also log what you tell it, such as "new spark plugs today, $64", go through the receipts that Glovebox couldn't file, and compare prices for the parts on your shopping list.
 - **In any chat:** press "Copy for Claude" on a car's page and paste it.
 - **In Claude Desktop, or from anywhere in Claude Code:** open "Your data" and follow the steps under "Talk to Claude about your cars". From Chrome or Edge on a computer this works with Claude Code. Choose a folder there first, then download the connector for Windows, Mac or Linux. It is a single small program. It isn't signed, so a Mac may block it until you allow it in its settings under "Privacy & Security".
 
-## What it doesn't do
+# What it doesn't do
 
 - **It changes nothing in the car.** Glovebox can only send what is on [a short list of questions](crates/core/src/guard.rs). Clearing codes or starting tests isn't on it.
 - **It doesn't see everything.** Airbags, brakes, steering and body have their own codes, and Glovebox can't read those. "No codes" says nothing about them.
@@ -60,7 +112,7 @@ The app doesn't update itself. To get a newer version, run its installer over th
 - **It doesn't know prices.** Glovebox buys and sells nothing, and no store pays for a place in its list. Check that a part fits before you pay.
 - **It doesn't replace a mechanic.** Glovebox and Claude can both be wrong, and no mechanic has read its texts yet. If something is off with the brakes or the steering, or the airbag light is on, go and see one.
 
-## Where your data goes
+# Where your data goes
 
 Everything you log stays on your device: the app keeps it as files in a folder, the page keeps it in your browser. Your receipts are read there too. Glovebox has no server and can't connect to anything but its own files.
 
@@ -69,7 +121,7 @@ Everything you log stays on your device: the app keeps it as files in a folder, 
 - **Your phone:** with "Use your phone", a photo goes straight to your computer, through your own network and without a server in between. It isn't encrypted on that way, so do it at home and not in a public Wi-Fi. This way in is only open while the code is on the screen.
 - **The VIN:** from a check-up, Glovebox keeps just the last four characters, to notice when one is about to land on the wrong car. The original of a receipt stays as it is, with everything that is printed on it.
 
-## Help out
+# Help out
 
 - **Have you tried it on your car?** [Tell us how it went](https://github.com/CoryFishi/glovebox/issues/new?template=car.yml), even if it just worked.
 - **Do you have your car's manual?** Turn it into a care plan: copy a file in [`crates/core/src/models`](crates/core/src/models) and check each line against the manual.
@@ -104,7 +156,7 @@ npm run installer  # the Windows installer, in release/
 
 [AGENTS.md](AGENTS.md) has the rules the code follows, for people and for coding agents.
 
-## Thanks
+# Thanks
 
 These projects are all under the MIT license, and Glovebox learned from them:
 
@@ -116,6 +168,6 @@ Receipts are read by the networks of [PaddleOCR](https://github.com/PaddlePaddle
 
 The typeface is [Barlow](https://github.com/jpt/barlow) by Jeremy Tribby, which takes after California's car plates and highway signs. It is under the SIL Open Font License.
 
-## License
+# License
 
 [MIT](LICENSE). Glovebox isn't made or endorsed by Anthropic, Veepeak or any car maker.
