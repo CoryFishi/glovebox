@@ -438,3 +438,9 @@ bridge! {
 "opensAdvice"=>|g|say(opens_advice(&g.get::<String>(0)?)),
 "isAbove"=>|g|say(is_above(&g.get::<String>(0)?)),
 }
+
+#[test]
+fn work_already_done_is_no_wish_list() {
+    assert!(is_wish_list("Recommended maintenance"));
+    assert!(!is_wish_list("Recommended services performed today"));
+}

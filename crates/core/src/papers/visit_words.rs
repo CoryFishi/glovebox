@@ -8,6 +8,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    borrow::Borrow,
     collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex},
 };
@@ -342,42 +343,50 @@ reg camp camps bit bits bib bibs bid bids pig pigs mig tig
 billings butler caliber charles collins cooper freeman heather miller primacy tanner turner walter";
 
 /// What stands for several words, or only means something with its marks. Nothing gets longer here, so that every place in the line stays where it is.
-static SHORT: LazyLock<Vec<(Re, &str)>> = LazyLock::new(|| {
+/// Each rule needs at least one of these fragments. Most lines need very few of the rules.
+type Short = (&'static [&'static str], Re, &'static str);
+static SHORT: LazyLock<Vec<Short>> = LazyLock::new(|| {
     vec![
-        (Re::new(r"(?<=\d ?)m m\b", "g"), "mm"),
-        (Re::new(r"(?<=\b(?:of|add|added|replaced?|installed))\.(?=\d)|(?<=\btop(?:ped)?)\.(?=off\b)", "g"), " "),
-        (Re::new(r"\bignition c[ -]?oil", "g"), "ignition coil"),
+        (&["m m"], Re::new(r"(?<=\d ?)m m\b", "g"), "mm"),
+        (&["."], Re::new(r"(?<=\b(?:of|add|added|replaced?|installed))\.(?=\d)|(?<=\btop(?:ped)?)\.(?=off\b)", "g"), " "),
+        (&["ignition"], Re::new(r"\bignition c[ -]?oil", "g"), "ignition coil"),
         // With a letter missing, some things turn into others: 'IGNITION OIL', 'R&R OILS CYL 3', 'key ob battery', 'syn bled', 'Pad 09/24/2024 with check'.
-        (Re::new(r"\bignition oil\b", "g"), "ign coil"),
-        (Re::new(r"\boils(?= cyl)", "g"), "coil"),
-        (Re::new(r"\bkey (?:fo|fb|ob)\b", "g"), "fob"),
-        (Re::new(r"(?<=\bsyn(?:th(?:etic)?)? )bled\b", "g"), "xx"),
-        (Re::new(r"\bpad(?= (?:\d{1,2}[/.-]\d|on \d|by\b|in full\b|with (?:check|cash|card|visa)\b))", "g"), "xx"),
-        (Re::new(r"\bcamp aign", "g"), "campaign"),
-        (Re::new(r"\bf[ -]rot\b", "g"), "front"),
+        (&["ignition"], Re::new(r"\bignition oil\b", "g"), "ign coil"),
+        (&["oils"], Re::new(r"\boils(?= cyl)", "g"), "coil"),
+        (&["key "], Re::new(r"\bkey (?:fo|fb|ob)\b", "g"), "fob"),
+        (&["bled"], Re::new(r"(?<=\bsyn(?:th(?:etic)?)? )bled\b", "g"), "xx"),
+        (&["pad"], Re::new(r"\bpad(?= (?:\d{1,2}[/.-]\d|on \d|by\b|in full\b|with (?:check|cash|card|visa)\b))", "g"), "xx"),
+        (&["camp"], Re::new(r"\bcamp aign", "g"), "campaign"),
+        (&["rot"], Re::new(r"\bf[ -]rot\b", "g"), "front"),
         // 'PAGE 1OF 2' is no lube, oil and filter.
-        (Re::new(r"\b(?:page\W{0,2}\w{0,2}|1) ?of(?= ?\d{1,2}(?!\w))", "g"), "xx"),
-        (Re::new(r"(?<=[a-z])\(e?s\)", "g"), ""),
-        (Re::new(r"\bac[ -]?delco\b", "g"), "acdelco"),
-        (Re::new(r"\ba ?[/.] ?c\b\.?|\bair[ -]?cond(?:itioning|itioner|itioned|\.)?(?![a-z])", "g"), "ac"),
-        (Re::new(r"\br ?(?:&|\+|\/|and) ?r\b|\brem(?:oved?)?\.? ?(?:&|\+|\/|and) ?repl(?:aced?)?\b", "g"), "rnr"),
+        (&["of"], Re::new(r"\b(?:page\W{0,2}\w{0,2}|1) ?of(?= ?\d{1,2}(?!\w))", "g"), "xx"),
+        (&["("], Re::new(r"(?<=[a-z])\(e?s\)", "g"), ""),
+        (&["delco"], Re::new(r"\bac[ -]?delco\b", "g"), "acdelco"),
+        (&["/", ".", "air"], Re::new(r"\ba ?[/.] ?c\b\.?|\bair[ -]?cond(?:itioning|itioner|itioned|\.)?(?![a-z])", "g"), "ac"),
+        (&["&", "+", "/", "and"], Re::new(r"\br ?(?:&|\+|\/|and) ?r\b|\brem(?:oved?)?\.? ?(?:&|\+|\/|and) ?repl(?:aced?)?\b", "g"), "rnr"),
         // The same part goes in again, unless they say that it is a new one.
         (
+            &["&", "+", "/", ",", "and"],
             Re::new(
                 r"\br ?(?:&|\+|\/) ?i\b|\brem(?:oved?|oving|oval)?\.? ?(?:&|\+|\/|,|and) ?re-?inst(?:all(?:ed|ing|ation)?)?\b|\brem(?:oved?|oving|oval)?\.? ?(?:&|\+|\/|and) ?inst(?:all(?:ed|ing|ation)?)?\b(?!(?: [\w-]+){0,2} (?:new|another|reman\w*|rebuilt|used)\b)",
                 "g",
             ),
             "rni",
         ),
-        (Re::new(r"\bre-?inst(?:all(?:s|ed|ing|ation)?)?\b", "g"), "reinst"),
+        (&["inst"], Re::new(r"\bre-?inst(?:all(?:s|ed|ing|ation)?)?\b", "g"), "reinst"),
         // 'Plugs look new' and 'air filter is new' are praise.
-        (Re::new(r"\b(?:looks?|looked|looking|is|are|was|were|still|nearly|almost|like) (?:like |still |almost |nearly |as good as )?new\b", "g"), "good"),
+        (
+            &["new"],
+            Re::new(r"\b(?:looks?|looked|looking|is|are|was|were|still|nearly|almost|like) (?:like |still |almost |nearly |as good as )?new\b", "g"),
+            "good",
+        ),
         // 'Topped the coolant off' and 'aired them up'
-        (Re::new(r"\b(?:aired|pumped)(?= (?:[a-z/&,-]+ ){1,6}?up\b)", "g"), "set"),
-        (Re::new(r"(?<=\b(?:topped|set|filled) (?:[a-z/&,-]+ ){1,6})(?:off|up)\b", "g"), ""),
-        (Re::new(r"\btopped\b(?! ?-?(?:off|up)\b)", "g"), "topoff"),
+        (&["up"], Re::new(r"\b(?:aired|pumped)(?= (?:[a-z/&,-]+ ){1,6}?up\b)", "g"), "set"),
+        (&["off", "up"], Re::new(r"(?<=\b(?:topped|set|filled) (?:[a-z/&,-]+ ){1,6})(?:off|up)\b", "g"), ""),
+        (&["topped"], Re::new(r"\btopped\b(?! ?-?(?:off|up)\b)", "g"), "topoff"),
         // 'Battery 94R incl. recycling fee' and 'tires, disposal included' are new ones.
         (
+            &["fee", "recycling", "disposal", "deposit"],
             Re::new(
                 r"(?:\b(?:incl\b\.?|includ(?:es|ed|ing)|with|plus) |\bw\/ ?|\+ ?)(?:(?:the|all|old|battery|batt|tires?|core|env|environmental|state|recycling|disposal) )*(?:fees?|recycling|disposal|deposit)\b(?! of\b)",
                 "g",
@@ -385,6 +394,7 @@ static SHORT: LazyLock<Vec<(Re, &str)>> = LazyLock::new(|| {
             "",
         ),
         (
+            &["incl"],
             Re::new(
                 r"[,;(-] ?(?:(?:battery|batt|tires?|core|env|environmental|state|recycling|disposal) )*(?:fees?|recycling|disposal|deposit) (?:is |are )?incl(?:uded)?\b\.?",
                 "g",
@@ -393,32 +403,34 @@ static SHORT: LazyLock<Vec<(Re, &str)>> = LazyLock::new(|| {
         ),
         // 'PS-10-004' is the number of a job, and 'PS' alone the short name of many things.
         (
+            &["ps"],
             Re::new(
                 r"\bps\b(?=[ -]?\d|(?!.{0,25}\b(?:fl|fld|flds|fluids?|flush|flsh|pump|pmp|hoses?|system|sys|rack|lines?|leak|belts?|svc|service|reservoir|res|cooler)\b))(?<!\b(?:flush|flushed|bleed|bled|service|serviced|topped off|top off|check|checked|chk|fill|filled|drain) (?:the )?ps)",
                 "g",
             ),
             "xx",
         ),
-        (Re::new(r"\bp ?\/ ?s\b|\bpwr\.? ?(?:strg|steer(?:ing)?|str)\b", "g"), "ps"),
-        (Re::new(r"\bt[ /-]?case\b|\b(?:x-?fer|tfr|trf|trans) ?case\b", "g"), "tcase"),
-        (Re::new(r"\bt[ -]belt\b", "g"), "tbelt"),
+        (&["/", "pwr"], Re::new(r"\bp ?\/ ?s\b|\bpwr\.? ?(?:strg|steer(?:ing)?|str)\b", "g"), "ps"),
+        (&["case"], Re::new(r"\bt[ /-]?case\b|\b(?:x-?fer|tfr|trf|trans) ?case\b", "g"), "tcase"),
+        (&["belt"], Re::new(r"\bt[ -]belt\b", "g"), "tbelt"),
         // '1 L OF WATER' is no such service.
-        (Re::new(r"\bl(?:\. ?o\. ?|\.?o\.?|o )f\b\.?|\bl ?\/ ?o ?\/ ?f\b", "g"), "lof"),
-        (Re::new(r"\bm ?[&/] ?b\b", "g"), "mnb"),
-        (Re::new(r"\bd ?[&/] ?f\b", "g"), "dnf"),
-        (Re::new(r"\ba\/t(?= ?(?:fl|trans|filter|serv|svc|drain))", "g"), "atx"),
-        (Re::new(r"\bm\/t(?= ?(?:fl|trans|serv|svc|drain))", "g"), "mtx"),
-        (Re::new(r"\bw\/s\b", "g"), "wsh"),
-        (Re::new(r"\bn\/c\b|\bno charge\b", "g"), "noc"),
-        (Re::new(r"\bf ?[&/] ?r\b", "g"), "fnr"),
-        (Re::new(r"\bl\/f\b", "g"), "lf"),
-        (Re::new(r"\br\/f\b", "g"), "rf"),
-        (Re::new(r"\bl\/r\b", "g"), "lr"),
-        (Re::new(r"\bw\/(?=\w)", "g"), "w"),
-        (Re::new(r"\banti[ -]freeze\b", "g"), "antifreeze"),
-        (Re::new(r"\btop(?:ped|ping|s)?[ -]?(?:off|up)\b", "g"), "topoff"),
+        (&["l"], Re::new(r"\bl(?:\. ?o\. ?|\.?o\.?|o )f\b\.?|\bl ?\/ ?o ?\/ ?f\b", "g"), "lof"),
+        (&["&", "/"], Re::new(r"\bm ?[&/] ?b\b", "g"), "mnb"),
+        (&["&", "/"], Re::new(r"\bd ?[&/] ?f\b", "g"), "dnf"),
+        (&["a/t"], Re::new(r"\ba\/t(?= ?(?:fl|trans|filter|serv|svc|drain))", "g"), "atx"),
+        (&["m/t"], Re::new(r"\bm\/t(?= ?(?:fl|trans|serv|svc|drain))", "g"), "mtx"),
+        (&["w/s"], Re::new(r"\bw\/s\b", "g"), "wsh"),
+        (&["n/c", "no charge"], Re::new(r"\bn\/c\b|\bno charge\b", "g"), "noc"),
+        (&["&", "/"], Re::new(r"\bf ?[&/] ?r\b", "g"), "fnr"),
+        (&["l/f"], Re::new(r"\bl\/f\b", "g"), "lf"),
+        (&["r/f"], Re::new(r"\br\/f\b", "g"), "rf"),
+        (&["l/r"], Re::new(r"\bl\/r\b", "g"), "lr"),
+        (&["w/"], Re::new(r"\bw\/(?=\w)", "g"), "w"),
+        (&["freeze"], Re::new(r"\banti[ -]freeze\b", "g"), "antifreeze"),
+        (&["top"], Re::new(r"\btop(?:ped|ping|s)?[ -]?(?:off|up)\b", "g"), "topoff"),
         // The test for the emissions in Ohio, and not the end of a word before a check or a way to pay.
         (
+            &["check"],
             Re::new(
                 r"(?<!\b(?:by|via|with|paid) )(?:\be-?checks?\b|(?<=(?:^|[,;:.&(-] ?|\b(?:ohio|the|an|passed|annual|yearly|state|emissions?) ))e checks?\b)",
                 "g",
@@ -426,9 +438,10 @@ static SHORT: LazyLock<Vec<(Re, &str)>> = LazyLock::new(|| {
             "smog",
         ),
         // A tire that is bald is worn, but 'ROT & BALD' means balanced.
-        (Re::new(r"\bbald\b(?! (?:all|four|4)\b)(?<!\b(?:mount|mounted|mnt|mntd|rot|rotate|rotated|rotation)\W{1,3}(?:and )?bald)", "g"), "worn"),
+        (&["bald"], Re::new(r"\bbald\b(?! (?:all|four|4)\b)(?<!\b(?:mount|mounted|mnt|mntd|rot|rotate|rotated|rotation)\W{1,3}(?:and )?bald)", "g"), "worn"),
         // Old rubber rots. Only 'ROT TIRES' and 'TIRE ROT' are about wheels that change places.
         (
+            &["rot"],
             Re::new(
                 r"\b(?:dry|wood|weather|sidewall|frame|floor|rust|rusty|rusted)(?: ?(?:and|&|\/|,|-))? ?rot(?:s|ted|ting|ten)?\b|\brot(?:ted|ting|ten)\b|\brot(?= (?:in|on|at|around|under|through|holes?|repair)\b)",
                 "g",
@@ -437,6 +450,7 @@ static SHORT: LazyLock<Vec<(Re, &str)>> = LazyLock::new(|| {
         ),
         // 'Headlight out, replaced bulb' and 'wipers inop'.
         (
+            &["out", "blown", "dim"],
             Re::new(
                 r"(?<=\b(?:lights?|headlights?|taillights?|bulbs?|lamps?|headlamps?|beams?|blinkers?|signals?)) (?:(?:is|was|are|were) )?(?:burn(?:ed|t) out|out|blown|dim)\b(?=\s*(?:[,;.&-]|$|(?:and|replaced|installed|repl)\b))",
                 "g",
@@ -444,15 +458,17 @@ static SHORT: LazyLock<Vec<(Re, &str)>> = LazyLock::new(|| {
             " bad",
         ),
         (
+            &["inop", "work", "function"],
             Re::new(r"\binop(?:erative|erable)?\b|\b(?:not|isn'?t|aren'?t|won'?t|don'?t|doesn'?t|do not|does not) (?:work(?:ing)?|function(?:ing)?)\b", "g"),
             "bad",
         ),
         // 'Wipers stay on, replaced switch': nobody has put them on.
-        (Re::new(r"\b(?:stays?|stayed|comes?|came|turns?|turned|goes|remains?) on\b", "g"), "bad"),
+        (&[" on"], Re::new(r"\b(?:stays?|stayed|comes?|came|turns?|turned|goes|remains?) on\b", "g"), "bad"),
         // It loses its charge, and nobody has drained it.
-        (Re::new(r"(?<=\bbattery )(?:drain|draw)\b", "g"), "weak"),
+        (&["battery"], Re::new(r"(?<=\bbattery )(?:drain|draw)\b", "g"), "weak"),
         // The look at the finished work: 'Quality checked and welded exhaust pipe', 'performed inspection and replaced fuel pump'.
         (
+            &["quality", "verif", "inspection"],
             Re::new(
                 r"\bquality[ -]?(?:check|control|inspect)(?:ed|ion|s)?\b|\bverif(?:y|ied) (?:(?:all|the|proper|correct|customers?|cust) )*(?:repairs?|fix|operations?|work|concerns?|complaints?)\b|\b(?:performed|completed|did|finished) (?:(?:an?|the|our|your|requested) )*inspections?(?= ?(?:[,;.&-]|and\b|$))",
                 "g",
@@ -460,10 +476,11 @@ static SHORT: LazyLock<Vec<(Re, &str)>> = LazyLock::new(|| {
             "good",
         ),
         // It checks nothing but how the car drives: 'Test drove, left rear shock is seeping'.
-        (Re::new(r"\b(?:test|road)[ -]?dr[io]v(?:e|en|ing)\b|\b(?:road|rad|rod|oad|roa)[ -]?test(?:ed|ing|s)?\b", "g"), "tstdrv"),
-        (Re::new(r"\bunder[ -](?:body|carriage|chassis)\b", "g"), "underbody"),
+        (&["dr", "test"], Re::new(r"\b(?:test|road)[ -]?dr[io]v(?:e|en|ing)\b|\b(?:road|rad|rod|oad|roa)[ -]?test(?:ed|ing|s)?\b", "g"), "tstdrv"),
+        (&["under"], Re::new(r"\bunder[ -](?:body|carriage|chassis)\b", "g"), "underbody"),
         // Nobody has put anything on, and nobody has serviced anything: 'TRANS PULLED, SEE SERVICE NOTES'.
         (
+            &["spin", "service"],
             Re::new(
                 r"\bspin[ -]?on\b|\b(?:e[ -])?service(?= (?:manuals?|notes?|bulletins?|info(?:rmation)?|advis[eo]rs?|writers?|dep(?:artmen)?t|histor(?:y|ies)|records?|cent(?:er|re)|contracts?|agreements?)\b)|\be[ -]service\b",
                 "g",
@@ -490,9 +507,6 @@ pub fn alike(text: &str) -> String {
 /// Keeps what was made of a text, because every rule asks about the same lines again.
 pub struct Cache<T>(Mutex<HashMap<String, T>>);
 impl<T: Clone> Cache<T> {
-    pub const fn new_empty(map: HashMap<String, T>) -> Self {
-        Self(Mutex::new(map))
-    }
     pub fn get(&self, text: &str, make: impl FnOnce(&str) -> T) -> T {
         {
             let mut known = self.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -649,10 +663,16 @@ fn ending_off<T>(word: &str, find: impl Fn(&str) -> Option<T>) -> Option<T> {
     if let Some(found) = find(word) {
         return Some(found);
     }
-    if !word.ends_with(['s', 'd', 'g']) {
+    let endings = if word.ends_with('s') {
+        &ENDINGS[..3]
+    } else if word.ends_with("ed") {
+        &ENDINGS[3..6]
+    } else if word.ends_with("ing") {
+        &ENDINGS[6..]
+    } else {
         return None;
-    }
-    for (ending, instead) in ENDINGS.iter() {
+    };
+    for (ending, instead) in endings {
         let less = ending.replace(word, instead);
         if less != word
             && len(&less) > 2
@@ -724,31 +744,31 @@ static BEGINNINGS: LazyLock<Re> = LazyLock::new(|| Re::new(r"^(?:com|con|dis|int
 /// Text recognition sees gaps inside of words and misses the ones between them: 'FI LTER', 'BLADE SINSTALLED', 'werenot'.
 /// Only what is no word of a shop or of the rules is put together or cut, and only if such words come out of it.
 /// Which ones nobody writes as one matters, because a 'deadline' is no dead line.
-pub struct Mender<'a> {
-    rules: &'a Speller,
+pub struct Mender<S = &'static Speller> {
+    pub(super) rules: S,
     are_apart: fn(&[String]) -> bool,
     cut: Cache<Option<Same<Vec<String>>>>,
     fine: Cache<bool>,
     nothing: Cache<bool>,
     mended: Cache<Mended>,
 }
-pub fn mender(rules: &Speller, are_apart: fn(&[String]) -> bool) -> Mender<'_> {
+pub fn mender<S: Borrow<Speller>>(rules: S, are_apart: fn(&[String]) -> bool) -> Mender<S> {
     Mender { rules, are_apart, cut: Cache::default(), fine: Cache::default(), nothing: Cache::default(), mended: Cache::default() }
 }
-impl Mender<'_> {
+impl<S: Borrow<Speller>> Mender<S> {
     fn is_word(&self, word: &str) -> bool {
-        is_written(word) || (word.len() > 2 && ending_off(word, |one| (self.rules.exact(&alike(one)) == Some(one)).then_some(())).is_some())
+        is_written(word) || (word.len() > 2 && ending_off(word, |one| (self.rules.borrow().exact(&alike(one)) == Some(one)).then_some(())).is_some())
     }
     /// The same if some of its letters only look alike.
     fn is_like(&self, word: &str) -> bool {
-        is_used(word) || (word.len() > 2 && ending_off(&alike(word), |s| self.rules.exact(s)).is_some())
+        is_used(word) || (word.len() > 2 && ending_off(&alike(word), |s| self.rules.borrow().exact(s)).is_some())
     }
     /// One of the words that were written without a space. 'Discovered' has nothing to do with a disc, so the only ending here is a plural.
     fn is_part(&self, word: &str) -> bool {
         if word.len() == 3 {
             return SMALL.test(word);
         }
-        let yes = |s: &str| DICT.plain.contains_key(s) || self.rules.exact(&alike(s)) == Some(s);
+        let yes = |s: &str| DICT.plain.contains_key(s) || self.rules.borrow().exact(&alike(s)) == Some(s);
         !BEGINNINGS.test(word) && !is_short(word) && (yes(word) || word.strip_suffix('s').is_some_and(|s| !s.ends_with('s') && yes(s)))
     }
     /// The words that some letters are made of, as few as possible. A letter alone can be the code of a service, so none may be left over.
@@ -757,21 +777,28 @@ impl Mender<'_> {
             return None;
         }
         self.cut.get(letters, |letters| {
+            // Keep the number of words and the start of the last one. Only the winning split needs the words themselves.
             let mut ways = vec![None; letters.len() + 1];
-            ways[0] = Some(Vec::<String>::new());
+            ways[0] = Some((0usize, 0usize));
             for end in 3..=letters.len() {
                 for from in end.saturating_sub(14)..=end - 3 {
-                    if let Some(way) = &ways[from]
-                        && ways[end].as_ref().is_none_or(|other| way.len() + 1 < other.len())
+                    if let Some((count, _)) = ways[from]
+                        && ways[end].is_none_or(|(other, _)| count + 1 < other)
                         && self.is_part(&letters[from..end])
                     {
-                        let mut next = way.clone();
-                        next.push(letters[from..end].into());
-                        ways[end] = Some(next)
+                        ways[end] = Some((count + 1, from))
                     }
                 }
             }
-            ways.pop().flatten().filter(|w| (self.are_apart)(w)).map(Same::new)
+            let mut end = letters.len();
+            let mut words = Vec::with_capacity(ways[end]?.0);
+            while end > 0 {
+                let from = ways[end]?.1;
+                words.push(letters[from..end].to_owned());
+                end = from;
+            }
+            words.reverse();
+            (self.are_apart)(&words).then(|| Same::new(words))
         })
     }
     fn fine(&self, w: &str) -> bool {
@@ -782,8 +809,8 @@ impl Mender<'_> {
     }
     /// The gap between two words may stand at the wrong place. Short ones would come out of anything: 'tests hows' of 'test shows'.
     fn moved(&self, some: &[Letters], whole: &str, alone: bool) -> bool {
-        self.cut(whole).is_some_and(|w| w.len() == 2 && w.iter().any(|s| s.len() > 6))
-            && (alone || (some.len() == 2 && some.iter().any(|s| s.word.len() > 6 && self.nothing(&s.word))))
+        (alone || (some.len() == 2 && some.iter().any(|s| s.word.len() > 6 && self.nothing(&s.word))))
+            && self.cut(whole).is_some_and(|w| w.len() == 2 && w.iter().any(|s| s.len() > 6))
     }
     fn whole(&self, some: &[Letters], whole: &str, alone: bool) -> bool {
         // 'L O F' is a service, and '1 L OF WATER' isn't.
@@ -818,6 +845,10 @@ impl Mender<'_> {
                 for many in 2..=4.min(words.len() - at) {
                     let some = &words[at..at + many];
                     if alone && !some.iter().all(|s| self.nothing(&s.word)) {
+                        break;
+                    }
+                    // A gap between known words stays put. The single letters of 'L O F' aren't words here.
+                    if !alone && some.iter().all(|s| self.fine(&s.word)) {
                         continue;
                     }
                     let word = some.iter().map(|s| s.word.as_str()).collect::<String>();
@@ -960,7 +991,10 @@ pub fn plain_of(line: &str) -> Plain {
     CACHE.get(line, |line| {
         let right = respaced(&line.to_lowercase().replace('’', "'"));
         let mut short = right.text.clone();
-        for (words, instead) in SHORT.iter() {
+        for (fragments, words, instead) in SHORT.iter() {
+            if !fragments.iter().any(|&s| short.contains(s)) {
+                continue;
+            }
             if let std::borrow::Cow::Owned(s) = words.replace_by(&short, |m| format!("{instead:width$}", width = len(m.all()))) {
                 short = s
             }
@@ -973,7 +1007,7 @@ pub fn plain_of(line: &str) -> Plain {
             let from = units + len(&short[done..part.start()]);
             done = part.end();
             units = from + len(part.all());
-            let piece = re!(r"(?<=.)[•·]", "g").replace(part.all(), "");
+            let piece = if part.all().is_ascii() { std::borrow::Cow::Borrowed(part.all()) } else { re!(r"(?<=.)[•·]", "g").replace(part.all(), "") };
             let word = if piece.bytes().any(|c| c.is_ascii_alphanumeric()) {
                 word_of(&piece)
             } else {
@@ -1018,6 +1052,27 @@ bridge! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn remembers_even_a_miss() {
+        let calls = std::cell::Cell::new(0);
+        let lookup = remembered(|word| {
+            calls.set(calls.get() + 1);
+            word.strip_suffix('s').map(str::to_owned)
+        });
+        assert_eq!(lookup("motor"), None);
+        assert_eq!(lookup("motor"), None);
+        assert_eq!(lookup("motors").as_deref(), Some("motor"));
+        assert_eq!(calls.get(), 2);
+    }
+    #[test]
+    fn knows_words_with_misread_letters() {
+        assert!(is_written("replaced"));
+        assert!(!is_written("f1lters"));
+        assert!(is_used("f1lters"));
+        let p = plain_of("🚗 FI LTER OILCHANGE");
+        assert_eq!(p.text, "filter oil replace");
+        assert_eq!((p.at(0), p.end(6), p.at(7)), (3, 10, 11));
+    }
     #[test]
     fn remembers_until_taught() {
         let mut s = speller(Some(5));

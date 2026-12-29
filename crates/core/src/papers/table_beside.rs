@@ -12,7 +12,6 @@ use crate::js::text::len;
 use indexmap::{IndexMap, IndexSet};
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
-/// Cars that only the words of a line tell apart: 'Civic oil change', 'New battery (truck)'.
 #[serde_with::skip_serializing_none]
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

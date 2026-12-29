@@ -832,3 +832,19 @@ bridge! {
 "itemsOf"=>|g|say(items_of(&g.get::<Vec<Line>>(0)?,&g.get::<Vec<Amount>>(1)?,g.get::<Option<Charged>>(2)?.as_ref())),
 "isStart"=>|g|say(is_start(&g.get(0)?)),
 }
+
+#[test]
+fn spans_across_two_lines() {
+    let first = Line::default().with(|l| l.text = "🚗 Oil".into());
+    let second = Line::default().with(|l| {
+        l.at = 1;
+        l.text = "  filter".into()
+    });
+    let item = Item::new(ItemOnPaper {
+        text: "Oil filter".into(),
+        parts: vec![ItemPart { start: 0, place: place(&first, 3, 6) }, ItemPart { start: 4, place: place(&second, 2, 8) }],
+        ..empty(&first)
+    });
+    assert_eq!(places_of(&item, 1, 7), [place(&first, 4, 6), place(&second, 2, 5)]);
+    assert!(places_of(&item, 3, 4).is_empty());
+}

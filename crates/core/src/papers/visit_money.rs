@@ -72,6 +72,7 @@ static UNIT: LazyLock<Re> =
 /// The price of one of something, or of an hour: '2 @ 45.00', '$35 a day'.
 static EACH: LazyLock<Re> =
     LazyLock::new(|| Re::new(r"^ ?(?:\/ ?[a-z]|per |an? (?:day|hour|week|month|year|gallon|mile|tire|wheel|piece)|each(?![a-z])|ea(?![a-z]))", "i"));
+/// Where the total of a part of the paper stands: 'TOTAL LINE A', 'JOB# 2 TOTAL', 'TOTAL - MISC'. Written as `Line.shape` has it.
 static PART_OF_IT: LazyLock<Re> = LazyLock::new(|| {
     Re::new(
         r"(?<![a-z])(?:job|llne|sectlon|ltem|operatlon|op|concern)[ #:.]*(?:[a-z\d]{1,3}[ \d:]*)?totals?|totals?[ -]+(?:(?:job|llne|sectlon|ltem|operatlon|op|concern)|mlsc|parts?|labor)(?![a-z]{2})",
@@ -110,6 +111,7 @@ static UNWANTED: LazyLock<Re> = LazyLock::new(|| {
     ])
 });
 static WHOLE: LazyLock<Re> = LazyLock::new(|| Re::new(r"(?<![\w.,/:#*%-])(\d{1,3}(?:,\d{3})+|\d{1,5})\s*$", ""));
+/// Some papers have a row of names and the amounts below it. The table of the work has a column named 'Total' too, but no tax.
 static HEADER: LazyLock<Re> = LazyLock::new(|| says(&["tax", "subtotal", "sub total", "gallons", "fuel total"]));
 static OFFERED: LazyLock<Re> = LazyLock::new(|| says(&["estimate", "estimated", "est", "quote", "quoted", "proposal"]));
 static PAID: LazyLock<Re> = LazyLock::new(|| says(&["paid", "payment received"]));
