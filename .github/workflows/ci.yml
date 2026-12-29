@@ -114,6 +114,24 @@ jobs:
         if: runner.os == 'Windows'
         run: node --test test/desktop.test.ts
 
+  # The one check a pull request has to pass. It always runs, because GitHub takes a skipped check for a passed one.
+  gate:
+    name: all checks
+    if: always()
+    needs: [build, test, native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job before this one has passed
+        run: |
+          echo "build: $BUILD, test: $TEST, native: $NATIVE"
+          [ "$BUILD" = success ] && [ "$TEST" = success ] && [ "$NATIVE" = success ]
+        env:
+          BUILD: ${{ needs.build.result }}
+          TEST: ${{ needs.test.result }}
+          NATIVE: ${{ needs.native.result }}
+
   publish:
     if: github.ref == 'refs/heads/main'
     needs: [build, test, native]
