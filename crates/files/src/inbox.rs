@@ -31,12 +31,16 @@ pub struct Arrived {
 
 /// What lies in there and could be a paper, the first that came in first. Nothing if there is no such folder.
 pub fn arrived_in(inbox: &Path) -> Done<Vec<Arrived>> {
+    arrivals(inbox, std::convert::identity)
+}
+
+fn arrivals(inbox: &Path, time: impl Fn(f64) -> f64) -> Done<Vec<Arrived>> {
     let mut all: Vec<Arrived> = in_folder(inbox)?
         .into_iter()
         .filter(|one| one.is_file && !is_passing(&one.name))
         .filter_map(|one| {
             let path = inbox.join(&one.name);
-            Some(Arrived { size: about(&path).ok()?.len(), at: last_touched(&path).ok()?, name: one.name })
+            Some(Arrived { size: about(&path).ok()?.len(), at: time(last_touched(&path).ok()?), name: one.name })
         })
         .collect();
     all.sort_by(|a, b| a.at.total_cmp(&b.at).then_with(|| text::locale_compare(&a.name, &b.name)));
@@ -67,10 +71,11 @@ impl Inbox {
 
     /// The first that came in comes first.
     pub fn list(&self, inbox: &Path) -> Ready {
-        let all: Vec<Arrived> = arrived_in(inbox).unwrap_or_default().into_iter().map(|one| Arrived { at: one.at.round(), ..one }).collect();
+        // The page knows whole milliseconds. Within one of them the name decides.
+        let all = arrivals(inbox, f64::round).unwrap_or_default();
         let count = all.len();
         let copies = self.copies();
-        let files: Vec<Arrived> = all.into_iter().filter(|one| copies.contains(&one.name) || (now() - one.at).abs() > STILL).collect();
+        let files: Vec<Arrived> = all.into_iter().filter(|one| copies.contains(&one.name) || (now().floor() - one.at).abs() > STILL).collect();
         Ready { look_again: files.len() < count, files }
     }
 

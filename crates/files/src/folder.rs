@@ -170,7 +170,8 @@ impl RecordFolder {
     pub fn empty_removed(&self, to_bin: &ToBin) {
         self.empty_removed_at(now(), to_bin);
     }
-    fn empty_removed_at(&self, now: f64, to_bin: &ToBin) {
+    /// As of the given time, in milliseconds since 1970.
+    pub fn empty_removed_at(&self, now: f64, to_bin: &ToBin) {
         self.in_turn(|root| {
             let root = root.join(REMOVED);
             for folder in names_in(&root).unwrap_or_default() {

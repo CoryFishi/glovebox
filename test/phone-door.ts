@@ -1,20 +1,43 @@
-import { execFileSync, spawn } from 'node:child_process';
-import { dirname, join } from 'node:path';
-import { createInterface } from 'node:readline';
+import { execFileSync } from 'node:child_process';
+import { dirname } from 'node:path';
 import { after } from 'node:test';
-import type { RecordFolder } from '../desktop/folder.ts';
-import type { DoorOptions } from '../desktop/phone.ts';
-import type { Firewall } from '../desktop/phone-firewall.ts';
+import type { RecordFolder } from './folder.ts';
+import { example, startExample } from './rust-example.ts';
 
-const hidden = { windowsHide: true, encoding: 'utf8' } as const;
-execFileSync('cargo', ['build', '--quiet', '--jobs', '6', '-p', 'glovebox-phone', '--example', 'door'], hidden);
-const target: string = JSON.parse(execFileSync('cargo', ['metadata', '--format-version=1', '--no-deps'], hidden)).target_directory;
-const program = join(target, 'debug', 'examples', process.platform === 'win32' ? 'door.exe' : 'door');
+export interface Arrival {
+  id: string;
+  name: string;
+  type: string;
+  bytes: Uint8Array;
+}
+
+export interface DoorOptions {
+  take(arrival: Arrival): Promise<void>;
+  onVisit?: () => void;
+  onClose?: () => void;
+  host: '127.0.0.1';
+}
+
+export interface PhoneNews {
+  seen: number;
+  isOver: boolean;
+  papers: { id: string; name: string; text: string | null }[];
+}
+
+export type Door = Awaited<ReturnType<typeof openDoor>>;
+type Firewall = 'asks' | 'open' | 'private only' | 'closed';
+type Notice =
+  | { event: 'visit'; id?: string }
+  | { event: 'closed' }
+  | { event: 'part'; id: string; data: string }
+  | { event: 'take'; id: string; name: string; type: string };
+
+const program = example('glovebox-phone', 'door');
 const phones: (() => Promise<void>)[] = [];
 after(async () => { await Promise.all(phones.map((finish) => finish())); });
 
 function check(command: object) {
-  return JSON.parse(execFileSync(program, [], { ...hidden, input: JSON.stringify(command) + '\n' })).reply;
+  return JSON.parse(execFileSync(program, [], { windowsHide: true, encoding: 'utf8', input: JSON.stringify(command) + '\n' })).reply;
 }
 
 export const readRules = (text: string, name: string): Firewall => check({ do: 'rules', text, name });
@@ -26,46 +49,26 @@ export function pickAddresses(networks: ReturnType<typeof import('node:os').netw
 
 function start(options: Partial<DoorOptions>, folder?: Pick<RecordFolder, 'path'>) {
   if (options.host !== '127.0.0.1') throw new Error('Phone tests only listen on loopback.');
-  const child = spawn(program, folder ? [dirname(folder.path)] : [], { windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'] });
   const parts = new Map<string, Buffer[]>();
   const closed = Promise.withResolvers<void>();
-  const pending: PromiseWithResolvers<unknown>[] = [];
-  const send = (command: object) => child.stdin.write(JSON.stringify(command) + '\n');
-  const ask = <T = void>(command: object): Promise<T> => {
-    const answer = Promise.withResolvers<unknown>();
-    pending.push(answer);
-    send(command);
-    return answer.promise as Promise<T>;
-  };
-  const exit = new Promise<void>((resolve) => {
-    child.once('close', (code) => {
-      for (const answer of pending) answer.reject(new Error(`The door ended early (${code}).`));
-      resolve();
-    });
-  });
-  function finish() {
-    child.stdin.end();
-    return exit;
-  }
-  // A Phone can open again after close and still knows what it put in the Inbox.
-  if (folder) phones.push(finish);
-  createInterface({ input: child.stdout }).on('line', async (line) => {
-    const { event, reply, name, type, id, data } = JSON.parse(line);
-    switch (event) {
+  const { ask, send, finish } = startExample<Notice>(program, folder ? [dirname(folder.path)] : [], async (notice) => {
+    switch (notice.event) {
       case 'visit':
         options.onVisit?.();
-        if (id) send({ do: 'answer', name: id, safe: true });
+        if (notice.id) send({ do: 'answer', name: notice.id, safe: true });
         return;
       case 'closed':
         options.onClose?.();
         return closed.resolve();
       case 'part': {
+        const { id, data } = notice;
         const chunks = parts.get(id) ?? [];
         chunks.push(Buffer.from(data, 'base64'));
         parts.set(id, chunks);
         return;
       }
       case 'take': {
+        const { id, name, type } = notice;
         const bytes = Buffer.concat(parts.get(id) ?? []);
         parts.delete(id);
         try {
@@ -76,9 +79,10 @@ function start(options: Partial<DoorOptions>, folder?: Pick<RecordFolder, 'path'
         }
         return;
       }
-      default: pending.shift()?.resolve(reply);
     }
   });
+  // A Phone can open again after close and still knows what it put in the Inbox.
+  if (folder) phones.push(finish);
 
   let closing: Promise<void> | undefined;
   return {

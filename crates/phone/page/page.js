@@ -1,9 +1,9 @@
 /**
- * What happens on the owner's phone. desktop/phone.ts sends this file as it is, so it only uses what every phone's
+ * What happens on the owner's phone. The app sends this file as it is, so it only uses what every phone's
  * browser knows, and nothing that browsers keep from pages without https:, such as crypto.randomUUID.
  */
 
-/** phone-papers.ts has the same limit. */
+/** crates/core/src/papers/file_type.rs has the same limit. */
 const LARGEST = 50 * 1024 * 1024;
 /** When nothing moves for so long the connection is broken, even if the phone hasn't noticed. */
 const SILENCE = 20_000;
