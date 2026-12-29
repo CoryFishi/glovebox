@@ -119,6 +119,15 @@ fn params(method: &str, p: Option<&Value>) -> Result<(), String> {
 fn failed(text: String) -> Value {
     json!({"content": [{"type": "text", "text": text}], "isError": true})
 }
+fn unavailable(kind: &str, name: &str) -> String {
+    // The SDK keeps tools and prompts on ordinary JavaScript objects. Inherited names have no enabled flag.
+    let reason = match name {
+        "constructor" | "toString" | "valueOf" | "toLocaleString" | "hasOwnProperty" | "isPrototypeOf" | "propertyIsEnumerable" | "__proto__"
+        | "__defineGetter__" | "__defineSetter__" | "__lookupGetter__" | "__lookupSetter__" => "disabled",
+        _ => "not found",
+    };
+    format!("MCP error -32602: {kind} {name} {reason}")
+}
 fn reply(id: &Value, result: Value) -> Value {
     json!({"result": result, "jsonrpc": "2.0", "id": id})
 }
@@ -166,10 +175,10 @@ fn request(line: &[u8], client: &mut String, workers: &mut Workers) -> Option<Va
         "prompts/list" => json!({"prompts": prompts::list()}),
         "prompts/get" => match prompts::get(name, args["car"].as_str()) {
             Some(prompt) => prompt,
-            None => return error(-32602, &format!("MCP error -32602: Prompt {name} not found")),
+            None => return error(-32602, &unavailable("Prompt", name)),
         },
         "tools/call" => match TOOLS.iter().find(|t| t["name"] == name) {
-            None => failed(format!("MCP error -32602: Tool {name} not found")),
+            None => failed(unavailable("Tool", name)),
             Some(tool) => match inputs::validate(tool, args) {
                 Err(e) => failed(e),
                 Ok(input) => {
@@ -327,6 +336,13 @@ fn write(name: &str, a: &inputs::Args, g: &mut Garage) -> glovebox_files::Done<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inherited_names_are_reported_as_disabled() {
+        assert_eq!(unavailable("Tool", "constructor"), "MCP error -32602: Tool constructor disabled");
+        assert_eq!(unavailable("Prompt", "toString"), "MCP error -32602: Prompt toString disabled");
+        assert_eq!(unavailable("Tool", "missing"), "MCP error -32602: Tool missing not found");
+    }
 
     #[test]
     fn success_and_error_keep_the_sdk_field_order() {
