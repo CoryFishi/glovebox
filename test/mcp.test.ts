@@ -214,6 +214,22 @@ test('a note that is changed and changed back stays on its day', async () => {
   await assert.rejects(readFile(path));
 });
 
+test('the connector keeps the order of fields when writing, changing and restoring a record', async () => {
+  const { key } = await call('log_problem', { car: 'civic', text: 'Quiet squeal', places: ['engine'], symptom: 'brake-squeal' });
+  const path = join(root, CIVIC, `${key}.json`);
+  const original = JSON.parse(await readFile(path, 'utf8'));
+  assert.deepEqual(Object.keys(original), ['version', 'kind', 'id', 'at', 'car', 'by', 'on', 'places', 'symptom', 'text']);
+  const other = { ...original, future: { words: 'Révision 🔧' } };
+  await writeFile(path, JSON.stringify(other));
+  assert.equal((await call('change_entry', { car: 'civic', key, km: 321, owner_confirmed: true })).failed, false);
+  const written = await readFile(path, 'utf8');
+  assert.deepEqual(Object.keys(JSON.parse(written)), [...Object.keys(other), 'odometer']);
+  assert.equal((await call('delete_entry', { car: 'civic', key })).failed, false);
+  assert.equal((await call('undo', { key })).failed, false);
+  assert.equal(await readFile(path, 'utf8'), written);
+  await call('delete_entry', { car: 'civic', key });
+});
+
 test('a plan that can’t be read is left as it is', async () => {
   const path = join(root, TORRENT, 'plan.json');
   const whole = await readFile(path, 'utf8');

@@ -103,8 +103,34 @@ pub fn text_of(record: &GloveboxRecord) -> Done<String> {
     Ok(format!("{}\n", json::pretty(record)))
 }
 
+/// The connector spreads the previous record first, then the fields of the change.
+/// Only use the names for ordering. The values always come from the validated record.
+fn text_in_order(record: &GloveboxRecord, order: &[String]) -> Done<String> {
+    if order.is_empty() {
+        return text_of(record);
+    }
+    let mut value = serde_json::to_value(record).unwrap_or_default();
+    if let Some(fields) = value.as_object_mut() {
+        let mut rest = std::mem::take(fields);
+        for key in order {
+            if let Some(v) = rest.shift_remove(key) {
+                fields.insert(key.clone(), v);
+            }
+        }
+        fields.extend(rest);
+    }
+    let text = json::pretty(&value);
+    if parse_record(value).is_none() {
+        return Err("This doesn’t fit into the log, so nothing was saved. Please check the values.".into());
+    }
+    Ok(format!("{text}\n"))
+}
+
 /// Saves a new entry as a new file. Never replaces one: a second entry in the same second counts as one second later.
 pub fn create_record<R: Clone + Into<GloveboxRecord>>(root: &Path, make: impl Fn(Date) -> R) -> Done<R> {
+    create_in_order(root, make, &[])
+}
+pub fn create_in_order<R: Clone + Into<GloveboxRecord>>(root: &Path, make: impl Fn(Date) -> R, order: &[String]) -> Done<R> {
     let mut taken = None;
     let mut at = Date::now();
     loop {
@@ -114,7 +140,7 @@ pub fn create_record<R: Clone + Into<GloveboxRecord>>(root: &Path, make: impl Fn
         if taken.as_ref() == Some(&path) {
             return Err(if read_json(&path).record().is_some() { JUST_CHANGED.into() } else { unreadable_text(record.id()).into() });
         }
-        match create(&path, text_of(&record)?.as_bytes()) {
+        match create(&path, text_in_order(&record, order)?.as_bytes()) {
             Ok(()) => return Ok(made),
             Err(trouble) if trouble.is_taken() => taken = Some(path),
             Err(trouble) => return Err(trouble),
@@ -141,27 +167,37 @@ pub fn change_record<K: Kept>(root: &Path, record: &K, change: impl FnOnce(&mut 
 }
 /// Puts another version of an entry in its place. Fails if it isn't there as it is known here.
 pub fn replace_record(root: &Path, record: &GloveboxRecord, after: &GloveboxRecord) -> Done<()> {
-    expect_known(root, record)?;
-    replace(&path_of(root, record.id()), text_of(after)?.as_bytes())
+    replace_in_order(root, record, after, &Value::Null)
+}
+pub fn replace_in_order(root: &Path, record: &GloveboxRecord, after: &GloveboxRecord, changes: &Value) -> Done<()> {
+    let mut order = expect_known(root, record)?;
+    if let Some(fields) = changes.as_object() {
+        order.extend(fields.keys().cloned());
+    }
+    replace(&path_of(root, record.id()), text_in_order(after, &order)?.as_bytes())
 }
 /// Removes every file it is in, or an older version of it would come back.
-pub fn remove_record(root: &Path, record: &GloveboxRecord) -> Done<()> {
-    expect_known(root, record)?;
+pub fn remove_record(root: &Path, record: &GloveboxRecord) -> Done<Vec<String>> {
+    let order = expect_known(root, record)?;
     for file in read_folder(root)?.files.get(record.id()).into_iter().flatten() {
         remove_if_there(&root.join(file))?;
     }
-    Ok(())
+    Ok(order)
 }
-fn expect_known(root: &Path, record: &GloveboxRecord) -> Done<()> {
+fn expect_known(root: &Path, record: &GloveboxRecord) -> Done<Vec<String>> {
     let content = read_json(&path_of(root, record.id()));
     let is_gone = matches!(content, Content::Gone);
     // It can still be in a file with another name.
     if is_gone && read_folder(root)?.files.contains_key(record.id()) {
-        return Ok(());
+        return Ok(vec![]);
     }
+    let order = match &content {
+        Content::Json(Value::Object(fields)) => fields.keys().cloned().collect(),
+        _ => vec![],
+    };
     match content.record() {
         None if !is_gone => Err(unreadable_text(record.id()).into()),
-        Some(there) if there.at() <= record.at() => Ok(()),
+        Some(there) if there.at() <= record.at() => Ok(order),
         _ => Err(Trouble::from(JUST_CHANGED)),
     }
 }
