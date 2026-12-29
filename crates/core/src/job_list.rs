@@ -18,6 +18,7 @@ pub enum JobGroup {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
+/// Who can do it, from anyone to someone with a few tools, someone with experience or a shop.
 pub enum Effort {
     Easy,
     Some,

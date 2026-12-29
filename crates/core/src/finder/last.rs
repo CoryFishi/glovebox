@@ -12,6 +12,7 @@ use crate::{
     same::Same,
 };
 use serde::{Deserialize, Serialize};
+use std::cell::OnceCell;
 /// What was put in last time, as whoever logged it wrote it down.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -82,25 +83,22 @@ struct Read {
     replaced: Vec<String>,
 }
 /// A page asks for many parts of one car. In a long log, reading every entry anew for each of them would take seconds.
-pub struct ReadLog {
-    works: Vec<(Same<Work>, Read)>,
+pub struct ReadLog<'a> {
+    works: Vec<(Same<Work>, OnceCell<Read>)>,
+    /// A page asks for them again with every part and every entry of the log.
+    supplies: Vec<&'static Supply>,
+    model: Option<&'a Model>,
 }
-impl ReadLog {
-    pub fn new(entries: &[Entry], looks: &Looks, model: Option<&Model>) -> Self {
-        let supplies = supplies_for(looks);
-        Self {
-            works: only::<Work>(entries)
-                .into_iter()
-                .map(|w| {
-                    let read = read_in(&w, &supplies, model);
-                    (w, read)
-                })
-                .collect(),
-        }
+impl<'a> ReadLog<'a> {
+    pub fn new(entries: &[Entry], looks: &Looks, model: Option<&'a Model>) -> Self {
+        let works = only::<Work>(entries);
+        let supplies = if works.is_empty() { vec![] } else { supplies_for(looks) };
+        Self { works: works.into_iter().map(|w| (w, OnceCell::new())).collect(), supplies, model }
     }
     pub fn history(&self, s: &Supply) -> History {
         let mut silent = None;
-        for (work, read) in &self.works {
+        for (work, cached) in &self.works {
+            let read = cached.get_or_init(|| read_in(work, &self.supplies, self.model));
             if let Some(last) = parts_of(work, s, read) {
                 return History { last: Some(last), silent };
             }
@@ -113,9 +111,14 @@ impl ReadLog {
 }
 fn read_in(work: &Work, supplies: &[&Supply], model: Option<&Model>) -> Read {
     let title = work.title.as_deref().unwrap_or_default();
+    let parts = work.parts.as_deref().unwrap_or_default();
+    let replace = !title.is_empty() && re!(r"\breplace\b").test(&plain_of(title).text);
+    if parts.is_empty() && !replace {
+        return Read { pieces: vec![], usual: vec![], replaced: vec![] };
+    }
     let numbers = numbers_for(model);
     let taken = taking(&work.jobs, supplies);
-    let pieces = pieces_of(work.parts.as_deref().unwrap_or_default())
+    let pieces = pieces_of(parts)
         .into_iter()
         .map(|text| {
             let names = supplies_in(&text, &taken, numbers, &[]);
@@ -123,7 +126,7 @@ fn read_in(work: &Work, supplies: &[&Supply], model: Option<&Model>) -> Read {
         })
         .collect();
     let usual = supplies.iter().filter(|s| s.jobs.iter().any(|j| work.jobs.iter().any(|id| id == j))).map(|s| s.id).collect();
-    let replaced = if re!(r"\breplace\b").test(&plain_of(title).text) { supplies_in(title, &taken, numbers, &[]) } else { vec![] };
+    let replaced = if replace { supplies_in(title, &taken, numbers, &[]) } else { vec![] };
     Read { pieces, usual, replaced }
 }
 /// 'Mobil 1 0W-20, 5 qt; oil filter PF47' are two things.

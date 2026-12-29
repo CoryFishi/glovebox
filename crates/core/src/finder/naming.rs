@@ -4,6 +4,7 @@
 const GOES_WITH: &str = "(?:wrench|socket|tool|puller|remover|installer|compressor|pliers|gauge|tester|charger|maintainer|tender|jumper|funnel|cap|pan|housing|cover|case|box|bag|gasket|seal|ring|washer|clip|clamp|bracket|mount|mounting|bolt|nut|stud|pin|bushing|boot|bearing|wire|wiring|cable|harness|terminal|connector|pigtail|switch|relay|fuse|motor|arm|linkage|cleaner|cleaning|clean|conditioner|additive|treatment|stop leak|sealer|spray|paint|dye|grease|lube|lubricant|sensor|hose|line|pipe|tube|tank|reservoir|pump|cooler|adapter|holder|tray|hold down|hardware|spring|shim|pulley|idler|core|fee|tax|deposit|disposal|recycle|recycling|warranty|protection|plan|repair|restoration|restore|patch|plug|valve|solenoid|stem|rebuild|service|test|check|inspection|label|sticker|book|manual|key|lock set)";
 /// The first one that fits takes its words along, so what is named more exactly stands before the rest.
 const PART_NAMES: &[(&str, &[&str], How)] = &[
+    // Something that sounds like a part, but isn't one of the list.
     (r"(?:jump starter|starting fluid|bearing grease|brake grease|dielectric grease|distributor (?:cap|rotor)|spare tire|tire iron)", &[], How::AnyEnd),
     (r"(?:hood|trunk|lift ?gate|tail ?gate|hatch|lift) (?:strut|support|shock|lift)", &[], How::AnyEnd),
     (r"(?:aa|aaa|9 ?v|alkaline|hybrid|hv|high voltage|tool|drill|18 ?v|20 ?v|phone) battery", &[], How::AnyEnd),
