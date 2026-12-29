@@ -242,6 +242,17 @@ test('the connector keeps the order of fields when writing, changing and restori
   await call('delete_entry', { car: 'civic', key });
 });
 
+test('a correction removes a whole VIN even from words already in the entry', async () => {
+  const { key } = await call('log_work', { car: 'civic', on: '2026-12-22', title: 'Cleaned the glass' });
+  const path = join(root, CIVIC, `${key}.json`);
+  const record = JSON.parse(await readFile(path, 'utf8'));
+  await writeFile(path, JSON.stringify({ ...record, shop: 'Blue Quill 1FAKE234567890123' }));
+  const changed = await call('change_entry', { car: 'civic', key, text: 'Both mirrors too' });
+  assert.equal(changed.failed, false, changed.text);
+  assert.equal((await saved(CIVIC, key)).shop, 'Blue Quill …0123');
+  await call('delete_entry', { car: 'civic', key });
+});
+
 test('a plan that can’t be read is left as it is', async () => {
   const path = join(root, TORRENT, 'plan.json');
   const whole = await readFile(path, 'utf8');
