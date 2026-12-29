@@ -10,11 +10,8 @@ import { after, before, describe, test, type TestContext } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { chromium, type Browser, type FileChooser, type Page } from 'playwright-core';
 import { encode } from 'uqr';
-import { RecordFolder } from '../desktop/folder.ts';
-import { Inbox } from '../desktop/inbox.ts';
-import { offerPhone, openDoor, pickAddresses, readRules, waysOutIn } from './phone-door.ts';
-import type { PhoneNews } from '../desktop/phone-papers.ts';
-import type { Arrival, Door, DoorOptions } from '../desktop/phone.ts';
+import { openFolder } from './folder.ts';
+import { offerPhone, openDoor, pickAddresses, readRules, waysOutIn, type Arrival, type Door, type DoorOptions, type PhoneNews } from './phone-door.ts';
 import { qrCode } from '../src/core/qr.ts';
 import { PHONE } from './in-chrome.ts';
 
@@ -345,13 +342,12 @@ test('after 15 minutes without use it closes, even while a page is open', { time
 /** A folder for the cars, its Inbox, and what the app does with the phone. */
 async function atHome(context: TestContext) {
   const bin: string[] = [];
-  const folder = await RecordFolder.open(await mkdtemp(join(made, 'data-')), () => {});
-  await folder.load();
-  const inbox = new Inbox(() => join(folder.path, 'Inbox'), () => {}, async (path) => void bin.push(basename(path)));
-  const phone = offerPhone(folder, { host: '127.0.0.1' });
+  const folder = await openFolder(await mkdtemp(join(made, 'data-')), () => {}, async (path) => void bin.push(basename(path)));
   context.after(() => folder.close());
+  await folder.load();
+  const phone = offerPhone(folder, { host: '127.0.0.1' });
   context.after(() => phone.close());
-  return { folder, inbox, bin, phone };
+  return { folder, inbox: folder.inbox, bin, phone };
 }
 
 test('what a phone sends waits in the Inbox, and whoever sent it hears what became of it', { timeout: 60_000 }, async (context) => {
