@@ -594,7 +594,7 @@ describe('the desktop app', () => {
       await press(page, 'Undo');
       await page.getByText(question).first().waitFor();
       await soon(async () => assert.deepEqual(await earls(), [`.removed/${civic.id}/paper.txt`, 'Inbox/earl.txt']));
-      assert.deepEqual(marksOf(await contentOf(cars, /^20/)), marksOf(before));
+      await soon(async () => assert.deepEqual(marksOf(await contentOf(cars, /^20/)), marksOf(before)));
 
       await app.close();
       await using again = await open(data);
@@ -630,7 +630,7 @@ describe('the desktop app', () => {
     await soon(async () => assert.deepEqual(await whose(), [`.removed/${civic.id}/paper.pdf`, `${torrent.id}/paper.pdf`]));
     await press(page, 'Undo');
     await soon(async () => assert.deepEqual(await whose(), [`.removed/${torrent.id}/paper.pdf`, `${civic.id}/paper.pdf`]));
-    assert.deepEqual(namesIn(await contentOf(cars)).filter((path) => !path.startsWith('.removed')), namesIn(before));
+    await soon(async () => assert.deepEqual(namesIn(await contentOf(cars)).filter((path) => !path.startsWith('.removed')), namesIn(before)));
     await goTo(page, '#/papers');
     await look();
     await move();
