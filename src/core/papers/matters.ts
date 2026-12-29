@@ -1,3 +1,4 @@
+import { core } from '../core.ts';
 import { papers } from '../papers.ts';
 import type { Units } from '../format.ts';
 import type { CarNow } from '../now.ts';
@@ -22,7 +23,7 @@ export type Matter =
   left: readonly Written[];
 };
 /** What the log and the owner's settings say about papers in general. `language` is one such as 'en-US'. */
-export const aboutFor: (records: readonly GloveboxRecord[], units: Units, today: string, language: string) => About = papers.of('papers/matters', 'aboutFor');
+export const aboutFor: (records: readonly GloveboxRecord[], units: Units, today: string, language: string) => About = core.of('papers/matters', 'aboutFor');
 /** `files` is a single one, or the photos of one invoice. If nobody can tell what it is, that is what it says. */
 export const mattersIn: (files: readonly ReadIn[], about: About, cars: readonly CarNow[]) => Matter[] = papers.of('papers/matters', 'mattersIn');
 /** The car of each of them. `name` is what the file was called, and `inView` the car on whose page it came in. */

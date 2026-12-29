@@ -16,26 +16,23 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
-      - name: Keep the oldest Node.js the connector promises to run on
-        id: oldest
-        run: echo "node=$(which node)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v7
-        with:
           node-version: 24
           cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-${{ runner.os }}-page-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: rust-${{ runner.os }}-page-${{ hashFiles('Cargo.lock') }}-
+      - run: rustup update stable
       - run: npm ci
       - run: npm run build
-      - name: Test the finished connector on the oldest Node.js
-        run: node --test test/mcp*.test.ts
-        env:
-          GLOVEBOX_MCP: dist/glovebox-mcp.mjs
-          GLOVEBOX_NODE: ${{ steps.oldest.outputs.node }}
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
         with:
@@ -45,36 +42,81 @@ jobs:
   test:
     name: test (${{ matrix.part }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
           - part: page
             files: test/browser.test.ts
-          - part: desktop app
-            files: test/desktop.test.ts
           - part: receipts
             files: test/receipts-page.test.ts test/originals.test.ts
           - part: everything else
-            files: '"test/**/!(browser|desktop|receipts-page|originals).test.ts"'
+            files: '"test/**/!(browser|desktop|receipts-page|originals|mcp*).test.ts"'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-${{ runner.os }}-test-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: rust-${{ runner.os }}-test-${{ hashFiles('Cargo.lock') }}-
+      - run: rustup update stable
       - run: npm ci
-      - run: npx install-electron --no
-      - name: Test, with a screen for the desktop app
-        run: |
-          # Ubuntu blocks what Chromium's sandbox is built on, except for programs it knows.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          xvfb-run --auto-servernum node --test --test-concurrency=1 ${{ matrix.files }}
+      - run: npm run core
+      - run: node --test --test-concurrency=1 ${{ matrix.files }}
+
+  # What Claude talks to runs on all three, and the app only on Windows.
+  native:
+    name: native (${{ matrix.system }})
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: windows-latest
+            crates: --workspace
+          - system: macos-latest
+            crates: --workspace --exclude glovebox
+          - system: ubuntu-latest
+            crates: --workspace --exclude glovebox
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-${{ runner.os }}-native-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: rust-${{ runner.os }}-native-${{ hashFiles('Cargo.lock') }}-
+      - run: rustup update stable
+      - run: npm ci
+      - run: npm run core
+      - name: Make the page that the app shows
+        if: runner.os == 'Windows'
+        run: npx vite build --mode app --outDir release/page --emptyOutDir
+      - run: cargo clippy ${{ matrix.crates }} --all-targets -- --deny warnings
+      - run: cargo test ${{ matrix.crates }}
+      - name: Test the connector as Claude uses it
+        shell: bash
+        run: node --test --test-concurrency=2 test/mcp*.test.ts
+      - name: Test the app
+        if: runner.os == 'Windows'
+        run: node --test test/desktop.test.ts
 
   publish:
     if: github.ref == 'refs/heads/main'
-    needs: [build, test]
+    needs: [build, test, native]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

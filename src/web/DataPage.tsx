@@ -12,6 +12,7 @@ import { desktop } from './desktop.ts';
 import { canUseFolders } from './folder.ts';
 import { useClaudeCode } from './ForClaude.tsx';
 import { Arrow, CopyButton, type Say } from './parts.tsx';
+import { DOWNLOADS } from './links.ts';
 import { link } from './route.ts';
 import type { BrowserShelf, Folder } from './shelf.ts';
 import { SideView } from './SideView.tsx';
@@ -310,19 +311,18 @@ function ForClaudeFromApp({ folder, say }: { folder: Folder | null; say: Say }) 
   );
 }
 
-const CONNECTOR = 'glovebox-mcp.mjs';
-const COMMAND = `claude mcp add --scope user glovebox -- node "$PWD/${CONNECTOR}"`;
+/** The connector is a program, and each system has its own. They are attached to every release. */
+const PROGRAMS = [
+  { system: 'Windows', file: 'glovebox-mcp-windows.exe', first: '' },
+  { system: 'Mac', file: 'glovebox-mcp-mac', first: 'chmod +x glovebox-mcp-mac && ' },
+  { system: 'Linux', file: 'glovebox-mcp-linux', first: 'chmod +x glovebox-mcp-linux && ' },
+] as const;
+const likely = () => PROGRAMS.find(({ system }) => navigator.userAgent.includes(system)) ?? PROGRAMS[0];
 
 function ForClaude({ folder, shelf, say, main }: { folder: Folder | null; shelf: BrowserShelf; say: Say; main: boolean }) {
   const { attempt, section, alert } = useAttempt();
 
-  async function putConnector() {
-    const answer = await fetch(CONNECTOR);
-    const text = await answer.text();
-    if (!answer.ok || !text.startsWith('#!')) throw new Error('The connector is missing on this server. It is made by "npm run build".');
-    await shelf.putFile(CONNECTOR, text);
-    say(`Saved ${CONNECTOR} to the folder.`);
-  }
+  const [program, setProgram] = useState(likely);
 
   return (
     <section ref={section} tabIndex={-1} aria-label={FOR_CLAUDE}>
@@ -343,14 +343,22 @@ function ForClaude({ folder, shelf, say, main }: { folder: Folder | null; shelf:
       ) : (
         <ol className="steps">
           <li>
-            <p>Save the connector, a small program for Claude, to the folder “{folder.name}”. It needs Node.js 20 or newer.</p>
-            <button type="button" className="button" onClick={attempt(putConnector)}>
-              Save the connector
-            </button>
+            <p>Download the connector, a small program for Claude, and move it into the folder “{folder.name}”.</p>
+            <div className="segments" role="group" aria-label="Your computer">
+              {PROGRAMS.map((one) => (
+                <button key={one.system} type="button" aria-pressed={one === program} onClick={() => setProgram(one)}>
+                  {one.system}
+                </button>
+              ))}
+            </div>
+            <a className="button" href={`${DOWNLOADS}/${program.file}`}>
+              Download the connector
+            </a>
           </li>
           <li>
             <p>Open a terminal in that folder and run this command once.</p>
-            <Snippet text={COMMAND} what="the command" copied="Copied. Paste it into the terminal." say={say} />
+            <Snippet text={`${program.first}${commandFor({ command: `$PWD/${program.file}`, args: [], env: {} })}`} what="the command" copied="Copied. Paste it into the terminal." say={say} />
+            {program.system === 'Mac' && <p className="soft">If your Mac blocks the connector, open System Settings, then Privacy & Security, and press “Open Anyway”.</p>}
           </li>
           <li>
             <p>Ask Claude Code something like {QUESTION}</p>

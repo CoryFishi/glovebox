@@ -1,0 +1,79 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  # The page links to these names, so they stay the same in every version.
+  build:
+    name: build (${{ matrix.system }})
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - system: windows-latest
+            targets: x86_64-pc-windows-msvc
+          - system: macos-latest
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+          # This one brings everything along, so it runs on every kind of Linux.
+          - system: ubuntu-latest
+            targets: x86_64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup update stable && rustup target add ${{ matrix.targets }}
+        shell: bash
+      - run: npm ci
+      - name: Build the connector
+        shell: bash
+        run: |
+          mkdir -p release/files
+          for target in ${{ matrix.targets }}; do cargo build --release --locked -p glovebox-connector --target "$target"; done
+          case "$RUNNER_OS" in
+            Windows) cp target/x86_64-pc-windows-msvc/release/glovebox-mcp.exe release/files/glovebox-mcp-windows.exe ;;
+            macOS) lipo -create -output release/files/glovebox-mcp-mac target/*-apple-darwin/release/glovebox-mcp ;;
+            Linux) cp target/x86_64-unknown-linux-musl/release/glovebox-mcp release/files/glovebox-mcp-linux ;;
+          esac
+      - name: Test it as Claude uses it
+        shell: bash
+        run: |
+          npm run core
+          GLOVEBOX_MCP="$(ls "$PWD"/release/files/*)" node --test --test-concurrency=2 test/mcp*.test.ts
+      - name: Build the installer
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          npm run installer
+          cp "release/Glovebox-Setup-${GITHUB_REF_NAME#v}.exe" release/glovebox-mcp-licenses.txt release/files/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files-${{ runner.os }}
+          path: release/files
+
+  # All at once and last, so that no release is ever without one of them.
+  attach:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Attach them to the release of this version
+        run: |
+          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          gh release upload "$GITHUB_REF_NAME" files/* --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

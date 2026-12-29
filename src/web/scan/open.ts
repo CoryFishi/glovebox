@@ -1,6 +1,7 @@
 import { cellsOfCsv } from '../../core/papers/csv.ts';
 import { LARGEST, textOf, typeOf, XLSX } from '../../core/papers/file-type.ts';
 import { sheetsOf, type Sheet } from '../../core/papers/workbook.ts';
+import { papers } from '../../core/papers.ts';
 import type { Piece } from '../../core/records.ts';
 import { CantOpen, type Opened } from './open-kind.ts';
 import { openText } from './open-text.ts';
@@ -41,6 +42,7 @@ const PREVIEW_LETTERS = 6 * 1024;
 export async function openFile(file: File): Promise<OpenFile> {
   if (file.size === 0) throw new CantOpen('empty');
   if (file.size > LARGEST) throw new CantOpen('too-large');
+  await papers.load();
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = typeOf(bytes, file.name);
   if (type === 'locked' || type === 'unknown') throw new CantOpen(type);

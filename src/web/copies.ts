@@ -1,4 +1,5 @@
 import { packCopy, type Copy } from '../core/copy.ts';
+import { files as parts } from '../core/files.ts';
 import { only, type GloveboxRecord } from '../core/records.ts';
 import { isSame, together } from '../core/versions.ts';
 import { keep, type OfCar } from './actions.ts';
@@ -13,6 +14,7 @@ export async function saveCopy(shelf: Shelf, records: GloveboxRecord[]): Promise
     const file = await shelf.file(paper);
     if (file) files.set(paper.id, new Uint8Array(await file.arrayBuffer()));
   }
+  await parts.load();
   const { ending, content } = packCopy({ records, files });
   const name = `glovebox-${new Date().toLocaleDateString('sv')}.${ending}`;
   if (desktop) await desktop.saveCopy(name, typeof content === 'string' ? new TextEncoder().encode(content) : content);

@@ -10,6 +10,7 @@ import { filePath, INBOX, newPaper, type GloveboxRecord, type Paper } from '../s
 
 /** Build once for all connections in this test file, unless it is testing a finished program. */
 let server = process.env.GLOVEBOX_MCP;
+export const connector = (): string => (server ??= buildConnector());
 function buildConnector(): string {
   const hidden = { windowsHide: true, encoding: 'utf8' } as const;
   execFileSync('cargo', ['build', '--quiet', '--jobs', '6', '-p', 'glovebox-connector'], { ...hidden, stdio: 'inherit' });
@@ -33,8 +34,7 @@ export interface Connector {
 /** `name` is what the program calls itself. */
 export async function connectTo(root: string, name = 'glovebox-test'): Promise<Connector> {
   const client = new Client({ name, version: '1.0.0' });
-  server ??= buildConnector();
-  await client.connect(new StdioClientTransport({ command: server, args: [root], stderr: 'inherit' }));
+  await client.connect(new StdioClientTransport({ command: connector(), args: [root], stderr: 'inherit' }));
   return {
     client,
     async call(name, input = {}) {

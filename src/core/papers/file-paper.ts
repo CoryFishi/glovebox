@@ -1,3 +1,4 @@
+import { core } from '../core.ts';
 import { papers } from '../papers.ts';
 import type { CarNow } from '../now.ts';
 import type { Entry, NoticedEntry, Paper, Todo, Work } from '../records.ts';
@@ -72,7 +73,7 @@ export const fileApart: (stack: readonly Paper[], now: CarNow, about: About) => 
  * What is open again once these are gone and the log keeps the others: problems that only they had fixed, and reminders
  * that were ticked off with them.
  */
-export const openWithout: (gone: readonly Entry[], others: readonly Entry[], now: CarNow) => (NoticedEntry | Todo)[] = papers.of('papers/file-paper', 'openWithout');
+export const openWithout: (gone: readonly Entry[], others: readonly Entry[], now: CarNow) => (NoticedEntry | Todo)[] = core.of('papers/file-paper', 'openWithout');
 /** Each of these places once, in the order in which they come on the paper. */
 export const allPlaces: (...places: readonly (readonly number[])[]) => number[] = papers.of('papers/file-paper', 'allPlaces');
 /** Something on a paper that waits for its owner. */

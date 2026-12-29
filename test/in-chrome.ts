@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { chromium, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from 'playwright-core';
-import { build, preview, type PreviewServer } from 'vite';
+import { build, preview, type Plugin, type PreviewServer } from 'vite';
 import { readName } from '../src/core/name.ts';
 import type { GloveboxRecord } from '../src/core/records.ts';
 import type { FakeAdapter } from './fake-bluetooth.ts';
@@ -58,6 +58,21 @@ interface Setting {
   onDisk?: boolean;
 }
 
+/** The pretend car needs the core too, and takes it from the page it is in. */
+const takesFrom = (assets: string): Plugin => ({
+  name: 'takes-from-page',
+  enforce: 'pre',
+  async transform(code) {
+    const names = await readdir(assets);
+    return code.replace(/new URL\('\.\/wasm\/(\w+)\.wasm', import\.meta\.url\)/g, (_, part: string) => {
+      const file = names.find((name) => name.startsWith(`${part}-`) && name.endsWith('.wasm'));
+      assert.ok(file, `The page has no ${part}.wasm`);
+      // The stand-ins also run in the empty page that is there before, which has no address.
+      return `new URL('/assets/${file}', location.origin === 'null' ? 'http://localhost' : location.origin)`;
+    });
+  },
+});
+
 export type Visit = (options?: BrowserContextOptions & Setting) => Promise<Page>;
 type Run = (visit: Visit, cleanUp: (undo: () => Promise<void>) => void) => Promise<void>;
 
@@ -94,10 +109,10 @@ export function inChrome(about: string, tests: (tools: Tools) => void, atOnce = 
       made = await mkdtemp(join(tmpdir(), 'glovebox-page-'));
       const quiet = { logLevel: 'error' } as const;
       await build({ ...quiet, build: { outDir: made, emptyOutDir: true } });
-      await build({ ...quiet, configFile: 'mcp.config.ts', build: { outDir: made } });
       const packed = await build({
         ...quiet,
         configFile: false,
+        plugins: [takesFrom(join(made, 'assets'))],
         build: { write: false, lib: { entry: 'test/stand-ins.ts', formats: ['iife'], name: 'unused' } },
       });
       standIns = [packed].flat().flatMap((result) => ('output' in result ? result.output : [])).map((file) => ('code' in file ? file.code : '')).join('');

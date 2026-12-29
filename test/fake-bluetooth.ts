@@ -1,3 +1,5 @@
+import type { Link } from '../src/core/elm.ts';
+import { more } from '../src/core/more.ts';
 import { pretendLink, type PretendCar } from '../src/core/pretend.ts';
 import { tamper } from './help.ts';
 
@@ -30,12 +32,13 @@ const VEEPEAK = [
 
 export function fakeDevice(adapter: FakeAdapter): BluetoothDevice & { attempts: number; used: string[]; unplug(): void } {
   const { car, name = 'VEEPEAK', service = full('fff0'), characteristics = VEEPEAK, delay = 0, unanswered, old = false } = adapter;
-  const plugIn = () => {
+  const plugIn = async () => {
+    await more.load();
     const link = pretendLink(car, { delay });
     return unanswered ? tamper(link, (reply, command) => (unanswered.includes(command) ? 'NO DATA\r\r>' : reply)) : link;
   };
   let connected = false;
-  let link = plugIn();
+  let link: Link;
 
   const uses: string[] = [];
   const all = characteristics.map(({ uuid, properties }) => {
@@ -74,8 +77,8 @@ export function fakeDevice(adapter: FakeAdapter): BluetoothDevice & { attempts: 
       async connect() {
         device.attempts += 1;
         if (device.attempts <= (adapter.failures ?? 0)) throw new DOMException('Connection attempt failed.', 'NetworkError');
+        link = await plugIn();
         connected = true;
-        link = plugIn();
       },
       disconnect() {
         if (connected) device.unplug();

@@ -3,7 +3,7 @@
  * `is_asked` in `crates/core/src/bridge.rs`. With `all` it builds the one that tests in Node use, which has every function.
  */
 import { execFile } from 'node:child_process';
-import { copyFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -32,11 +32,11 @@ export function askedOf(): Record<(typeof PARTS)[number], string> {
   }
   const asked = { core: '', more: '', papers: '', files: '' };
   for (const { name, text } of ours) {
-    for (const found of text.matchAll(/\b(core|more|papers|files)\.(?:of|later|constant)(?:<.*?>)?\('([^']+)', '([^']+)'\)/g)) {
-      const [, part, module, its] = found as unknown as [string, keyof typeof asked, string, string];
+    for (const found of text.matchAll(/\b(core|more|papers|files)\.(of|later|constant)(?:<.*?>)?\('([^']+)', '([^']+)'\)/g)) {
+      const [, part, how, module, its] = found as unknown as [string, keyof typeof asked, string, string, string];
       const [, isExport, called = ''] = [...text.slice(0, found.index).matchAll(/^(export )?const (\w+)/gm)].at(-1) ?? [];
-      // One that isn't exported belongs to something that is.
-      if (isExport && !used.get(name)?.has(called)) continue;
+      // One that isn't exported belongs to something that is. A constant is read when its file loads, whoever imports it.
+      if (how !== 'constant' && isExport && !used.get(name)?.has(called)) continue;
       const inRust = module.replace('finder/where', 'finder/offers').replace('models/index', 'models').replaceAll('/', '::').replaceAll('-', '_');
       asked[part] += `${inRust}::${its},`;
     }
@@ -50,7 +50,10 @@ async function build(name: string, profile: string, asked?: string): Promise<voi
   const given = ['build', '--quiet', '--profile', profile, '--package', 'glovebox-page', '--target', 'wasm32-unknown-unknown', '--target-dir', folder];
   await promisify(execFile)('cargo', given, { cwd: ROOT, env, maxBuffer: 1 << 26 });
   mkdirSync(OUT, { recursive: true });
-  copyFileSync(new URL(`${folder}/wasm32-unknown-unknown/${profile}/glovebox_page.wasm`, ROOT), new URL(`${name}.wasm`, OUT));
+  const built = readFileSync(new URL(`${folder}/wasm32-unknown-unknown/${profile}/glovebox_page.wasm`, ROOT));
+  const file = new URL(`${name}.wasm`, OUT);
+  // Somebody else may be reading it.
+  if (!existsSync(file) || !built.equals(readFileSync(file))) writeFileSync(file, built);
 }
 
 export async function buildParts(): Promise<void> {

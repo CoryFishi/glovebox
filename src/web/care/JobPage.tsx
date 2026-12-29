@@ -139,7 +139,7 @@ function Because({ item, visit, ...shared }: Omit<OfJob, 'item'> & { item: CareI
     );
   }
   if (unknown) return <p>{shared.now.care.plan?.jobs?.[item.job.id]?.unknown ? 'Nobody knows when it was last done, so it counts as due.' : 'Log it once, and the plan knows when it’s time again.'}</p>;
-  if (main && main !== item) {
+  if (main && main.job.id !== item.job.id) {
     return (
       <p>
         Best done in one visit with the{' '}

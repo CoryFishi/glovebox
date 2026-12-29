@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { part } from '../../src/core/rust.ts';
 
 const folder = process.env.ORACLE ?? '../../glovebox-oracle';
-const core = part(new URL('../../target/page/wasm32-unknown-unknown/page/glovebox_page.wasm', import.meta.url));
+const core = part(new URL('../../src/core/wasm/core.wasm', import.meta.url));
 await core.load();
 const named = process.argv.slice(2);
 const modules = named.length ? named : [...new Set(readdirSync(folder, { recursive: true }).flatMap((name) => /^(.+?)(?:\.jsonl|\.constants\.json)$/.exec(name.replaceAll('\\', '/'))?.[1] ?? []))];

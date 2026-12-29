@@ -1,6 +1,6 @@
 import { filePath, isReal, merge, paperPath, parseRecord, type GloveboxRecord, type Paper } from '../core/records.ts';
 import { isSame, onTop, together } from '../core/versions.ts';
-import { isGone, readFile, readFolder, removeRecord, writeFile, writeRecord, writeText, type Contents } from './folder.ts';
+import { isGone, readFile, readFolder, removeRecord, writeFile, writeRecord, type Contents } from './folder.ts';
 import { papersHere } from './paper-files.ts';
 import { Pending } from './pending.ts';
 import { completed, finished, openDatabase } from './storage.ts';
@@ -258,11 +258,6 @@ export class BrowserShelf extends Shelf {
     else store.delete('folder');
     if (!again) for (const name of Object.keys(this.#notes)) store.delete(name);
     await completed(store.transaction);
-  }
-
-  /** Puts a file next to the cars, such as the connector for Claude. */
-  async putFile(name: string, text: string): Promise<void> {
-    if (this.#folder) await writeText(this.#folder, name, text);
   }
 
   /** Brings browser and folder to the same state, one run at a time. */

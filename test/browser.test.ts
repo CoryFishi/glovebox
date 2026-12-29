@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { only } from '../src/core/records.ts';
 import { someCar } from './help.ts';
+import { connector } from './mcp-client.ts';
 import { addCar, carIs, checkUp, CIVIC, comeBack, files, follow, give, goTo, hasFocus, heading, inChrome, lean, openCar, openTab, PHONE, plugIn, press, saved, says, sayWhich, SCREENS, SLOW, tabTo, TORRENT } from './in-chrome.ts';
 
 /** Its address and its folder. */
@@ -394,8 +395,11 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
     await follow(page, 'Your data');
     await press(page, 'Choose a folder');
     await page.getByText('Everything is saved to the folder “Cars” too.').waitFor();
-    await press(page, 'Save the connector');
-    await says(page, 'Saved glovebox-mcp.mjs to the folder.');
+    for (const [system, file] of [['Mac', 'mac'], ['Linux', 'linux'], ['Windows', 'windows.exe']] as const) {
+      await press(page, system);
+      assert.match((await page.getByRole('link', { name: 'Download the connector' }).getAttribute('href')) ?? '', new RegExp(`/glovebox/releases/latest/download/glovebox-mcp-${file}$`));
+      await page.getByText(`"--" "$PWD/glovebox-mcp-${file}"`).waitFor({ state: 'attached' });
+    }
 
     const disk = await mkdtemp(join(tmpdir(), 'glovebox-folder-'));
     cleanUp(() => rm(disk, { recursive: true, force: true }));
@@ -404,9 +408,12 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
       await mkdir(dirname(join(disk, path)), { recursive: true });
       await writeFile(join(disk, path), text);
     }
+    // Next to the cars, it finds them without being told.
+    const program = join(disk, 'glovebox-mcp.exe');
+    await copyFile(connector(), program);
     const claude = new Client({ name: 'glovebox-test', version: '1.0.0' });
     cleanUp(() => claude.close());
-    await claude.connect(new StdioClientTransport({ command: process.execPath, args: [join(disk, 'glovebox-mcp.mjs')] }));
+    await claude.connect(new StdioClientTransport({ command: program, args: [] }));
     assert.match(JSON.stringify(await claude.callTool({ name: 'list_cars' })), /2008 Pontiac Torrent: 1 check-up, latest .*: 1 stored code, warning light on/);
     await claude.callTool({ name: 'add_note', arguments: { car: 'torrent', text: 'Check the intake hose first.' } });
 
