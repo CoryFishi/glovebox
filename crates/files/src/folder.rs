@@ -350,7 +350,7 @@ fn copy_to(from: &Path, to: &Path, file: &str) -> Done<()> {
         return Ok(());
     }
     match read_if_there(&from.join(file))? {
-        Some(content) => replace(&to.join(file), &content),
+        Some(content) => is_created(&to.join(file), &content).map(|_| ()),
         None => Ok(()),
     }
 }
