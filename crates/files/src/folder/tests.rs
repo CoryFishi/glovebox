@@ -193,6 +193,20 @@ fn the_inbox_shows_what_is_finished_the_oldest_first() {
 }
 
 #[test]
+fn the_inbox_breaks_ties_in_the_same_millisecond_by_name() {
+    let Place { folder, .. } = &somewhere();
+    let inbox = Inbox::default();
+    let path = folder.inbox();
+    // Ahead of the file's change time, as when a scanner's clock runs fast.
+    let second = std::time::UNIX_EPOCH + Duration::from_secs((now() / 1000.0) as u64 + 10);
+    for (name, micros) in [("b.pdf", 0), ("a.pdf", 300)] {
+        inbox.put(&path, name, PDF).unwrap();
+        fs::File::options().write(true).open(path.join(name)).unwrap().set_modified(second + Duration::from_micros(micros)).unwrap();
+    }
+    assert_eq!(named(&inbox, &path), ["a.pdf", "b.pdf"]);
+}
+
+#[test]
 fn the_inbox_takes_every_name_and_the_same_file_only_once() {
     let Place { cars, .. } = &somewhere();
     let (inbox, folder) = (Inbox::default(), cars.join("Inbox"));
