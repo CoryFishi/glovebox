@@ -4,8 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { RecordFolder, type Where } from '../desktop/folder.ts';
-import { Inbox } from '../desktop/inbox.ts';
+import { openFolder, type Where } from './folder.ts';
 import { changed, newCar, newEntry, newPaper, type GloveboxRecord } from '../src/core/records.ts';
 import type { Change } from '../src/core/versions.ts';
 
@@ -186,17 +185,16 @@ async function somewhere() {
   await mkdir(cars);
   const news: Where[] = [];
   const bin: string[] = [];
-  const folder = await RecordFolder.open(data, (where) => news.push(where));
+  const folder = await openFolder(data, (where) => news.push(where), async (path) => {
+    if (!place.hasBin) throw new Error('No bin');
+    await rename(path, join(data, 'bin'));
+    bin.push(path);
+  });
   const place = {
-    data, cars, folder, news, bin,
+    data, cars, folder, news, bin, inbox: folder.inbox,
     hasBin: true,
-    inbox: new Inbox(() => join(cars, 'Inbox'), () => news.push('inbox'), async (path) => {
-      if (!place.hasBin) throw new Error('No bin');
-      await rename(path, join(data, 'bin'));
-      bin.push(path);
-    }),
     async [Symbol.asyncDispose]() {
-      folder.close();
+      await folder.close();
       await rm(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     },
   };
