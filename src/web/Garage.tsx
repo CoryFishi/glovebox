@@ -1,4 +1,4 @@
-import { readName } from '../core/name.ts';
+import { madeOf } from '../core/name.ts';
 import type { CarNow } from '../core/now.ts';
 import type { OfCar } from './actions.ts';
 import { nextJob } from './NextUp.tsx';
@@ -36,12 +36,12 @@ export function Garage({ cars, ...shared }: Props) {
 
 function CarRow({ now, demo, units }: Pick<OfCar, 'now' | 'demo' | 'units'>) {
   const { car, verdict, suggestions, care } = now;
-  const { year, make, model } = readName(car.name);
+  const { made, model } = madeOf(car);
   const [first, ...others] = suggestions.filter(({ look }) => look);
   const next = suggestions.find(({ look }) => !look)?.title ?? nextJob(care, units);
   return (
     <a className="car-row" href={link({ demo, page: 'car', car: car.id })}>
-      <span className="made">{[year, make].filter(Boolean).join(' ')} </span>
+      <span className="made">{made} </span>
       <strong>{model}</strong>
       <span className="why">
         {verdict.look && <Flag small />}

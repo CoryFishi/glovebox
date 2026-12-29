@@ -1,6 +1,8 @@
 import type { StageProps } from './Stage.tsx';
 
-const BODY = { suv: 'an SUV', sedan: 'a sedan', hatchback: 'a hatchback', pickup: 'a pickup', minivan: 'a minivan' };
+const BODY = {
+  suv: 'an SUV', sedan: 'a sedan', coupe: 'a coupe', convertible: 'a convertible', hatchback: 'a hatchback', wagon: 'a wagon', pickup: 'a pickup', minivan: 'a minivan', van: 'a van',
+};
 
 const list = (words: string[]): string => (words.length < 2 ? words.join() : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 

@@ -6,7 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { only } from '../src/core/records.ts';
 import { someCar } from './help.ts';
-import { addCar, carIs, checkUp, CIVIC, comeBack, files, follow, give, goTo, hasFocus, heading, inChrome, lean, openCar, openTab, PHONE, plugIn, press, saved, says, SCREENS, SLOW, tabTo, TORRENT } from './in-chrome.ts';
+import { addCar, carIs, checkUp, CIVIC, comeBack, files, follow, give, goTo, hasFocus, heading, inChrome, lean, openCar, openTab, PHONE, plugIn, press, saved, says, sayWhich, SCREENS, SLOW, tabTo, TORRENT } from './in-chrome.ts';
 
 /** Its address and its folder. */
 const AT = '2008-pontiac-torrent';
@@ -18,7 +18,7 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
     await follow(page, 'Add your first car');
     await heading(page, 'Add your first car');
     await press(page, 'Add this car');
-    await page.getByRole('alert').getByText('Type a name for the car first.').waitFor();
+    for (const missing of ['Pick the year.', 'Type the make.', 'Type the model.']) await page.getByRole('alert').getByText(missing).waitFor();
 
     await addCar(page, TORRENT);
     await checkUp(page);
@@ -29,9 +29,13 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
     await page.getByRole('link', { name: 'Engine runs lean' }).getByText('Check first:').waitFor();
 
     await follow(page, 'Add a car');
-    await page.getByLabel('Which car is it?').fill('2008 pontiac TORRENT');
+    await sayWhich(page, '2008 pontiac TORRENT');
     await press(page, 'Add this car');
     await page.getByRole('alert').getByText(`You already have this car: ${TORRENT}.`).waitFor();
+    await page.getByLabel('Name (optional)').fill('Betsy');
+    await press(page, 'Add this car');
+    await carIs(page, `${TORRENT} Betsy`, 'Nothing logged yet');
+    await page.getByRole('navigation').getByRole('link', { name: 'Betsy' }).waitFor();
   });
 
   scenario('cancel a check-up', async (visit) => {
@@ -114,8 +118,14 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
       await heading(page, 'Know what your car needs next');
       await use('link', 'Add your first car');
       await heading(page, 'Add your first car');
-      await tabTo(page.getByLabel('Which car is it?'));
-      await page.keyboard.type(TORRENT);
+      // Typed digits only count together if they come quickly, which a busy computer can't promise.
+      const year = page.getByLabel('Year');
+      await tabTo(year);
+      for (let presses = 0; presses < 40 && (await year.inputValue()) !== '2008'; presses++) await page.keyboard.press('ArrowDown');
+      for (const [field, text] of [['Make', 'Pontiac'], ['Model', 'Torrent']] as const) {
+        await tabTo(page.getByLabel(field));
+        await page.keyboard.type(text);
+      }
       await use('button', 'Add this car');
       await carIs(page, TORRENT, 'Nothing logged yet');
       await plugIn(page, { car: lean });
@@ -279,19 +289,26 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
     await carIs(page, CIVIC, 'Nothing logged yet');
   });
 
-  scenario('change how a car looks', async (visit) => {
+  scenario('edit a car', async (visit) => {
     const page = await visit({ picture: true });
     await addCar(page, TORRENT);
     await page.getByRole('img', { name: `${TORRENT}, an SUV in 3D` }).waitFor();
-    await follow(page, 'Change its looks');
-    await heading(page, 'Change its looks');
+    await follow(page, 'Edit this car');
+    await heading(page, 'Edit this car');
+    assert.deepEqual(await Promise.all(['Year', 'Make', 'Model', 'Name (optional)'].map((field) => page.getByLabel(field).inputValue())), ['2008', 'Pontiac', 'Torrent', '']);
     await page.getByText('Pickup', { exact: true }).click();
+    await page.getByText('Diesel', { exact: true }).click();
     await page.getByRole('img', { name: `${TORRENT}, a pickup in 3D` }).waitFor();
-    await press(page, 'Save the looks');
-    await says(page, 'Saved how it looks.');
+    await press(page, 'Save changes');
+    await says(page, 'Saved.');
     await saved(page);
     await page.reload();
     await page.getByRole('img', { name: `${TORRENT}, a pickup in 3D` }).waitFor();
+    await follow(page, 'Edit this car');
+    assert.ok(await page.getByRole('radio', { name: 'Diesel' }).isChecked());
+    await page.getByLabel('Year').selectOption('2009');
+    await press(page, 'Save changes');
+    await carIs(page, '2009 Pontiac Torrent', 'Nothing logged yet');
   });
 
   scenario('a check-up can be deleted and brought back', async (visit) => {
@@ -357,15 +374,16 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
     await checkUp(page);
     await carIs(page, TORRENT, '1 thing needs a look');
     await follow(page, 'Your data');
-    await page.getByLabel(`Name of the ${TORRENT}`).fill('The old Pontiac');
-    await press(page, 'Rename');
+    await follow(page, `Edit the ${TORRENT}`);
+    await page.getByLabel('Name (optional)').fill('The old Pontiac');
+    await press(page, 'Save changes');
     const plate = page.getByRole('navigation').getByRole('link', { name: 'The old Pontiac' });
     await plate.waitFor();
     await press(page, 'Delete The old Pontiac');
     await plate.waitFor({ state: 'detached' });
     await press(page, 'Undo');
     await plate.click();
-    await carIs(page, 'The old Pontiac', '1 thing needs a look');
+    await carIs(page, `${TORRENT} The old Pontiac`, '1 thing needs a look');
   });
 
   scenario('Claude reads the folder and leaves a note there', async (visit, cleanUp) => {

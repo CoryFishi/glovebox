@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { NAMES } from '../src/core/codes.ts';
 import { demoRecords } from '../src/core/demo.ts';
-import { BODIES, driveOf, ENGINES, guessLooks, looksOf, type Looks } from '../src/core/looks.ts';
+import { BODIES, CHOICES, choiceOf, drawnAs, driveOf, ENGINES, guessLooks, looksOf, PAINTS, type Looks } from '../src/core/looks.ts';
 import { partsOf } from '../src/core/parts.ts';
 import { placeAt, placesOf, problemsOf, systemsNow, TESTS, type Problem } from '../src/core/places.ts';
 import { carNow } from '../src/core/now.ts';
@@ -192,13 +192,22 @@ test('names lead to the right body and engine', () => {
     'BMW i4': 'sedan electric',
     'BMW i3 REx': 'hatchback hybrid',
     '2024 Ford Mustang Mach-E': 'suv electric',
-    'Electric blue Mustang': 'sedan six',
+    'Electric blue Mustang': 'coupe six',
+    'Mazda MX-5 Miata': 'convertible four',
+    'Ford Mustang convertible': 'convertible six',
+    'Volvo V60': 'wagon four',
+    '2019 Ford Transit': 'van six',
+    '2020 Ford Transit Connect': 'van six',
+    '2014 VW Jetta TDI': 'sedan diesel',
+    'Ram 2500 Cummins': 'pickup diesel',
+    'Toyota RAV4 Prime': 'suv hybrid',
+    '2022 Ford Maverick Hybrid': 'pickup hybrid',
     'Hyundai Kona Electric': 'suv electric',
     '1999 Ford F-150 Lightning': 'pickup eight',
     '2023 Ford F-150 Lightning': 'pickup electric',
     '2017 Audi A3 e-tron': 'hatchback hybrid',
     'Audi e-tron GT': 'sedan electric',
-    'Polestar 1': 'sedan hybrid',
+    'Polestar 1': 'coupe hybrid',
   };
   const guessed = Object.keys(cars).map((name) => [name, `${guessLooks(name).body} ${driveOf(guessLooks(name))}`]);
   assert.deepEqual(Object.fromEntries(guessed), cars);
@@ -214,6 +223,25 @@ test('a car is electric if the owner says so, or else if its name does', () => {
   assert.equal(driveIn('Tesla Model 3', { ...drawn, engine: 'four' }), 'four', 'chosen by hand in such a version');
   assert.equal(driveIn('Betsy', drawn), 'hybrid');
   assert.deepEqual(looksOf({ name: 'Betsy', looks: { body: 'pickup', engine: 'eight', paint, electric: true } }), { body: 'pickup', engine: 'six', paint, electric: true });
+});
+
+test('the engine in the car is kept where the picture has another one', () => {
+  for (const body of BODIES) {
+    for (const choice of CHOICES) {
+      const looks = drawnAs(body, choice);
+      assert.ok(ENGINES[body].includes(looks.engine), `${choice} in a ${body}`);
+      assert.equal(choiceOf(looks), choice);
+      assert.deepEqual(looksOf({ name: 'Tesla Model 3', looks: { electric: false, body, ...looks, paint: '#123456' } }), { body, ...looks, paint: '#123456' });
+    }
+  }
+  assert.deepEqual(drawnAs('pickup', 'diesel'), { engine: 'eight', power: 'diesel' });
+  assert.deepEqual(drawnAs('sedan', 'diesel'), { engine: 'four', power: 'diesel' });
+  assert.deepEqual(drawnAs('sedan', 'six'), { engine: 'six' });
+});
+
+test('a color in the name is the paint', () => {
+  const paintOf = (name: string) => PAINTS.find(({ color }) => color === guessLooks(name).paint)?.name;
+  assert.deepEqual(['my light blue Civic', 'grey Golf', 'Blue Civic', 'burgundy Buick'].map(paintOf), ['Light blue', 'Gray', 'Blue', 'Burgundy']);
 });
 
 test('a car is always one that can be drawn', () => {

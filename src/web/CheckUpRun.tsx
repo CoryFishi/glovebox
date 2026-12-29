@@ -3,7 +3,7 @@ import { runCheckUp, type Stage } from '../core/checkup.ts';
 import { demoLink } from '../core/demo.ts';
 import { CarError, type Link, type Trouble } from '../core/elm.ts';
 import type { Looks } from '../core/looks.ts';
-import { theCar } from '../core/name.ts';
+import { theCar, titleOf } from '../core/name.ts';
 import type { CarNow } from '../core/now.ts';
 import type { Part } from '../core/parts.ts';
 import { placesOf } from '../core/places.ts';
@@ -192,19 +192,19 @@ export function CheckUpRun({ now: { car, looks }, cars, demo, shelf, say, onDone
     return (
       <section className="page">
         <h1 ref={top} tabIndex={-1}>
-          Is this {theCar(car.name)}?
+          Is this {theCar(titleOf(car))}?
         </h1>
         <p className="lead">
-          The car says its VIN ends in {checkUp.vinEnd}. {other ? `That is ${theCar(other.name)}.` : `Until now, it ended in ${car.vinEnd}.`}
+          The car says its VIN ends in {checkUp.vinEnd}. {other ? `That is ${theCar(titleOf(other))}.` : `Until now, it ended in ${car.vinEnd}.`}
         </p>
         <div className="actions stacked">
           {other && (
             <button type="button" className="button main" onClick={() => void keep(checkUp, other)}>
-              Save to {theCar(other.name)}
+              Save to {theCar(titleOf(other))}
             </button>
           )}
           <button type="button" className="button" onClick={() => void keep(checkUp, car)}>
-            Save to {theCar(car.name)}
+            Save to {theCar(titleOf(car))}
           </button>
           <button type="button" className="button" onClick={() => leave(car)}>
             Don’t save
@@ -217,7 +217,7 @@ export function CheckUpRun({ now: { car, looks }, cars, demo, shelf, say, onDone
   return (
     <section className="page">
       <h1 ref={top} tabIndex={-1}>
-        Check {theCar(car.name)}
+        Check {theCar(titleOf(car))}
       </h1>
       <ol className="steps">
         <li>
@@ -322,7 +322,7 @@ function Running({ title, car, stage, asked, onCancel }: { title: Title; car: Ca
   return (
     <section className="page">
       <h1 ref={title} tabIndex={-1}>
-        Checking {theCar(car.name)}
+        Checking {theCar(titleOf(car))}
       </h1>
       <p className="lead">Keep Glovebox open and leave the engine as it is.</p>
       <ol className="stages">

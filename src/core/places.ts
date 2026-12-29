@@ -439,6 +439,8 @@ const ELECTRIC: { [id in PlaceId]?: Partial<Pick<Place, 'name' | 'what'>> } = {
   'hybrid-battery': { name: 'Drive battery' },
 };
 
+export const systemOf = (id: PlaceId): SystemId => PLACES[id].system;
+
 /** Every place this car's model has. */
 export function placesOf(car: Kind): Place[] {
   const has = partsOf(car);

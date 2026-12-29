@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { chromium, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from 'playwright-core';
 import { build, preview, type PreviewServer } from 'vite';
+import { readName } from '../src/core/name.ts';
 import type { GloveboxRecord } from '../src/core/records.ts';
 import type { FakeAdapter } from './fake-bluetooth.ts';
 import { someCar } from './help.ts';
@@ -238,12 +239,20 @@ export async function carIs(page: Page, name: string, verdict: string) {
   await page.locator('.verdict').filter({ hasText: verdict }).waitFor();
 }
 
+/** Fills in what a car is: '2008 Pontiac Torrent' */
+export async function sayWhich(page: Page, name: string) {
+  const { year, make, model } = readName(name);
+  await page.getByLabel('Year').selectOption(year);
+  await page.getByLabel('Make').fill(make!);
+  await page.getByLabel('Model').fill(model);
+}
+
 export async function addCar(page: Page, name: string) {
   const first = page.getByRole('link', { name: 'Add your first car' });
-  const field = page.getByLabel('Which car is it?');
+  const field = page.getByLabel('Year');
   await first.or(field).waitFor();
   if (await first.isVisible()) await first.click();
-  await field.fill(name);
+  await sayWhich(page, name);
   await press(page, 'Add this car');
   await carIs(page, name, 'Nothing logged yet');
 }

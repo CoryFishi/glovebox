@@ -34,7 +34,7 @@ export function pick<E extends Entry>(wanted: string, entries: readonly E[], nam
   return match;
 }
 
-const namesOf = (cars: readonly CarRecord[]) => cars.map(({ name }) => name).join(', ');
+const namesOf = (cars: readonly CarRecord[]) => cars.map(({ name, nickname }) => (nickname ? `${name} (“${nickname}”)` : name)).join(', ');
 
 export const emptyText = (root: string): string =>
   `No cars in ${root} yet. In Glovebox, add a car. If there is one already, it is kept in another folder: choose this one under “Your data”.`;
@@ -49,8 +49,8 @@ export function carNamed(wanted: string | undefined, cars: readonly CarRecord[],
   }
   const typed = wanted.trim().toLowerCase();
   const words = typed.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  const same = cars.filter(({ id, name }) => id === typed || name.toLowerCase() === typed);
-  const matches = same.length > 0 ? same : cars.filter(({ name }) => words.every((word) => name.toLowerCase().includes(word)));
+  const same = cars.filter(({ id, name, nickname }) => id === typed || name.toLowerCase() === typed || nickname?.toLowerCase() === typed);
+  const matches = same.length > 0 ? same : cars.filter(({ name, nickname = '' }) => words.every((word) => `${name} ${nickname}`.toLowerCase().includes(word)));
   const [match] = matches;
   if (!match) throw new Error(`There is no car called “${wanted}” in ${root}. Cars: ${namesOf(cars)}.`);
   if (matches.length > 1) throw new Error(`“${wanted}” fits several cars: ${namesOf(matches)}. Use the full name.`);

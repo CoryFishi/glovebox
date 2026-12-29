@@ -90,7 +90,7 @@ export function CarView({ now, demo, units, shelf, marks = [], fewer, focus = nu
         {view === 'receipt' && onPaper ? (
           <ReceiptView now={now} units={units} shelf={shelf} {...onPaper} />
         ) : (
-          <p className="soft">{inside ? 'A typical car. Parts may sit elsewhere in yours.' : !inForm && <a href={link(at({ now, demo }, { page: 'looks' }))}>Change its looks</a>}</p>
+          <p className="soft">{inside ? 'A typical car. Parts may sit elsewhere in yours.' : !inForm && <a href={link(at({ now, demo }, { page: 'looks' }))}>Edit this car</a>}</p>
         )}
         <div className="segments" role="group" aria-label={onPaper ? 'What the picture shows' : 'View of the car'}>
           {views.map(([id, name]) => (

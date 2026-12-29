@@ -1,11 +1,11 @@
-// The generic cars Glovebox shows: five bodies and the engines they come
+// The generic cars Glovebox shows: nine bodies and the engines they come
 // with. The numbers are proportions typical of the class, made up for this
 // project. None of them copies a real model.
 import { BodyType, DrivenAxles, EngineLayout, TractionBattery, type VehicleAnatomy } from '@caruspex/api/types';
 import { buildLayout, crossways, type CarLayout, type Vec3 } from '@caruspex/xray/layout';
 import type { ShapeOverride } from '@caruspex/xray/shape';
 
-export type BodyId = 'suv' | 'sedan' | 'hatchback' | 'pickup' | 'minivan';
+export type BodyId = 'suv' | 'sedan' | 'coupe' | 'convertible' | 'hatchback' | 'wagon' | 'pickup' | 'minivan' | 'van';
 export type EngineId = 'four' | 'six' | 'eight' | 'hybrid';
 
 // What Glovebox's own body code (body/) reads besides Caruspex's numbers.
@@ -22,6 +22,8 @@ export interface Extras {
   valance: number;
   rails: boolean;
   fin: boolean;
+  // A roof of cloth, from the windshield back to the trunk.
+  softTop: boolean;
   // Rear doors that slide back in a rail.
   sliding: boolean;
   // Where the rear plate hangs: 0 at the sill, 1 under the rear window.
@@ -64,6 +66,32 @@ export const BODIES: Record<BodyId, Body> = {
       archGap: 0.034, waist: 0.012, hollow: 1.2, cladding: 0, valance: 0.15, rails: false, fin: true, plate: 0.72,
     },
   },
+  coupe: {
+    type: BodyType.Coupe,
+    size: [4620, 1850, 1370, 2720, 1590, 680],
+    engines: ['four', 'six', 'hybrid'],
+    shape: {
+      wheel: 0.68, frontShare: 0.455, cowl: 0.57, windscreen: 26, rearWindow: 19, roofCrown: 0.04, roofPeak: 0.62, roofDrop: 0.01, deck: 0.3, belt: 0.677, beltRise: 0.055, rideHeight: 0.135,
+      nose: 0.57, tail: 0.745, tumblehome: 0.2, noseRound: 4.8, tailRound: 6.5, lastPillar: 0.2, quarterWindow: true, section: 5.2,
+      headlight: { width: 0.44, wrap: 0.17, drop: 0.025, height: 0.072, round: 8, rise: 0.035 },
+      taillight: { width: 0.5, wrap: 0.2, drop: 0.03, height: 0.07, round: 8, rise: 0.015, bar: false },
+      grille: { width: 0.44, height: 0.07, drop: 0.055, round: 7, openings: 1, intakeWidth: 0.58, intakeHeight: 0.15 },
+      archGap: 0.032, waist: 0.014, hollow: 1.25, cladding: 0, valance: 0.16, rails: false, fin: true, plate: 0.5,
+    },
+  },
+  convertible: {
+    type: BodyType.Convertible,
+    size: [4520, 1830, 1370, 2680, 1580, 670],
+    engines: ['four', 'six', 'hybrid'],
+    shape: {
+      wheel: 0.67, frontShare: 0.465, cowl: 0.57, windscreen: 28, rearWindow: 32, roofCrown: 0.03, roofPeak: 0.55, roofDrop: 0.01, deck: 0.55, belt: 0.68, beltRise: 0.03, rideHeight: 0.135,
+      nose: 0.572, tail: 0.74, tumblehome: 0.19, noseRound: 4.8, tailRound: 6.5, lastPillar: 0.3, quarterWindow: true, section: 5.2,
+      headlight: { width: 0.44, wrap: 0.17, drop: 0.025, height: 0.072, round: 8, rise: 0.035 },
+      taillight: { width: 0.42, wrap: 0.18, drop: 0.03, height: 0.08, round: 6, rise: 0.01, bar: false },
+      grille: { width: 0.42, height: 0.07, drop: 0.055, round: 6, openings: 1, intakeWidth: 0.55, intakeHeight: 0.14 },
+      archGap: 0.032, waist: 0.012, hollow: 1.2, cladding: 0, valance: 0.16, rails: false, softTop: true, fin: false, plate: 0.5,
+    },
+  },
   hatchback: {
     type: BodyType.Hatchback,
     size: [4300, 1800, 1455, 2650, 1560, 655],
@@ -75,6 +103,19 @@ export const BODIES: Record<BodyId, Body> = {
       taillight: { width: 0.38, wrap: 0.2, drop: 0.03, height: 0.095, round: 7, rise: 0.02, bar: false },
       grille: { width: 0.44, height: 0.06, drop: 0.055, round: 7, openings: 1, intakeWidth: 0.55, intakeHeight: 0.15 },
       archGap: 0.034, waist: 0.012, hollow: 1.2, cladding: 0, valance: 0.17, rails: false, fin: true, plate: 0.7,
+    },
+  },
+  wagon: {
+    type: BodyType.Estate,
+    size: [4760, 1840, 1485, 2790, 1585, 670],
+    engines: ['four', 'six', 'hybrid'],
+    shape: {
+      wheel: 0.67, frontShare: 0.46, cowl: 0.54, windscreen: 28, rearWindow: 58, roofCrown: 0.03, roofPeak: 0.6, roofDrop: 0.03, belt: 0.655, beltRise: 0.05, rideHeight: 0.15,
+      nose: 0.54, tail: 0.68, tumblehome: 0.17, noseRound: 5, tailRound: 7.5, lastPillar: 0.24, quarterWindow: true, section: 5.5,
+      headlight: { width: 0.45, wrap: 0.17, drop: 0.025, height: 0.075, round: 8, rise: 0.03 },
+      taillight: { width: 0.38, wrap: 0.21, drop: 0.03, height: 0.1, round: 7, rise: 0.02, bar: false },
+      grille: { width: 0.45, height: 0.075, drop: 0.055, round: 7, openings: 1, intakeWidth: 0.56, intakeHeight: 0.15 },
+      archGap: 0.034, waist: 0.012, hollow: 1.2, cladding: 0, valance: 0.17, rails: true, fin: true, plate: 0.7,
     },
   },
   pickup: {
@@ -101,6 +142,19 @@ export const BODIES: Record<BodyId, Body> = {
       taillight: { width: 0.4, wrap: 0.2, drop: 0.03, height: 0.1, round: 7, rise: 0.015, bar: true },
       grille: { width: 0.44, height: 0.11, drop: 0.06, round: 7, openings: 1, intakeWidth: 0.58, intakeHeight: 0.13 },
       archGap: 0.038, waist: 0.01, hollow: 1.1, cladding: 0, valance: 0.15, rails: true, fin: true, sliding: true, plate: 0.7,
+    },
+  },
+  van: {
+    type: BodyType.Van,
+    size: [5530, 2030, 2080, 3300, 1730, 710],
+    engines: ['six', 'hybrid'],
+    shape: {
+      wheel: 0.71, frontShare: 0.46, cowl: 0.3, windscreen: 38, rearWindow: 84, roofCrown: 0.02, roofPeak: 0.55, roofDrop: 0, belt: 0.55, beltRise: 0.01, rideHeight: 0.19,
+      nose: 0.5, tail: 0.56, tumblehome: 0.09, noseRound: 5.4, tailRound: 10, lastPillar: 0.16, quarterWindow: true, highRoof: false, section: 6.4,
+      headlight: { width: 0.38, wrap: 0.16, drop: 0.035, height: 0.13, round: 7, rise: 0.03 },
+      taillight: { width: 0.34, wrap: 0.2, drop: 0.03, height: 0.13, round: 7, rise: 0.01, bar: false },
+      grille: { width: 0.46, height: 0.15, drop: 0.06, round: 7, openings: 1, intakeWidth: 0.54, intakeHeight: 0.13 },
+      archGap: 0.04, waist: 0.006, hollow: 1, cladding: 0, valance: 0.2, rails: false, fin: false, sliding: true, plate: 0.5,
     },
   },
 };

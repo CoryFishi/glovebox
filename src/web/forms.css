@@ -145,6 +145,11 @@
   border-radius: 0.25rem;
 }
 
+.form .segments.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .form .segments label {
   display: grid;
   place-items: center;

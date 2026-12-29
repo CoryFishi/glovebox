@@ -251,9 +251,10 @@ export function copiesOf(part: Part, meshes: readonly Sorted[]): Copy[] {
     const { min, max, heart, area } = copy;
     // Close to the middle of its box. A brake also has its caliper and a suspension a bar to the other side, so those with several go by where most of it is.
     // They have a side nobody sees, and on a tire every place is as far from the middle: an open spot counts as closer, and so does a high one, because labels come from above.
+    // Of two places that are as close, the one further ahead counts. Otherwise rounding decides, and the hood ends between them.
     const [x, y, z] = several ? heart.map((sum) => sum / area) as Vec3 : (min.map((low, axis) => (low + max[axis]!) / 2) as Vec3);
     corners.forEach((at, i) => {
-      const off = Math.hypot(at[0] - x, at[1] - y, at[2] - z) + (several ? 0.3 * (1 - shades[i]! / 255) - 0.4 * (at[1] - y) : 0);
+      const off = Math.hypot(at[0] - x, at[1] - y, at[2] - z) + (several ? 0.3 * (1 - shades[i]! / 255) - 0.4 * (at[1] - y) : -0.02 * (at[0] - x));
       if (off < copy.off) [copy.off, copy.at] = [off, at];
     });
   });

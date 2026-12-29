@@ -1,7 +1,7 @@
 import { rank } from './find.ts';
 import type { JobId } from './jobs.ts';
 import { adviceFor, driveOf, type Drive, type Kind } from './looks.ts';
-import { placesOf, type PlaceId } from './places.ts';
+import { placesOf, systemOf, type PlaceId } from './places.ts';
 import { SYMPTOMS } from './symptom-list.ts';
 
 /** What owners hear, feel, smell and see, and what is usually behind it. A common cause, never a verdict. */
@@ -28,6 +28,8 @@ export interface Cause {
   check?: string;
   /** What usually fixes it, if jobs.ts has it. */
   job?: JobId;
+  /** Missing if every car that has the place can have it. */
+  drives?: readonly Drive[];
 }
 
 export interface About {
@@ -68,9 +70,12 @@ export const symptomsFor = (car: Kind): Symptom[] =>
 /** What can be behind it in this car. */
 export function causesFor({ causes }: Symptom, car: Kind): Cause[] {
   const places = new Set(placesOf(car).map(({ id }) => id));
+  const drive = driveOf(car);
+  // A hybrid pickup has a hybrid battery, but there is no picture of it.
+  const isUndrawn = (place: PlaceId) => drive === 'hybrid' && !places.has(place) && systemOf(place) === 'hybrid';
   return causes
-    .filter(({ place }) => !place || places.has(place))
-    .map(({ check, ...cause }) => ({ ...cause, ...(check && { check: adviceFor(check, car) }) }));
+    .filter(({ place, drives }) => (!place || places.has(place) || isUndrawn(place)) && (drives?.includes(drive) ?? true))
+    .map(({ check, place, drives: _, ...cause }) => ({ ...cause, place: place && isUndrawn(place) ? null : place, ...(check && { check: adviceFor(check, car) }) }));
 }
 
 /** Their advice is to turn the car off and leave it off, and a check-up would tempt somebody to start it again. */

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { plateAmong, readName, theCar, theModel, withEnd, withoutEnd } from '../src/core/name.ts';
+import { makeNames, modelsOf } from '../src/core/makes.ts';
+import { madeOf, plateAmong, readName, theCar, theModel, titleOf, withEnd, withoutEnd } from '../src/core/name.ts';
+import { newCar } from '../src/core/records.ts';
+import { carNamed } from '../src/mcp/finding.ts';
 
 test('a name is split into year, make and model', () => {
   assert.deepEqual(readName('2008 Pontiac Torrent'), { year: '2008', make: 'Pontiac', model: 'Torrent', plate: 'TORRENT' });
@@ -49,4 +52,21 @@ test('a model that is only a number keeps its make', () => {
   assert.equal(theModel('2020 Ford F-150'), 'the Ford F-150');
   assert.equal(theModel('2016 Honda CR-V'), 'the CR-V');
   assert.equal(theModel('2021 Toyota RAV4'), 'the RAV4');
+});
+
+test('what an owner calls a car goes first, and what it is stays with it', () => {
+  const name = '2008 Pontiac Torrent';
+  assert.deepEqual([titleOf({ name }), titleOf({ name, nickname: 'Betsy' })], [name, 'Betsy']);
+  assert.deepEqual(madeOf({ name }), { made: '2008 Pontiac', model: 'Torrent' });
+  assert.deepEqual(madeOf({ name, nickname: 'Betsy' }), { made: name, model: 'Betsy' });
+  assert.deepEqual(carNamed('betsy', [{ ...newCar('2026 Honda Civic') }, { ...newCar(name), nickname: 'Betsy' }], 'here').name, name);
+});
+
+test('the makes that are suggested are read as makes, and each has its models', () => {
+  for (const make of makeNames) {
+    assert.equal(readName(`2008 ${make} Anything`).make, make);
+    assert.ok(modelsOf(make).length > 0, make);
+  }
+  assert.deepEqual(modelsOf(' chevy '), modelsOf('Chevrolet'));
+  assert.deepEqual(modelsOf('Unheard'), []);
 });

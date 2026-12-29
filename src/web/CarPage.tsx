@@ -2,9 +2,9 @@ import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState, type K
 import { daysBetween, formatOn } from '../core/days.ts';
 import { formatDistance, formatGuess } from '../core/format.ts';
 import { jobFor } from '../core/jobs.ts';
-import { readName } from '../core/name.ts';
+import { madeOf } from '../core/name.ts';
 import { placesOf } from '../core/places.ts';
-import { only } from '../core/records.ts';
+import { only, type CarRecord } from '../core/records.ts';
 import { stackOf } from '../core/papers/stack.ts';
 import { symptomOf } from '../core/symptoms.ts';
 import { at, type OfCar } from './actions.ts';
@@ -100,7 +100,7 @@ export function CarPage({ route, onUnits, fresh, onGreeted, kept, ...shared }: P
       {wide && vitals && route.open?.is !== 'paper' && <OverStage>{vitals}</OverStage>}
       <Activity mode={detail === null ? 'visible' : 'hidden'}>
         <div className="page car">
-          <CarTitle name={car.name} />
+          <CarTitle car={car} />
           <div className="now">
             <p className="verdict" aria-live="polite">
               {verdict.look && <Flag />}
@@ -185,10 +185,9 @@ function pageOf({ is, id }: Open, shown: Shown | undefined, shared: OfCar): Reac
   return shown && problem ? <ProblemPage {...shared} shown={shown} problem={problem} /> : null;
 }
 
-/** "2008 Pontiac" small and "Torrent" as large as it fits. */
-function CarTitle({ name }: { name: string }) {
-  const { year, make, model } = readName(name);
-  const made = [year, make].filter(Boolean).join(' ');
+/** "2008 Pontiac" small and "Torrent" as large as it fits, or "2008 Pontiac Torrent" and what its owner calls it. */
+function CarTitle({ car }: { car: CarRecord }) {
+  const { made, model } = madeOf(car);
   return (
     <h1 className="car-title">
       {made && <span className="made">{made} </span>}

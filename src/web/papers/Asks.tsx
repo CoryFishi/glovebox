@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { flushSync } from 'react-dom';
 import { formatOn } from '../../core/days.ts';
 import { jobOf, type JobId } from '../../core/jobs.ts';
-import { plateAmong, theModel } from '../../core/name.ts';
+import { plateAmong, theModel, titleOf } from '../../core/name.ts';
 import type { CarNow } from '../../core/now.ts';
 import { stillAsks, waitingOn, withoutOpen, type Waiting } from '../../core/papers/file-paper.ts';
 import type { Answers } from '../../core/papers/filing.ts';
@@ -82,7 +82,7 @@ interface WhichProps {
 function WhichOne({ id, cars, choices, other, isPlain }: WhichProps) {
   const intake = useIntake();
   const [showsAll, setShowsAll] = useState(false);
-  const names = [...cars.map(({ car }) => car.name), ...(other ? [other] : [])];
+  const names = [...cars.map(({ car }) => titleOf(car)), ...(other ? [other] : [])];
   // Even the unlikely ones can be right. The name on the paper may be misread.
   const sorted = [...choices, ...cars.map(({ car }) => car.id).filter((one) => !choices.includes(one))].flatMap((one) => cars.find(({ car }) => car.id === one) ?? []);
   const shown = showsAll ? sorted : sorted.slice(0, Math.min(MOST_CARS, Math.max(1, choices.length)));
@@ -97,11 +97,11 @@ function WhichOne({ id, cars, choices, other, isPlain }: WhichProps) {
         <button key={car.id} type="button" className={isPlain ? 'plate to-press' : 'button'} title={car.name} onClick={() => void intake.isFor([id], car.id)}>
           {isPlain ? (
             <>
-              <span aria-hidden="true">{plateAmong(car.name, names)}</span>
-              <span className="hidden">{capital(theModel(car.name, names))}</span>
+              <span aria-hidden="true">{plateAmong(titleOf(car), names)}</span>
+              <span className="hidden">{capital(theModel(titleOf(car), names))}</span>
             </>
           ) : (
-            `It’s for ${theModel(car.name, names)}`
+            `It’s for ${theModel(titleOf(car), names)}`
           )}
         </button>
       ))}

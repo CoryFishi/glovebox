@@ -2,7 +2,7 @@ import type { Body } from '../core/looks.ts';
 import './side-view.css';
 
 /**
- * The five bodies from the side, after the cars in the bay. In centimeters
+ * The bodies from the side, after the cars in the bay. In centimeters
  * from the rear bumper and from the ground, so up is negative.
  */
 const SIDES: Record<Body, { length: number; body: string; windows: string; wheel: number; wheels: [rear: number, front: number] }> = {
@@ -20,12 +20,33 @@ const SIDES: Record<Body, { length: number; body: string; windows: string; wheel
     wheel: 33,
     wheels: [106, 379],
   },
+  coupe: {
+    length: 462,
+    body: 'M18-15H68A41 41 0 1 1 140-15H340A41 41 0 1 1 412-15H446C454-16 457-23 460-36C463-49 463-59 460-69C457-77 451-80 438-83C402-90 364-93 325-96C312-98 304-102 294-107L250-128C236-135 222-137 194-137C166-137 142-134 124-130C100-124 82-119 62-112C54-107 48-105 40-104L8-101C4-101 3-99 2-95L0-66C-1-54 0-42 2-33C5-20 9-15 18-15Z',
+    windows: 'M80-101L124-118C142-122 160-123 176-123V-97ZM185-123C204-124 220-123 232-120L286-96H185Z',
+    wheel: 34,
+    wheels: [104, 376],
+  },
+  convertible: {
+    length: 452,
+    body: 'M18-15H62A41 41 0 1 1 134-15H330A41 41 0 1 1 402-15H436C444-16 447-23 450-36C453-49 453-59 450-69C447-76 441-79 428-82C394-89 356-92 318-95C306-97 298-101 288-107L246-128C234-134 222-136 194-136C166-137 146-137 128-134C108-131 92-124 74-111L62-103C58-102 54-102 50-102L8-101C4-101 3-99 2-95L0-65C-1-54 0-42 2-33C5-20 9-15 18-15Z',
+    windows: 'M126-98C124-98 123-100 124-102L132-118C133-121 135-122 138-122C156-124 172-125 188-124V-96ZM197-124C212-124 224-123 233-118L279-95L197-96Z',
+    wheel: 34,
+    wheels: [98, 366],
+  },
   hatchback: {
     length: 430,
     body: 'M20-14H39A40 40 0 1 1 109-14H304A40 40 0 1 1 374-14H411C419-15 422-22 425-34C430-50 430-60 427-69C424-78 418-81 406-84C368-92 330-96 290-100C276-102 268-107 258-112L214-134C202-141 190-143 164-145C120-147 82-143 37-137L38-130L21-110C14-106 11-101 8-92L3-72C1-58 1-46 4-34C6-20 10-15 20-14Z',
     windows: 'M77-106C74-106 74-108 75-110L83-127C84-129 86-130 89-131C120-134 150-134 182-132V-102ZM191-132L201-131L257-99L191-102Z',
     wheel: 33,
     wheels: [74, 339],
+  },
+  wagon: {
+    length: 476,
+    body: 'M20-16H69A41 41 0 1 1 143-16H348A41 41 0 1 1 422-16H457C466-17 469-24 472-36C476-50 476-62 473-72C470-80 464-83 450-85C410-92 372-96 334-99C320-101 312-105 302-111L258-137C246-144 234-147 212-148C150-150 90-148 24-142L26-135L16-116L4-104C1-101 1-97 1-92L0-66C-1-54 0-42 2-34C5-20 10-16 20-16Z',
+    windows: 'M42-104C38-104 37-106 38-109L45-127C46-130 48-132 52-132C76-134 100-135 124-136V-103ZM133-136H214V-101L133-103ZM223-136C234-136 242-134 250-129L302-99L223-101Z',
+    wheel: 34,
+    wheels: [106, 385],
   },
   pickup: {
     length: 589,
@@ -41,10 +62,17 @@ const SIDES: Record<Body, { length: number; body: string; windows: string; wheel
     wheel: 35,
     wheels: [114, 417],
   },
+  van: {
+    length: 553,
+    body: 'M20-21H79A44 44 0 1 1 161-21H409A44 44 0 1 1 491-21H536C545-22 548-31 551-46C554-64 554-78 551-90C548-100 540-105 524-108C492-113 460-115 434-117C424-118 416-122 406-130L326-191C314-201 302-206 280-206C190-209 100-208 20-206C9-206 6-203 6-194L3-124L1-100C-1-80 0-60 2-46C5-27 9-21 20-21Z',
+    windows: 'M34-116C31-116 30-118 30-121V-188C30-192 32-194 36-194C70-196 106-197 142-196V-116ZM151-196H246V-117H151ZM255-195H284C292-195 298-193 304-188L392-122C388-117 382-115 374-115L255-117Z',
+    wheel: 36,
+    wheels: [120, 450],
+  },
 };
 
 /** The longest and the tallest. Every car takes its share of that, so side by side they have their real sizes. */
-const [LONGEST, TALLEST] = [589, 193];
+const [LONGEST, TALLEST] = [589, 208];
 
 export function SideView({ body }: { body: Body }) {
   const { length, body: outline, windows, wheel, wheels } = SIDES[body];

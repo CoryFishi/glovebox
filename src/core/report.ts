@@ -7,7 +7,7 @@ import { carePlanText, causesText, entryLine, mileageText, noticedText, signatur
 import { formatDay, formatEconomy, formatMoment, formatMoney, formatRange, formatReading, type Units } from './format.ts';
 import { averageUse, legsOf, trendOf } from './fuel.ts';
 import { openNoticed, unsureText } from './logbook.ts';
-import type { Engine } from './looks.ts';
+import { choiceOf, type Choice } from './looks.ts';
 import { whyNoCheckUp, type CarNow } from './now.ts';
 import { problemsOf, type Problem } from './places.ts';
 import { SHOWN, type Unit } from './readings.ts';
@@ -44,6 +44,7 @@ export function carReport(now: CarNow, units: Units, { ask = false, question, ab
     (ask || question) && `${request} ${MANNER}`,
     section('What the question is about', about?.trim() ?? false),
     `# ${car.name}`,
+    car.nickname && `Its owner calls it “${car.nickname}”.`,
     car.pretend && PRETEND,
     aboutCar(now, units),
     section('What Glovebox suggests today', now.suggestions.length > 0 && `The most important first. “You” is the owner.\n\n${now.suggestions.map(suggestionLine).join('\n')}`),
@@ -69,7 +70,10 @@ const PRETEND = 'This is a pretend car from Glovebox’s demo. None of it comes 
 /** No heading without something below it. */
 const section = (title: string, content: string | false | null): string | false => !!content && `## ${title}\n\n${content}`;
 
-const DRAWN: Record<Engine, string> = { four: 'four cylinders in a row', six: 'a V6', eight: 'a V8', hybrid: 'an engine and an electric motor' };
+const DRIVEN: Record<Choice, string> = {
+  three: 'three cylinders in a row', four: 'four cylinders in a row', 'straight-six': 'six cylinders in a row', six: 'a V6', eight: 'a V8', diesel: 'a diesel engine',
+  hybrid: 'an engine and an electric motor', 'plug-in': 'an engine and an electric motor with a battery that charges from a plug', electric: 'an electric motor',
+};
 
 function aboutCar({ car, looks, care, verdict }: CarNow, units: Units): string {
   const { model, plan, since, today } = care;
@@ -80,7 +84,7 @@ function aboutCar({ car, looks, care, verdict }: CarNow, units: Units): string {
     engine ? `Engine: ${engine.name}.`
       : model?.engines.length ? `Engine: the owner hasn’t said which one it is. ${model.engines.map(({ name, tell }) => `${name}: ${tell}`).join(' ')}`
       : !model && looks.electric ? `Engine: none, because it runs on electricity alone, going by ${car.looks ? 'what the owner chose' : 'its name'}.`
-      : !model && (car.looks ? `Engine: ${DRAWN[looks.engine]}, going by how the owner has the car drawn.` : `Engine: not known. Glovebox draws it with ${DRAWN[looks.engine]}, which is only a guess from the name.`),
+      : !model && (car.looks ? `Engine: ${DRIVEN[choiceOf(looks)]}, going by what the owner chose.` : `Engine: not known. Glovebox draws it with ${DRIVEN[choiceOf(looks)]}, which is only a guess from the name.`),
     plan?.since ? `On the road since ${formatOn(plan.since)}.` : since ? `On the road since about ${since.slice(0, 4)}, going by its model year.` : 'Nobody has said since when it is on the road.',
     plan?.use === 'hard' ? (model ? 'Hard use, so the shorter intervals count.' : 'Hard use, as the owner says.') : plan?.use ? 'Normal use, as the owner says.' : model && `The owner hasn’t said if it has a hard life (${model.hard}), so the plan assumes normal use.`,
     model && `Owner’s manual: ${model.manual.url}`,

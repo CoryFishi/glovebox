@@ -3,14 +3,11 @@ import { test } from 'node:test';
 import { fromKm } from '../src/core/format.ts';
 import { JOBS } from '../src/core/job-list.ts';
 import { carefulAt, carefulOf, ELECTRIC_CAREFUL, findJobs, HYBRID_CAREFUL, JOB_GROUPS, jobFor, jobOf, jobsFor, thingIn, type Job } from '../src/core/jobs.ts';
-import { BODIES, drawnWith, driveOf, ENGINES, type Looks } from '../src/core/looks.ts';
+import { BODIES, CHOICES, drawnAs, driveOf, type Looks } from '../src/core/looks.ts';
 import { placesOf } from '../src/core/places.ts';
 
 const paint = '#b4b8bb';
-const everyCar: Looks[] = BODIES.flatMap((body) => [
-  ...ENGINES[body].map((engine) => ({ body, engine, paint })),
-  { body, engine: drawnWith(body, 'electric'), electric: true, paint },
-]);
+const everyCar: Looks[] = BODIES.flatMap((body) => CHOICES.map((choice) => ({ body, ...drawnAs(body, choice), paint })));
 const all: Job[] = Object.keys(JOBS).flatMap((id) => jobOf(id) ?? []);
 
 const sentencesOf = ({ why, steps, careful }: Job) => [why, ...steps.map(({ text }) => text), ...careful];
@@ -38,6 +35,13 @@ test('a hybrid has a second coolant, but nobody asks for its belt, alternator or
   }
 });
 
+test('a diesel has no spark plugs, and a hybrid pickup keeps its warning about high voltage', () => {
+  const idsOf = (choice: 'diesel' | 'six') => jobsFor({ body: 'pickup', ...drawnAs('pickup', choice) }).map(({ id }) => id);
+  assert.deepEqual(idsOf('six').filter((id) => !idsOf('diesel').includes(id)), ['spark-plugs', 'throttle-cleaning']);
+  assert.ok(!placesOf({ body: 'pickup', ...drawnAs('pickup', 'diesel') }).some(({ id }) => id === 'coils'));
+  for (const choice of ['hybrid', 'plug-in'] as const) assert.equal(carefulAt(['engine'], drawnAs('pickup', choice)), HYBRID_CAREFUL);
+});
+
 test('an electric car needs nothing that belongs to an engine', () => {
   const car = { body: 'suv', engine: 'hybrid', electric: true } as const;
   const ids: string[] = jobsFor(car).map(({ id }) => id);
@@ -53,7 +57,9 @@ test('only a hybrid or an electric car hears what is different there, and a hybr
     for (const job of jobsFor(looks)) {
       const said = sentencesOf(job);
       for (const text of said) assert.match(text, /^[A-Z0-9].*\.$/, `${job.id} in a ${looks.body} ${driveOf(looks)}`);
-      if (driveOf(looks) === 'hybrid') assert.deepEqual(job, jobOf(job.id));
+      // There is no picture of a hybrid pickup's own parts, but everything is said.
+      if (looks.engine === 'hybrid' && !looks.electric) assert.deepEqual(job, jobOf(job.id));
+      else if (driveOf(looks) === 'hybrid') assert.deepEqual(said, sentencesOf(jobOf(job.id)!));
       else if (!looks.electric) assert.doesNotMatch([...said, ...labelsOf(job)].join(' '), /hybrid|electric car/i, job.id);
     }
   }

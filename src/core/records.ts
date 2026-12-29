@@ -42,11 +42,13 @@ export const carSchema = z.object({
   ...base,
   kind: z.literal('car'),
   name: z.string().check(z.minLength(1), z.maxLength(80)),
+  /** What its owner calls it, such as 'Betsy'. `name` keeps saying what it is. */
+  nickname: z.optional(z.string().check(z.minLength(1), z.maxLength(40))),
   /** The last four characters of the VIN, enough to notice a mix-up. */
   vinEnd: z.nullable(z.string().check(z.maxLength(4))),
   pretend: z.optional(z.boolean()),
   /** How the owner has it drawn. Any words are let through, so a body added later doesn't make older programs drop the car. */
-  looks: z.optional(z.object({ body: z.string(), engine: z.string(), paint: z.string(), electric: z.optional(z.boolean()) })),
+  looks: z.optional(z.object({ body: z.string(), engine: z.string(), paint: z.string(), electric: z.optional(z.boolean()), power: z.optional(z.string()) })),
 });
 
 export const checkUpSchema = z.object({

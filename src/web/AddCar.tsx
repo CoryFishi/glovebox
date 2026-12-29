@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { BODIES, ENGINES, guessLooks, looksOf, PAINTS, type Body, type Drive, type Looks } from '../core/looks.ts';
+import { BODIES, CHOICES, choiceOf, drawnAs, guessLooks, looksOf, PAINTS, type Body, type Choice as Engine, type Looks } from '../core/looks.ts';
+import { makeNames, modelsOf } from '../core/makes.ts';
+import { nameFrom, readName, titleOf, withoutEnd } from '../core/name.ts';
 import { carId, changed, newCar, type CarRecord } from '../core/records.ts';
 import './add-car.css';
-import { Choice, FormPage, mayFocus, TextField, useProblems } from './fields.tsx';
+import { Choice, Field, FormPage, mayFocus, TextField, useProblems } from './fields.tsx';
 import type { Say } from './parts.tsx';
 import { go, leaveForm, link } from './route.ts';
 import type { Shelf } from './shelf.ts';
@@ -10,7 +12,7 @@ import { SideView } from './SideView.tsx';
 
 interface Props {
   cars: CarRecord[];
-  /** Changing how this one looks instead of adding one. */
+  /** Changing this one instead of adding one. */
   car?: CarRecord;
   shelf: Shelf;
   /** Called with every change, so the car in the bay can follow. */
@@ -18,51 +20,79 @@ interface Props {
   say: Say;
 }
 
-const BODY_NAMES: Record<Body, string> = { suv: 'SUV', sedan: 'Sedan', hatchback: 'Hatchback', pickup: 'Pickup', minivan: 'Minivan' };
-const DRIVE_NAMES: Record<Drive, string> = { four: '4 cylinders', six: 'V6', eight: 'V8', hybrid: 'Hybrid', electric: 'Electric' };
+const BODY_NAMES: Record<Body, string> = {
+  suv: 'SUV', sedan: 'Sedan', coupe: 'Coupe', convertible: 'Convertible', hatchback: 'Hatchback', wagon: 'Wagon', pickup: 'Pickup', minivan: 'Minivan', van: 'Van',
+};
+const ENGINE_NAMES: Record<Engine, string> = {
+  three: '3 cylinders', four: '4 cylinders', 'straight-six': 'Inline 6', six: 'V6', eight: 'V8', diesel: 'Diesel', hybrid: 'Hybrid', 'plug-in': 'Plug-in hybrid', electric: 'Electric',
+};
 
-/** Whether it is electric can be chosen against its name, so here it can also be `false`. */
-type Chosen = Partial<Omit<Looks, 'electric'>> & { electric?: boolean };
+const FIRST_YEAR = 1930;
+/** Next year's cars are sold by the summer. */
+const YEARS = Array.from({ length: new Date().getFullYear() + 2 - FIRST_YEAR }, (_, index) => String(FIRST_YEAR + index)).reverse();
 
-/** Type a name, and the car in the bay becomes that kind of car. What doesn't fit can be changed below. */
+type Typed = Record<'year' | 'make' | 'model' | 'nickname', string>;
+
+/** Older versions had one field for everything, so a name can also be 'Betsy' or '2008 Torrent'. */
+function typedFor(car: CarRecord | undefined): Typed {
+  const { year, make, model } = readName(withoutEnd(car?.name ?? ''));
+  const nickname = car?.nickname ?? '';
+  if (!year && !make) return { year: '', make: '', model: '', nickname: nickname || model };
+  const [, first = '', rest = model] = (!make && /^(\S+) (.+)$/.exec(model)) || [];
+  return { year: year ?? '', make: make ?? first, model: rest, nickname };
+}
+
+/** Say what it is, and the car in the bay becomes that kind of car. What doesn't fit can be changed below. */
 export function AddCar({ cars, car, shelf, onLooks, say }: Props) {
-  const [name, setName] = useState(car?.name ?? '');
-  /** What the owner chose by hand. The name decides about the rest, also when it is typed later. */
-  const [chosen, setChosen] = useState<Chosen>(() => (car ? { electric: false, ...looksOf(car) } : {}));
-  const { problems, refuse } = useProblems<'name'>();
+  const [before] = useState(() => typedFor(car));
+  const [typed, setTyped] = useState(before);
+  /** What the owner chose by hand. The model decides about the rest, also when it is typed later. */
+  const [chosen, setChosen] = useState<{ body?: Body; engine?: Engine; paint?: string }>(() => {
+    if (!car) return {};
+    const looks = looksOf(car);
+    return { body: looks.body, engine: choiceOf(looks), paint: looks.paint };
+  });
+  const { problems, refuse } = useProblems<keyof Typed>();
 
-  const { body, engine, paint, electric = false } = looksOf({ name, looks: { ...guessLooks(name), ...chosen } });
-  const drive: Drive = electric ? 'electric' : engine;
-  const choose = (choice: Chosen) => setChosen((last) => ({ ...last, ...choice }));
-  useEffect(() => onLooks(name.trim() || 'Your car', { body, engine, paint, ...(electric && { electric }) }), [onLooks, name, body, engine, paint, electric]);
+  const [year, make, model, nickname] = [typed.year, typed.make.trim(), typed.model.trim(), typed.nickname.trim()];
+  const isUntouched = car !== undefined && (['year', 'make', 'model'] as const).every((field) => typed[field] === before[field]);
+  const isOnlyNickname = isUntouched && !year && !make;
+  const name = isOnlyNickname ? nickname : isUntouched ? car.name : nameFrom({ year, make, model }) + (car ? car.name.slice(withoutEnd(car.name).length) : '');
+  const guess = guessLooks(name);
+  const { body = guess.body, engine = choiceOf(guess), paint = guess.paint } = chosen;
+  const title = nickname || name || 'Your car';
 
+  useEffect(() => onLooks(title, { body, ...drawnAs(body, engine), paint }), [onLooks, title, body, engine, paint]);
+
+  const change = (field: keyof Typed) => (value: string) => {
+    setTyped((last) => ({ ...last, [field]: value }));
+    if (Object.keys(problems).length > 0) refuse({});
+  };
   const leave = car && (() => leaveForm({ demo: car.pretend === true, page: 'car', car: car.id }));
+
   function save() {
-    const looks = { body, engine, paint, electric };
+    // It says so in both cases, or a car with an electric name would be electric again.
+    const looks = { electric: false, body, ...drawnAs(body, engine), paint };
+    const isMissing = isOnlyNickname ? { nickname: !nickname && 'Type a name for the car.' } : !isUntouched && { year: !year && 'Pick the year.', make: !make && 'Type the make.', model: !model && 'Type the model.' };
+    if (isMissing && refuse(isMissing)) return;
+    const called = nickname && nickname !== name ? nickname : undefined;
     if (car) {
-      void shelf.save(changed(car, { looks })).then(() => shelf.state().forgetful || say('Saved how it looks.'));
+      void shelf.save(changed(car, { name, nickname: called, looks })).then(() => shelf.state().forgetful || say('Saved.'));
       return leave?.();
     }
-    const twin = cars.find(({ id }) => id === carId(name));
-    if (refuse({ name: name.trim() === '' ? 'Type a name for the car first.' : twin && `You already have this car: ${twin.name}.` })) return;
-    const added = { ...newCar(name), looks };
+    const taken = (id: string) => cars.find((one) => one.id === id);
+    // Two of the same kind need names to tell them apart.
+    const twin = taken(carId(name)) && called ? taken(carId(`${name} ${called}`)) : taken(carId(name));
+    if (refuse({ nickname: twin && `You already have this car: ${titleOf(twin)}. If this is another one, give it a name.` })) return;
+    const added = { ...newCar(name), id: carId(taken(carId(name)) ? `${name} ${called}` : name), ...(called && { nickname: called }), looks };
     void shelf.save(added).then(() => go({ demo: false, page: 'car', car: added.id }));
   }
 
   const first = !car && cars.length === 0;
   return (
     <FormPage
-      title={car ? 'Change its looks' : first ? 'Add your first car' : 'Add a car'}
-      lead={
-        car ? (
-          'Make it look like yours. What is in its log stays as it is.'
-        ) : (
-          <>
-            Or <a href={link({ demo: false, page: 'papers' })}>start with a receipt</a>. Glovebox adds the car that it is for.
-          </>
-        )
-      }
-      save={car ? 'Save the looks' : 'Add this car'}
+      title={car ? 'Edit this car' : first ? 'Add your first car' : 'Add a car'}
+      save={car ? 'Save changes' : 'Add this car'}
       onSave={save}
       onCancel={leave}
       extra={
@@ -73,27 +103,27 @@ export function AddCar({ cars, car, shelf, onLooks, say }: Props) {
         )
       }
     >
-      {!car && (
-        <TextField
-          label="Which car is it?"
-          value={name}
-          onChange={(next) => {
-            setName(next);
-            if (problems.name) refuse({});
-          }}
-          placeholder="2008 Pontiac Torrent"
-          most={80}
-          hint={name.trim() ? `Drawn as ${inWords(body, drive)}.` : 'The car changes while you type.'}
-          problem={problems.name}
-          autoFocus={mayFocus()}
-        />
-      )}
+      <div className="which-car">
+        <Field label="Year" problem={problems.year}>
+          {(given) => (
+            <select {...given} value={year} onChange={({ target }) => change('year')(target.value)} autoFocus={!car && mayFocus()}>
+              <option value="" />
+              {(year && !YEARS.includes(year) ? [...YEARS, year] : YEARS).map((one) => (
+                <option key={one}>{one}</option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <TextField label="Make" value={typed.make} onChange={change('make')} most={30} suggestions={makeNames} problem={problems.make} />
+        <TextField label="Model" value={typed.model} onChange={change('model')} most={40} suggestions={modelsOf(make)} problem={problems.model} />
+        <TextField label="Name (optional)" value={typed.nickname} onChange={change('nickname')} most={40} problem={problems.nickname} />
+      </div>
       <fieldset>
         <legend>Body</legend>
         <div className="bodies">
           {BODIES.map((one) => (
             <label key={one}>
-              <input type="radio" name="body" checked={one === body} onChange={() => choose({ body: one })} />
+              <input type="radio" name="body" checked={one === body} onChange={() => setChosen((last) => ({ ...last, body: one }))} />
               <span>
                 <SideView body={one} />
               </span>
@@ -102,38 +132,19 @@ export function AddCar({ cars, car, shelf, onLooks, say }: Props) {
           ))}
         </div>
       </fieldset>
-      <Choice
-        label="Engine"
-        options={[...ENGINES[body], 'electric' as const].map((one) => [one, DRIVE_NAMES[one]] as const)}
-        value={drive}
-        onChange={(one) => choose(one === 'electric' ? { electric: true } : { engine: one, electric: false })}
-      />
+      <Choice label="Engine" isGrid options={CHOICES.map((one) => [one, ENGINE_NAMES[one]] as const)} value={engine} onChange={(one) => setChosen((last) => ({ ...last, engine: one }))} />
       <fieldset>
         <legend>Paint</legend>
         <div className="paints">
           {PAINTS.map(({ name: paintName, color }) => (
             <label key={color}>
-              <input type="radio" name="paint" checked={color === paint} onChange={() => choose({ paint: color })} />
+              <input type="radio" name="paint" checked={color === paint} onChange={() => setChosen((last) => ({ ...last, paint: color }))} />
               <span style={{ background: color }} />
               {paintName}
             </label>
           ))}
         </div>
       </fieldset>
-      {first && (
-        <p className="soft">
-          The log and the care plan work at once. For a check-up you need a Bluetooth LE adapter, such as the Veepeak OBDCheck BLE. It goes into the socket under the dashboard, near
-          the steering wheel.
-        </p>
-      )}
     </FormPage>
   );
-}
-
-/** 'an SUV with a V6', 'a hybrid sedan' */
-function inWords(body: Body, drive: Drive): string {
-  const kind = body === 'suv' ? 'SUV' : body;
-  if (drive === 'hybrid') return `a hybrid ${kind}`;
-  if (drive === 'electric') return `an electric ${kind}`;
-  return `${body === 'suv' ? 'an' : 'a'} ${kind} with ${drive === 'four' ? '4 cylinders' : `a ${DRIVE_NAMES[drive]}`}`;
 }

@@ -130,14 +130,36 @@ interface TextProps extends Common {
   most: number;
   /** More than one makes room for a longer text, and it grows with what is written. */
   lines?: number;
+  /** Common answers, for the browser to offer. Anything else can be typed as well. */
+  suggestions?: readonly string[];
   autoFocus?: boolean;
 }
 
-export function TextField({ value, onChange, placeholder, most, lines = 1, autoFocus, ...field }: TextProps) {
+export function TextField({ value, onChange, placeholder, most, lines = 1, suggestions, autoFocus, ...field }: TextProps) {
+  const list = useId();
   const shared = { value, placeholder, maxLength: most, autoFocus, onChange: ({ target }: { target: { value: string } }) => onChange(target.value) };
   // The browser cuts off the rest of a longer text without a word.
   const full = value.length >= most && { hint: `No more than ${most.toLocaleString('en-US')} letters fit here.` };
-  return <Field {...field} {...full}>{(given) => (lines > 1 ? <textarea rows={lines} {...shared} {...given} /> : <input autoComplete="off" {...shared} {...given} />)}</Field>;
+  return (
+    <Field {...field} {...full}>
+      {(given) =>
+        lines > 1 ? (
+          <textarea rows={lines} {...shared} {...given} />
+        ) : (
+          <>
+            <input autoComplete="off" list={suggestions && list} {...shared} {...given} />
+            {suggestions && (
+              <datalist id={list}>
+                {suggestions.map((one) => (
+                  <option key={one} value={one} />
+                ))}
+              </datalist>
+            )}
+          </>
+        )
+      }
+    </Field>
+  );
 }
 
 interface SearchProps extends Common {
@@ -360,15 +382,17 @@ interface ChoiceProps<T extends string> {
   options: readonly (readonly [value: T, name: string])[];
   value: T | undefined;
   onChange: (value: T) => void;
+  /** For more than fit into one row: three in each. */
+  isGrid?: boolean;
 }
 
 /** One of a few, all of them in sight. */
-export function Choice<T extends string>({ label, hint, options, value, onChange }: ChoiceProps<T>) {
+export function Choice<T extends string>({ label, hint, options, value, onChange, isGrid = false }: ChoiceProps<T>) {
   const id = useId();
   return (
     <fieldset aria-describedby={hint ? `${id}hint` : undefined}>
       <legend>{label}</legend>
-      <div className="segments">
+      <div className={isGrid ? 'segments grid' : 'segments'}>
         {options.map(([option, name]) => (
           <label key={option}>
             <input type="radio" name={id} checked={option === value} onChange={() => onChange(option)} />

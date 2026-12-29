@@ -2,27 +2,24 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { rank } from '../src/core/find.ts';
 import { jobOf, jobsFor } from '../src/core/jobs.ts';
-import { BODIES, drawnWith, ENGINES, type Looks } from '../src/core/looks.ts';
+import { BODIES, CHOICES, drawnAs, driveOf, type Looks } from '../src/core/looks.ts';
 import { placesOf } from '../src/core/places.ts';
 import { causesFor as causesTold, findSymptoms, symptomOf, symptomsFor, SYMPTOM_GROUPS, type Symptom } from '../src/core/symptoms.ts';
 
 const paint = '#b4b8bb';
-const everyCar: Looks[] = BODIES.flatMap((body) => [
-  ...ENGINES[body].map((engine) => ({ body, engine, paint })),
-  { body, engine: drawnWith(body, 'electric'), electric: true, paint },
-]);
-/** The first suspect is written for these. In an electric car, the next one can come first. */
-const withEngine = everyCar.filter(({ electric }) => !electric);
+const everyCar: Looks[] = BODIES.flatMap((body) => CHOICES.map((choice) => ({ body, ...drawnAs(body, choice), paint })));
+/** The first suspect is written for these. In an electric car or a diesel, the next one can come first. */
+const withEngine = everyCar.filter((looks) => !['electric', 'diesel'].includes(driveOf(looks)));
 const gasoline = { body: 'sedan', engine: 'four' } as const;
 const hybrid = { body: 'sedan', engine: 'hybrid' } as const;
 
 const everySymptom = [...new Set(everyCar.flatMap(symptomsFor))];
 const idsOf = (symptoms: Symptom[]) => symptoms.map(({ id }) => id);
 
-/** What the page shows for a car: a cause in a place it doesn't have is left out. */
+/** What the page shows for a car, as it stands in the list. */
 function causesFor({ causes }: Symptom, looks: Looks) {
-  const has = new Set(placesOf(looks).map(({ id }) => id));
-  return causes.filter(({ place }) => place === null || has.has(place));
+  const told = causesTold({ causes } as Symptom, looks).map(({ text }) => text);
+  return causes.filter(({ text }) => told.includes(text));
 }
 
 test('every symptom has two to five causes in every car that can have it', () => {
@@ -45,6 +42,18 @@ test('what to check first is in every car that can have the symptom', () => {
   }
 });
 
+test('a cause is only shown at a place that the car has, and a diesel hears nothing about sparks', () => {
+  for (const looks of everyCar) {
+    const has = new Set(placesOf(looks).map(({ id }) => id));
+    for (const symptom of symptomsFor(looks)) {
+      for (const { text, place } of causesTold(symptom, looks)) {
+        assert.ok(place === null || has.has(place), `${text} in a ${looks.body} ${driveOf(looks)}`);
+        if (driveOf(looks) === 'diesel') assert.doesNotMatch(text, /spark|ignition coil|octane/i, symptom.id);
+      }
+    }
+  }
+});
+
 test('a job that may help is one the car can need', () => {
   for (const looks of everyCar) {
     const possible = new Set(jobsFor(looks).map(({ id }) => id));
@@ -60,7 +69,8 @@ test('only a hybrid or an electric car hears what is different there, and a hybr
   for (const looks of everyCar) {
     for (const symptom of symptomsFor(looks)) {
       const told = causesTold(symptom, looks);
-      if (looks.electric || looks.engine === 'hybrid') assert.deepEqual(told, causesFor(symptom, looks), symptom.id);
+      const said = (causes: Symptom['causes']) => causes.map(({ text, check }) => [text, check]);
+      if (['electric', 'hybrid'].includes(driveOf(looks))) assert.deepEqual(said(told), said(causesFor(symptom, looks)), symptom.id);
       else for (const { text, check } of told) assert.doesNotMatch(`${text} ${check ?? ''}`, /hybrid|electric car/i, `${symptom.id} in a ${looks.body} ${looks.engine}`);
       for (const { check } of told) if (check !== undefined) assert.match(check, /^[A-Z].*\.$/, symptom.id);
     }

@@ -255,10 +255,12 @@ for (const body of BODIES) {
       // What is on the passenger's side of the car has a z above 0.
       assert.ok(box('brake-fluid').max[2] < 0 && box('brake-fluid').max[0] < axle, 'the brake fluid isn’t before the driver');
       assert.ok(box('cabin-filter').min[2] > 0 && box('cabin-filter').max[0] < axle, 'the cabin filter isn’t behind the glove box');
+      // A van goes on far above its windshield's foot.
+      const foot = (body === 'van' ? 0.54 : 0.6) * size.height;
       const wipers = box('wipers');
-      assert.ok(wipers.min[0] > 0 && wipers.min[1] > 0.6 * size.height && wipers.max[1] < 0.75 * size.height && wipers.min[2] < -0.4 && wipers.max[2] > 0.4, 'the wipers aren’t at the windshield');
+      assert.ok(wipers.min[0] > 0 && wipers.min[1] > foot && wipers.max[1] < 0.75 * size.height && wipers.min[2] < -0.4 && wipers.max[2] > 0.4, 'the wipers aren’t at the windshield');
       const steering = box('steering');
-      assert.ok(steering.min[2] < -0.6 && steering.max[2] > 0.6 && steering.max[1] > 0.6 * size.height, 'the steering doesn’t reach from the wheels to the driver');
+      assert.ok(steering.min[2] < -0.6 && steering.max[2] > 0.6 && steering.max[1] > foot, 'the steering doesn’t reach from the wheels to the driver');
       // What belongs to the engine is on it.
       const block = box('engine');
       for (const part of ['oil-cap', 'oil-filter', 'belt', 'ac-compressor'] as const) {

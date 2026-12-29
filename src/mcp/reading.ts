@@ -171,7 +171,7 @@ function carLine({ car, checkUps, takesAdapter, verdict, care, entries, waiting 
   const due = together(care.items.filter(({ state }) => state === 'asked' || state === 'due').map((item) => [lower(item.job.short), lower(dueText(item, care, units))]));
   const state = latest ? `${count(checkUps.length, 'check-up')}, latest ${formatMoment(latest.at)}: ${headlineOf(latest, earlier, units).text}` : takesAdapter ? 'no check-ups yet' : 'takes no check-ups';
   return [
-    `${car.name}${car.pretend ? ' (pretend car)' : ''}: ${state}`,
+    `${car.name}${car.nickname ? ` (“${car.nickname}”)` : ''}${car.pretend ? ' (pretend car)' : ''}: ${state}`,
     `In short: ${lower(verdict.text)}`,
     `Mileage: ${care.mileage.now === null ? 'not known' : `about ${formatGuess(care.mileage.now, units)}`}`,
     problems.length > 0 && `Still open: ${listed(problems)}`,

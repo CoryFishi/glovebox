@@ -43,8 +43,8 @@ export const P = {
 } as const;
 
 // What a panel is made of, for the way it is drawn.
-export type Finish = "paint" | "glass" | "trim" | "lamp" | "taillamp" | "opening" | "plastic";
-export const FINISHES: Finish[] = ["paint", "glass", "trim", "lamp", "taillamp", "opening", "plastic"];
+export type Finish = "paint" | "glass" | "trim" | "lamp" | "taillamp" | "opening" | "plastic" | "fabric";
+export const FINISHES: Finish[] = ["paint", "glass", "trim", "lamp", "taillamp", "opening", "plastic", "fabric"];
 
 export interface BodyPanel extends Panel {
   finish: Finish;
@@ -265,9 +265,14 @@ export function buildBody(layout: BodyInput, cell = 0.014): BodyModel {
     cut(skin, { g: glass(0.024), from: [P.RearEdge], to: P.RearGlass });
     through.push(glass(0.026));
   }
+  // A top of cloth reaches down to the side windows and the trunk. Only the frame of the windshield is metal.
+  if (own.softTop) {
+    const top: Field = (x, y, z) => smax(smax(x - at.roofFront + 0.03 + s.screenSweep(z), belt(x) + 0.02 - y, 0.03), s.paneFoot + 0.004 - x, 0.03);
+    cut(skin, { g: top, from: [P.Body, P.DoorFront, P.DoorRear], to: P.Roof, gap: 0.0016 });
+  }
   // The roof between its two seams.
   const roofY = (x: number) => roof(x) - 0.12;
-  cut(skin, { g: (x, y, z) => Math.max(z - (s.side(x, roofY(x)) - 0.07), hull.belt + 0.15 - y), from: [P.Body], to: P.Roof, gap: 0.0016 });
+  if (!own.softTop) cut(skin, { g: (x, y, z) => Math.max(z - (s.side(x, roofY(x)) - 0.07), hull.belt + 0.15 - y), from: [P.Body], to: P.Roof, gap: 0.0016 });
 
   // --- Lamps and openings ------------------------------------------------------------------
   const face = faceOf(layout, s, "front");
@@ -316,7 +321,7 @@ export function buildBody(layout: BodyInput, cell = 0.014): BodyModel {
   };
   const deep = meshField(inside, { min: [hull.rear - 0.08, 0.06, 0], max: [hull.front + 0.08, hull.height + 0.08, hull.width / 2 + 0.08] }, 0.03);
   for (const g of [(_x: number, y: number) => y - (sill + 0.03), ...through]) cut(deep, { g, from: [P.Body], to: P.Hole });
-  return { panels: collect(skin), inner: panel(deep, [P.Body], 0)!, partitions: (top) => partitions(layout, s, top), surface: s };
+  return { panels: collect(skin, own.softTop ?? false), inner: panel(deep, [P.Body], 0)!, partitions: (top) => partitions(layout, s, top), surface: s };
 }
 
 function partitions({ arches, wheel }: BodyInput, s: CarSurface, top: (x: number, z: number) => number): ReturnType<BodyModel["partitions"]> {
@@ -370,14 +375,15 @@ function raise({ pos, nor, tri, label }: Skin, own: number, by: number): void {
   for (const v of mine) for (let axis = 0; axis < 3; axis++) pos[3 * v + axis]! += nor[3 * v + axis]! * by;
 }
 
-function collect(skin: Skin): BodyPanel[] {
+function collect(skin: Skin, softTop: boolean): BodyPanel[] {
   const out: BodyPanel[] = [];
   const add = (labels: number[], finish: Finish, flange: number) => {
     const q = panel(skin, labels, flange);
     if (q) out.push({ ...q, finish });
   };
   add([P.Body], "paint", 0.012);
-  for (const l of [P.Bonnet, P.DoorFront, P.DoorRear, P.Gate, P.BumperFront, P.BumperRear, P.Roof]) add([l], "paint", 0.012);
+  for (const l of [P.Bonnet, P.DoorFront, P.DoorRear, P.Gate, P.BumperFront, P.BumperRear]) add([l], "paint", 0.012);
+  add([P.Roof], softTop ? "fabric" : "paint", 0.012);
   for (const l of [P.Screen, P.RearGlass, P.SideGlass]) add([l], "glass", 0);
   for (const l of [P.ScreenEdge, P.RearEdge, P.Trim, P.TrimRear, P.TrimLast, P.Rail]) add([l], "trim", 0.008);
   for (const l of [P.Plastic, P.Sill]) add([l], "plastic", 0.012);

@@ -1,4 +1,4 @@
-import { WITH_ENGINE } from './looks.ts';
+import { WITH_ENGINE, WITH_SPARKS } from './looks.ts';
 import type { About, Cause } from './symptoms.ts';
 
 // Causes that several symptoms share. One wording each, so the same trouble doesn't go by two names.
@@ -46,7 +46,7 @@ const VACUUM_HOSE: Cause = {
   text: 'Loose or cracked vacuum hose', place: 'intake-manifold',
   check: 'Outdoors, in Park with the parking brake set, listen for a hiss while the engine idles. Keep hands, hair and sleeves away from everything that turns. In a hybrid, leave this to a shop, because the engine starts and stops by itself.',
 };
-const THROTTLE_DIRT: Cause = { text: 'Dirt in the throttle', place: 'throttle', job: 'throttle-cleaning' };
+const THROTTLE_DIRT: Cause = { text: 'Dirt in the throttle', place: 'throttle', job: 'throttle-cleaning', drives: WITH_SPARKS };
 const LOW_FUEL: Cause = { text: 'Almost empty tank', place: 'fuel-tank', check: 'The gauge can be wrong. Add at least two gallons (8 liters) and try again.' };
 const FUEL_SUPPLY: Cause = { text: 'Weak fuel pump or clogged fuel filter', place: 'fuel-pump', job: 'fuel-filter' };
 const FUEL_CAP: Cause = {
@@ -199,7 +199,7 @@ export const SYMPTOMS = {
     ],
     driving: { advice: 'soon', text: 'Have the belt looked at this week. If it breaks, the battery is no longer charged, the steering can get heavy and many engines overheat.' },
     checkUp: 'blind',
-    drives: ['four', 'six', 'eight'],
+    drives: ['four', 'six', 'eight', 'diesel'],
   },
   'wheel-hum': {
     group: 'noise', name: 'Hums louder the faster it goes',
@@ -290,18 +290,18 @@ export const SYMPTOMS = {
   'engine-knock': {
     group: 'noise', name: 'Engine knocks',
     words: ['knocking', 'pinging when accelerating', 'ping', 'rod knock', 'hammering', 'banging', 'thumping', 'detonation', 'octane', 'deep', 'sounds like a diesel'],
-    means: 'A deep knock that speeds up with the engine can be a worn bearing inside it, or a lack of oil. A light rattle that only comes when you accelerate is often the wrong gas.',
+    means: 'A deep knock that speeds up with the engine can be a worn bearing inside it, or a lack of oil. In a gasoline engine, a light rattle that only comes when you accelerate is often the wrong gas.',
     causes: [
       LOW_OIL,
       {
-        text: 'Gas with too little octane', place: 'fuel-tank',
+        text: 'Gas with too little octane', place: 'fuel-tank', drives: WITH_SPARKS,
         check: 'It only rattles when you accelerate hard or drive uphill. The owner’s manual says which gas the engine needs.',
       },
       { text: 'Worn bearing inside the engine', place: 'engine', check: 'It is deep, and it speeds up with the engine even when the car is parked.' },
     ],
     driving: {
       advice: 'stop',
-      text: 'Don’t drive with a deep knock. Turn the car off and check the oil before you start it again. If it still knocks with enough oil, have it towed, because the engine can break and catch fire. A light rattle when you accelerate can wait, but fill up with the right gas soon.',
+      text: 'Don’t drive with a deep knock. Turn the car off and check the oil before you start it again. If it still knocks with enough oil, have it towed, because the engine can break and catch fire. A light rattle when you accelerate can wait, but fill up with the right fuel soon.',
     },
     checkUp: 'blind',
   },
@@ -397,7 +397,7 @@ export const SYMPTOMS = {
   hesitates: {
     group: 'feel', name: 'Hesitates or jerks when accelerating',
     words: ['stumble', 'buck', 'lurch', 'surge', 'sputter', 'stutter', 'delay', 'flat spot', 'misfire', 'shakes when accelerating', 'gas pedal', 'step on the gas', 'hiccup', 'chokes'],
-    means: 'For a moment the engine gets too little spark, fuel or air. Worn spark plugs are a common reason.',
+    means: 'For a moment the engine gets too little spark, fuel or air. In a gasoline engine, worn spark plugs are a common reason.',
     causes: [SPARK_PLUGS, INTAKE_HOSE, AIR_FLOW_DIRT, COIL, FUEL_SUPPLY],
     driving: {
       advice: 'soon',
@@ -612,9 +612,9 @@ export const SYMPTOMS = {
   'check-engine': {
     group: 'light', name: 'Check engine light is on',
     words: ['cel', 'mil', 'service engine soon', 'yellow engine', 'amber', 'orange', 'malfunction', 'trouble code', 'gas cap', 'emissions', 'steady'],
-    means: 'The engine computer noticed something and stored a code. It can be as small as a loose fuel cap, so a check-up is the best first step.',
+    means: 'The engine computer noticed something and stored a code. In a gasoline engine it can be as small as a loose fuel cap, so a check-up is the best first step.',
     causes: [
-      { ...FUEL_CAP, check: 'Turn it until it clicks. The light can take a few days of driving to go off. Some newer cars only have a flap.' },
+      { ...FUEL_CAP, check: 'Turn it until it clicks. The light can take a few days of driving to go off. Some newer cars only have a flap.', drives: WITH_SPARKS },
       INTAKE_HOSE,
       SPARK_PLUGS,
       OXYGEN_SENSOR,

@@ -55,6 +55,12 @@
   border-bottom: 3px solid var(--ink);
 }
 
+.which-car {
+  display: grid;
+  align-items: start;
+  gap: 1.5rem 1rem;
+}
+
 .paints {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -90,11 +96,13 @@
   outline-offset: 2px;
 }
 
-@container (min-width: 30rem) {
-  .bodies {
-    grid-template-columns: repeat(5, 1fr);
+@container (min-width: 20rem) {
+  .which-car {
+    grid-template-columns: repeat(2, 1fr);
   }
+}
 
+@container (min-width: 30rem) {
   .paints {
     grid-template-columns: repeat(8, 1fr);
   }

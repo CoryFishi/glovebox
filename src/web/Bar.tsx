@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
-import { plateAmong } from '../core/name.ts';
+import { plateAmong, titleOf } from '../core/name.ts';
 import type { CarNow } from '../core/now.ts';
 import type { CarRecord } from '../core/records.ts';
 import { Flag } from './parts.tsx';
@@ -19,7 +19,7 @@ interface Props {
 export function Bar({ route, cars, shown, waiting, bar }: Props) {
   const { demo, page } = route;
   const current = (is: boolean) => (is ? 'page' : undefined);
-  const names = (cars ?? []).map(({ car }) => car.name);
+  const names = (cars ?? []).map(({ car }) => titleOf(car));
 
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -38,8 +38,8 @@ export function Bar({ route, cars, shown, waiting, bar }: Props) {
           <nav aria-label="Cars">
             {cars.map(({ car, verdict }) => (
               <a key={car.id} className="plate" href={link({ demo, page: 'car', car: car.id })} aria-current={current(car.id === shown?.id)} title={car.name}>
-                <span aria-hidden="true">{plateAmong(car.name, names)}</span>
-                <span className="hidden">{car.name}</span>
+                <span aria-hidden="true">{plateAmong(titleOf(car), names)}</span>
+                <span className="hidden">{titleOf(car)}</span>
                 {verdict.look && <span className="hidden">, needs a look</span>}
                 {verdict.look && <Flag small />}
               </a>

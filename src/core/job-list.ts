@@ -1,5 +1,5 @@
 import type { About } from './jobs.ts';
-import { WITH_ENGINE } from './looks.ts';
+import { WITH_ENGINE, WITH_SPARKS } from './looks.ts';
 
 // What several jobs warn about. One wording each, so that owners know it when they see it again.
 const ONLY_A_JACK = 'Never get under a car that only a jack holds up.';
@@ -140,7 +140,7 @@ export const JOBS = {
     careful: [RUNNING_BELT, FUMES],
     signs: ['It squeals at a cold start or when you turn the steering wheel', 'The battery light comes on while you drive, and then you have to stop where it is safe', 'Nobody knows how old the belt is'],
     places: ['drive-belt'],
-    drives: ['four', 'six', 'eight'],
+    drives: ['four', 'six', 'eight', 'diesel'],
     every: { months: 12 },
   },
   'battery-check': {
@@ -312,7 +312,7 @@ export const JOBS = {
     careful: ['Use only the fluid that the maker names. A wrong one can damage the seals and the pump.', 'Wipe up spills. On a hot exhaust the fluid can catch fire.', FUMES],
     signs: ['It whines or groans when you turn the steering wheel', 'The steering feels heavy or jerky', 'The fluid is dark or smells burnt', 'The level drops, which means that it leaks'],
     places: ['steering'],
-    drives: ['four', 'six', 'eight'],
+    drives: ['four', 'six', 'eight', 'diesel'],
   },
   'axle-fluid': {
     group: 'fluids', name: 'Change the differential and transfer case fluid', done: 'Differential and transfer case fluid changed', short: 'Differential fluid',
@@ -440,6 +440,7 @@ export const JOBS = {
     signs: ['The engine runs rough or shakes at idle', 'It takes longer to start', 'It uses more gas than it used to', 'A check-up finds a misfire code, such as P0300'],
     places: ['coils'],
     every: { km: 96_561 },
+    drives: WITH_SPARKS,
   },
   'drive-belt': {
     group: 'engine', name: 'Replace the drive belt', done: 'Drive belt replaced', short: 'Drive belt',
@@ -463,7 +464,7 @@ export const JOBS = {
     ],
     signs: ['Pieces are missing, or the edges are frayed', 'It squeals at a cold start or when you turn the steering wheel', 'The belt has more than 90,000 miles (145,000 km)'],
     places: ['drive-belt'],
-    drives: ['four', 'six', 'eight'],
+    drives: ['four', 'six', 'eight', 'diesel'],
   },
   'timing-belt': {
     group: 'engine', name: 'Replace the timing belt', done: 'Timing belt replaced', short: 'Timing belt',
@@ -501,6 +502,7 @@ export const JOBS = {
     ],
     signs: ['The engine idles rough or too low', 'It stalls when you stop at a light', 'The gas pedal is a little stiff at first, but it always comes back up'],
     places: ['throttle'],
+    drives: WITH_SPARKS,
   },
 
   // Wheels and tires

@@ -1,9 +1,9 @@
-import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { Units } from '../core/format.ts';
 import { looksOf } from '../core/looks.ts';
-import { theCar } from '../core/name.ts';
+import { theCar, titleOf } from '../core/name.ts';
 import { openCopy } from '../core/copy.ts';
-import { changed, only, type CarRecord, type GloveboxRecord } from '../core/records.ts';
+import { only, type CarRecord, type GloveboxRecord } from '../core/records.ts';
 import { commandFor, settingsFor, type Connector } from './connect.ts';
 import { addCopy, saveCopy } from './copies.ts';
 import './data-page.css';
@@ -187,7 +187,7 @@ function Cars({ records, cars, shelf, say, title }: CarsProps) {
   function remove(car: CarRecord) {
     const all = records.filter((record) => (record.kind === 'car' ? record.id : record.car) === car.id);
     void shelf.remove(...all);
-    say(`Deleted ${theCar(car.name)} with everything saved for it.`, () => void shelf.save(...all));
+    say(`Deleted ${theCar(titleOf(car))} with everything saved for it.`, () => void shelf.save(...all));
     (cars.length > 1 ? heading : title).current?.focus();
   }
 
@@ -199,14 +199,7 @@ function Cars({ records, cars, shelf, say, title }: CarsProps) {
       <ul className="rows">
         {cars.map((car) => (
           <li key={car.id}>
-            <OwnCar
-              car={car}
-              onRename={(name) => {
-                void shelf.save(changed(car, { name }));
-                say(`Renamed to ${name}.`);
-              }}
-              onDelete={() => remove(car)}
-            />
+            <OwnCar car={car} onDelete={() => remove(car)} />
           </li>
         ))}
       </ul>
@@ -219,35 +212,20 @@ function Cars({ records, cars, shelf, say, title }: CarsProps) {
   );
 }
 
-/** The name can be typed over right where it stands. */
-function OwnCar({ car, onRename, onDelete }: { car: CarRecord; onRename: (name: string) => void; onDelete: () => void }) {
-  const [name, setName] = useState(car.name);
-  const field = useRef<HTMLInputElement>(null);
-  useEffect(() => setName(car.name), [car.name]);
-
-  function rename(event: FormEvent) {
-    event.preventDefault();
-    if (name.trim() !== '' && name.trim() !== car.name) return onRename(name.trim());
-    setName(car.name);
-    field.current?.select();
-  }
-
+function OwnCar({ car, onDelete }: { car: CarRecord; onDelete: () => void }) {
   return (
-    <form className="own-car" onSubmit={rename}>
+    <div className="own-car">
       <SideView body={looksOf(car).body} />
-      <input ref={field} value={name} onChange={(event) => setName(event.target.value)} aria-label={`Name of ${theCar(car.name)}`} maxLength={80} autoComplete="off" spellCheck={false} />
+      <strong>{titleOf(car)}</strong>
       <p>
-        <button type="submit" className="quiet">
-          Rename
-        </button>
-        <a className="quiet" href={link({ demo: false, page: 'looks', car: car.id })} aria-label={`Change its looks: ${car.name}`}>
-          Change its looks
+        <a className="quiet" href={link({ demo: false, page: 'looks', car: car.id })} aria-label={`Edit ${theCar(titleOf(car))}`}>
+          Edit
         </a>
-        <button type="button" className="quiet" aria-label={`Delete ${theCar(car.name)}`} onClick={onDelete}>
+        <button type="button" className="quiet" aria-label={`Delete ${theCar(titleOf(car))}`} onClick={onDelete}>
           Delete
         </button>
       </p>
-    </form>
+    </div>
   );
 }
 

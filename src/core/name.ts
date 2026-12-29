@@ -12,11 +12,21 @@ export interface CarName {
 }
 
 const MAKES = [
-  'Acura', 'Alfa Romeo', 'AMC', 'Aston Martin', 'Audi', 'Bentley', 'BMW', 'Buick', 'Cadillac', 'Chevrolet', 'Chevy', 'Chrysler', 'Citroën', 'Dacia', 'Daewoo', 'Datsun', 'Dodge', 'Eagle',
-  'Ferrari', 'Fiat', 'Ford', 'Genesis', 'Geo', 'GMC', 'Honda', 'Hummer', 'Hyundai', 'Infiniti', 'International', 'Isuzu', 'Jaguar', 'Jeep', 'Kia', 'Lamborghini', 'Land Rover', 'Lexus', 'Lincoln',
-  'Lotus', 'Maserati', 'Mazda', 'Mercedes-Benz', 'Mercedes', 'Mercury', 'MG', 'Mini', 'Mitsubishi', 'Nissan', 'Oldsmobile', 'Opel', 'Peugeot', 'Plymouth', 'Polestar', 'Pontiac', 'Porsche', 'Ram',
-  'Renault', 'Rivian', 'Rover', 'Saab', 'Saturn', 'Scion', 'Seat', 'Škoda', 'Skoda', 'Smart', 'Subaru', 'Suzuki', 'Tesla', 'Toyota', 'Vauxhall', 'Volkswagen', 'Volvo', 'VW',
+  'Acura', 'Alfa Romeo', 'AMC', 'Aston Martin', 'Audi', 'Bentley', 'BMW', 'Buick', 'Cadillac', 'Chevrolet', 'Chevy', 'Chrysler', 'Citroën', 'Dacia', 'Daewoo', 'Datsun', 'DeLorean', 'Dodge', 'Eagle',
+  'Ferrari', 'Fiat', 'Fisker', 'Ford', 'Genesis', 'Geo', 'GMC', 'Honda', 'Hummer', 'Hyundai', 'Infiniti', 'International', 'Isuzu', 'Jaguar', 'Jeep', 'Kia', 'Lamborghini', 'Land Rover', 'Lexus', 'Lincoln',
+  'Lotus', 'Lucid', 'Maserati', 'Mazda', 'McLaren', 'Mercedes-Benz', 'Mercedes', 'Mercury', 'MG', 'Mini', 'Mitsubishi', 'Nissan', 'Oldsmobile', 'Opel', 'Peugeot', 'Plymouth', 'Polestar', 'Pontiac', 'Porsche', 'Ram',
+  'Renault', 'Rivian', 'Rolls-Royce', 'Rover', 'Saab', 'Saturn', 'Scion', 'Seat', 'Škoda', 'Skoda', 'Smart', 'Subaru', 'Suzuki', 'Tesla', 'Toyota', 'Vauxhall', 'VinFast', 'Volkswagen', 'Volvo', 'VW',
 ];
+
+/** What its owner calls it. That is what stands on its plate and over its page. */
+export const titleOf = ({ name, nickname }: { name: string; nickname?: string | undefined }): string => nickname ?? name;
+
+/** Its title in two lines: '2008 Pontiac' and 'Torrent', or '2008 Pontiac Torrent' and 'Betsy'. */
+export function madeOf({ name, nickname }: { name: string; nickname?: string | undefined }): { made: string; model: string } {
+  if (nickname) return { made: name, model: nickname };
+  const { year, make, model } = readName(name);
+  return { made: [year, make].filter(Boolean).join(' '), model };
+}
 
 export function readName(name: string): CarName {
   const text = name.trim().replace(/\s+/g, ' ');

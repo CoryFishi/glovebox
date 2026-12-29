@@ -29,7 +29,7 @@ export const PLACES = z
   .array(z.enum([...new Set(BODIES.flatMap((body) => ENGINES[body].flatMap((engine) => placesOf({ body, engine }).map(({ id }) => id))))] as Ids<PlaceId>))
   .max(20);
 
-export const CAR = { car: z.string().optional().describe('The car’s name or a part of it, such as “Torrent”. Only needed if there are several cars.') };
+export const CAR = { car: z.string().optional().describe('The car’s name or a part of it, such as “Torrent”, or what its owner calls it. Only needed if there are several cars.') };
 
 export const DAY = z.string().regex(/^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$/, 'Write a day as 2026-12-27, or as 2026-12 or 2026 if nobody knows it better');
 

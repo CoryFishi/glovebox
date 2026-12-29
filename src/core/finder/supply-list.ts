@@ -377,7 +377,7 @@ export const SUPPLIES = {
     check: ['The driver’s side often needs a longer one than the passenger’s.', 'Compare how they clip on. Most boxes have parts for several kinds of arms.'],
   },
   'rear-wiper': {
-    name: 'Rear wiper blade', words: ['back wiper'], jobs: [], maybe: { wipers: 'If the one at the back streaks too' }, places: [], bodies: ['suv', 'hatchback', 'minivan'],
+    name: 'Rear wiper blade', words: ['back wiper'], jobs: [], maybe: { wipers: 'If the one at the back streaks too' }, places: [], bodies: ['suv', 'hatchback', 'wagon', 'minivan'],
     what: 'Keeps the rear window clear.',
     tell: 'Measure the old one, or let the store look up the length.',
     check: ['It often clips on in its own way. Compare it with the old one.'],

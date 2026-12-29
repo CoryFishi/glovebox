@@ -3,7 +3,7 @@ import { demoRecords } from '../core/demo.ts';
 import type { Units } from '../core/format.ts';
 import { dayOf } from '../core/days.ts';
 import type { Looks } from '../core/looks.ts';
-import { plateAmong } from '../core/name.ts';
+import { plateAmong, titleOf } from '../core/name.ts';
 import { asksOn, carNow } from '../core/now.ts';
 import { carsIn } from '../core/records.ts';
 import { at } from './actions.ts';
@@ -121,7 +121,7 @@ export function App() {
   const showDraft = useCallback((name: string, looks: Looks) => setDraft({ name, looks }), []);
 
   useEffect(() => {
-    document.title = shown ? `${shown.name} – Glovebox` : 'Glovebox';
+    document.title = shown ? `${titleOf(shown)} – Glovebox` : 'Glovebox';
   }, [shown]);
 
   const column = useRef<HTMLElement>(null);
@@ -164,11 +164,11 @@ export function App() {
     }
   }
 
-  const names = (cars ?? []).map(({ car }) => car.name);
+  const names = (cars ?? []).map(({ car }) => titleOf(car));
   const inBay: StageCar[] = (cars ?? []).map(({ car, looks, verdict }) => ({
     id: car.id,
-    plate: plateAmong(car.name, names),
-    ...(page === 'looks' && draft && car === shown ? draft : { name: car.name, looks }),
+    plate: plateAmong(titleOf(car), names),
+    ...(page === 'looks' && draft && car === shown ? draft : { name: titleOf(car), looks }),
     needsLook: verdict.look,
   }));
   if (page === 'add' && draft) inBay.push({ id: DRAFT, ...draft, needsLook: false });

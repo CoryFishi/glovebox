@@ -91,13 +91,22 @@ export const jobsFor = (car: Kind): Job[] =>
       ? withoutEngine(job, car)
       : {
           ...job,
-          steps: job.steps.map((step) => ({ ...step, text: adviceFor(step.text, car) })),
+          ...drawnIn(job, car),
           careful: job.careful.flatMap((text) => adviceFor(text, car) || []),
         },
   );
 
 /** A job as this car needs it, or as others do if it needs none of it. */
 export const jobFor = (id: string, car: Kind): Job | null => jobsFor(car).find((job) => job.id === id) ?? jobOf(id);
+
+/** Its places and steps, without pointing to what the picture of this car doesn't have. */
+function drawnIn({ places, steps }: Job, car: Kind): Pick<Job, 'places' | 'steps'> {
+  const has = new Set(placesOf(car).map(({ id }) => id));
+  return {
+    places: places.filter((place) => has.has(place)),
+    steps: steps.map(({ place, text }) => ({ text: adviceFor(text, car), ...(place && has.has(place) && { place }) })),
+  };
+}
 
 /** What is left of a job for a car without an engine, if anything is. */
 function withoutEngine(job: Job, car: Kind): Job | [] {
@@ -117,13 +126,14 @@ const ENGINE_OR_VOLTAGE: readonly PlaceId[] = [
 ];
 
 /** What to know before anybody touches these places in a car like this. */
-export function carefulAt(places: readonly PlaceId[], { engine, electric }: Pick<Kind, 'engine' | 'electric'>): string | null {
-  const text = electric ? ELECTRIC_CAREFUL : engine === 'hybrid' ? HYBRID_CAREFUL : null;
+export function carefulAt(places: readonly PlaceId[], car: Pick<Kind, 'engine' | 'electric' | 'power'>): string | null {
+  const drive = driveOf(car);
+  const text = drive === 'electric' ? ELECTRIC_CAREFUL : drive === 'hybrid' ? HYBRID_CAREFUL : null;
   return places.some((place) => ENGINE_OR_VOLTAGE.includes(place)) ? text : null;
 }
 
 /** What to know before the job is done on a car like this. */
-export function carefulOf({ effort, places, steps, careful }: Job, car: Pick<Kind, 'engine' | 'electric'>): string[] {
+export function carefulOf({ effort, places, steps, careful }: Job, car: Pick<Kind, 'engine' | 'electric' | 'power'>): string[] {
   const first = effort === 'shop' ? null : carefulAt([...places, ...steps.flatMap(({ place }) => place ?? [])], car);
   return first ? [first, ...careful] : careful;
 }

@@ -1,4 +1,4 @@
-import type { Kind } from './looks.ts';
+import { driveOf, type Kind } from './looks.ts';
 
 /** What an electric car has none of, although the picture has. */
 const OF_THE_ENGINE = [
@@ -33,17 +33,22 @@ export const PARTS = [
 
 export type Part = (typeof PARTS)[number];
 
+/** A diesel lights its fuel without sparks, and its fuel hardly gives off any vapor. */
+const OF_GASOLINE = /^(?:coil-|vapor-|valve-purge$)/;
+
 const CYLINDERS = { four: 4, six: 6, eight: 8, hybrid: 4 };
 
 /** The parts of this car that the picture can show. */
-export function partsOf({ body, engine, electric }: Kind): Set<Part> {
+export function partsOf(car: Kind): Set<Part> {
+  const { body, engine, electric } = car;
+  const drive = driveOf(car);
   const twoBanks = engine === 'six' || engine === 'eight';
   const has: Partial<Record<Part, boolean>> = {
     'o2-front-2': twoBanks,
     'o2-rear-2': twoBanks,
-    alternator: engine !== 'hybrid' && !electric,
-    starter: engine !== 'hybrid' && !electric,
-    belt: engine !== 'hybrid',
+    alternator: drive !== 'hybrid' && !electric,
+    starter: drive !== 'hybrid' && !electric,
+    belt: drive !== 'hybrid',
     'engine-computer': !electric,
     gearbox: !electric,
     'axle-shafts': body !== 'pickup',
@@ -53,6 +58,7 @@ export function partsOf({ body, engine, electric }: Kind): Set<Part> {
   return new Set(
     PARTS.filter((part) => {
       if (electric && (OF_THE_ENGINE as readonly Part[]).includes(part)) return false;
+      if (drive === 'diesel' && OF_GASOLINE.test(part)) return false;
       if (part.startsWith('coil-')) return Number(part.slice(5)) <= CYLINDERS[engine];
       if (part === 'motor' || part === 'inverter' || part.startsWith('hybrid-')) return engine === 'hybrid';
       return has[part] ?? true;
