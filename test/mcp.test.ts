@@ -81,6 +81,18 @@ test('the log never passes a near miss for a match', async () => {
   assert.match((await call('get_log', { car: 'civic', kind: 'problem' })).text, /Nobody logged this, but it may still have happened/);
 });
 
+test('partial matches stay in log order and the limit takes the newest ones', async () => {
+  const entries = [];
+  for (const text of ['Spanner spanner spanner', 'New spanner', 'A cloth']) {
+    entries.push((await call('add_note', { car: 'civic', text })).key);
+  }
+  const { text } = await call('get_log', { car: 'civic', kind: 'note', search: 'spanner sunflower', limit: 1 });
+  assert.match(text, /2 entries have a part of it.*newest first/);
+  assert.match(text, /New spanner/);
+  assert.doesNotMatch(text, /Spanner spanner|A cloth/);
+  for (const key of entries.reverse()) await call('undo', { key });
+});
+
 test('one check-up, with the raw conversation only when asked for', async () => {
   const pending = await call('get_check_up', { car: 'torrent', number: 2 });
   assert.match(pending.text, /1 pending code/);
