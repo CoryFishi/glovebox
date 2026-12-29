@@ -26,7 +26,9 @@ use std::{
 pub struct Everything {
     pub root: PathBuf,
     pub records: Vec<Record>,
+    /// Files that nobody has filed yet, the first that came in first.
     pub inbox: Vec<Arrived>,
+    /// Files of Glovebox that can't be read.
     pub unreadable: Vec<String>,
 }
 /// A car as it is now, and what else is in the folder.
@@ -34,6 +36,7 @@ pub struct Found {
     pub now: CarNow,
     pub all: Everything,
     pub units: Units,
+    /// The version in a browser keeps a copy of everything, and puts back what is gone from the folder.
     pub copied: bool,
 }
 impl Deref for Found {
@@ -61,12 +64,14 @@ pub fn say(text: String) -> Done<Tell> {
 struct Call {
     car: String,
     steps: Vec<Step>,
+    /// Papers that have no entry any more because of it.
     freed: Vec<String>,
 }
 pub struct Garage {
     pub root: PathBuf,
     pub units: Units,
     pub copied: bool,
+    /// What the tools have written since the program started.
     calls: Vec<Call>,
 }
 impl Garage {
@@ -130,6 +135,7 @@ impl Garage {
         }
         tell(&now, &after)
     }
+    /// Takes back what a call wrote before something went wrong.
     fn give_up(&mut self, mut call: Call, error: Trouble) -> Done<String> {
         let mut back = vec![];
         if self.take_back(&mut call.steps, &mut back, self.calls.len()).is_err() {
@@ -242,6 +248,7 @@ fn expect_as_left(call: &mut Call, all: &Everything) -> Done<()> {
     }
     Ok(())
 }
+/// What `undo` takes for a step: the key of the record, or the name that its file had in the inbox.
 fn names_of(step: &Step) -> impl DoubleEndedIterator<Item = &str> {
     [
         step.after.as_ref().or(step.before.as_ref()).map(|r| key_of(r.id())),
@@ -250,9 +257,11 @@ fn names_of(step: &Step) -> impl DoubleEndedIterator<Item = &str> {
     .into_iter()
     .flatten()
 }
+/// The papers behind a record.
 fn named_by(record: &Record) -> &[String] {
     record.entry().map(papers_in).unwrap_or_default()
 }
+/// Whether a paper leaves the inbox or gets an entry with this.
 fn is_filing(s: &Step) -> bool {
     s.after.as_ref().is_some_and(|a| {
         s.file.as_ref().and_then(|f| f.from.as_deref()).is_some_and(is_in_inbox)

@@ -1,3 +1,4 @@
+//! The tool for papers that need no entry or are with the wrong car.
 use crate::inputs::{Effect::*, *};
 use serde_json::{Value, json};
 
@@ -9,10 +10,10 @@ pub fn tools() -> Vec<Value> {
         Changes,
         &["paper"],
         json!({
-        "paper": described(words(1000), "The key of the paper, or the name of a file in the inbox"),
-        "car": described(json!({"type":"string"}), "The car it is about, by its name or a part of it. If the paper is with another car, it moves."),
-        "kept": described(json!({"type":"boolean"}), "true: it needs no entry. false: it waits for one again."),
-        "owner_confirmed": owner_confirmed()
+            "paper": described(words(1000), "The key of the paper, or the name of a file in the inbox"),
+            "car": described(json!({"type": "string"}), "The car it is about, by its name or a part of it. If the paper is with another car, it moves."),
+            "kept": described(json!({"type": "boolean"}), "true: it needs no entry. false: it waits for one again."),
+            "owner_confirmed": owner_confirmed()
         }),
     )]
 }

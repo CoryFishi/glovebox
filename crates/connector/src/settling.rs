@@ -40,7 +40,7 @@ pub fn settle(now: &Found, pen: &mut Pen, before: Option<&Work>, after: &Work) -
     let mut changes = vec![];
     for one in noticed_after(&now.entries, before, Some(after)) {
         if let Some(problem) = now.entries.iter().find(|e| e.kind() == Kind::Noticed && e.id() == one.id) {
-            changes.push(pen.change(problem, json!({"over":one.over}))?);
+            changes.push(pen.change(problem, json!({"over": one.over}))?);
         }
     }
     Ok(changes)
@@ -51,8 +51,8 @@ pub fn reopen(gone: &[Entry], others: &[Entry], now: &glovebox_core::now::CarNow
     for changed in open_without(gone, others, now) {
         if let Some(entry) = others.iter().find(|e| e.id() == changed.id()) {
             match entry {
-                Entry::Todo(_) => changes.push(pen.change(entry, json!({"done":null}))?),
-                Entry::Noticed(_) => changes.push(pen.change(entry, json!({"over":null}))?),
+                Entry::Todo(_) => changes.push(pen.change(entry, json!({"done": null}))?),
+                Entry::Noticed(_) => changes.push(pen.change(entry, json!({"over": null}))?),
                 _ => {}
             }
         }
@@ -66,7 +66,7 @@ pub fn settle_shopping(work: &Work, now: &Found, pen: &mut Pen) -> Done<Vec<Same
     let mut ticked = vec![];
     for one in settled_items(&paid, &logged) {
         let Some(item @ Entry::Todo(t)) = now.entries.iter().find(|e| e.id() == one.id) else { continue };
-        let after = pen.change(item, json!({"done":one.done,"buy":one.buy}))?;
+        let after = pen.change(item, json!({"done": one.done, "buy": one.buy}))?;
         if t.done.is_none()
             && let Entry::Todo(todo) = after
         {
@@ -75,6 +75,7 @@ pub fn settle_shopping(work: &Work, now: &Found, pen: &mut Pen) -> Done<Vec<Same
     }
     Ok(ticked)
 }
+/// 'Closed as fixed: “Squeals when braking”.'
 pub fn settled_text(changes: &[Entry]) -> String {
     let mut closed = vec![];
     let mut open = vec![];

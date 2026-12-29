@@ -64,9 +64,11 @@ pub fn meant_by(typed: &str, all: &Everything) -> Done<(Meant, Option<usize>)> {
     }
     Ok((meant, Some(n - 1)))
 }
+/// How the tools name one of the receipts in a file.
 pub fn key_of_page(p: &Paper, page: usize) -> String {
     format!("{}#{}", key_of(&p.id), page + 1)
 }
+/// The pages with these places, which are as `open` of a paper says them.
 fn pages_with(places: &[f64]) -> Vec<usize> {
     unique(places.iter().map(|p| p.floor() as usize))
 }
@@ -74,6 +76,7 @@ fn pages_with(places: &[f64]) -> Vec<usize> {
 pub fn keys_at(p: &Paper, places: &[f64]) -> Vec<String> {
     pages_with(places).into_iter().map(|page| key_of_page(p, page)).collect()
 }
+/// 'pages 3 and 5'
 pub fn pages_text(places: &[f64]) -> String {
     let numbers = pages_with(places).iter().map(|n| (n + 1).to_string()).collect::<Vec<_>>();
     format!("page{} {}", if numbers.len() > 1 { "s" } else { "" }, listed(&numbers))
@@ -165,6 +168,7 @@ pub fn car_with(car: Option<&str>, key: &str, all: &Everything) -> Option<String
     }
     let cars = all.records.iter().filter(|r| [key_of(r.id()), r.id()].contains(&text::trim(key))).filter_map(|r| r.car()).collect::<Vec<_>>();
     if !cars.is_empty() {
+        // Every car has a plan, for example.
         return (cars.len() == 1).then(|| cars[0].into());
     }
     if let Ok((Meant::Paper(p), _)) = meant_by(key, all) {
@@ -175,26 +179,37 @@ pub fn car_with(car: Option<&str>, key: &str, all: &Everything) -> Option<String
 pub fn car_of(p: &Paper, all: &Everything) -> Option<Same<CarRecord>> {
     only::<CarRecord>(&all.records).into_iter().find(|c| c.id == p.car)
 }
+/// The paper that a file was made into before. If it is about two cars, both have it.
 pub fn known_by(file: &NewFile, all: &Everything, car: Option<&str>) -> Option<Same<Paper>> {
     let mut known = only::<Paper>(&all.records).into_iter().filter(|p| p.hash == file.hash);
     known.clone().find(|p| Some(p.car.as_str()) == car).or_else(|| known.next())
 }
 
+/// A paper for an entry, or a file that becomes one.
 pub struct Behind {
+    /// With its other pages, if each has a photo of its own. Empty if there is only the file.
     papers: Vec<Same<Paper>>,
+    /// With papers, it is only a copy of those.
     file: Option<NewFile>,
+    /// If a file has several receipts in it: the paper where this one waits for an entry, and where on it.
     open: Option<Taken>,
+    /// Whether the page was named, so that nobody has to wonder which receipt it is.
     said: bool,
 }
+/// Some of the receipts that wait in a file.
 pub struct Taken {
     pub paper: Same<Paper>,
+    /// Where all of them wait, as `open` of the paper says it.
     pub open: Vec<f64>,
     pub places: Vec<f64>,
+    /// No entry names the file.
     pub unused: bool,
 }
+/// How the app reads papers on this computer.
 pub fn about_in(now: &Found) -> About {
     about_for(&now.all.records, now.units, &now.care.today, &crate::locale())
 }
+/// Where receipts wait in a file that has several. One that Claude has added doesn't say so itself.
 pub fn open_in(p: &Same<Paper>, now: &CarNow, about: &About) -> Done<Vec<f64>> {
     let open = open_on(p, now, about, Date::now())?;
     Ok(if p.open.is_some() || open.len() > 1 { open } else { vec![] })
@@ -237,6 +252,7 @@ fn behind_of(p: Same<Paper>, file: Option<NewFile>, page: Option<usize>, facts: 
     let its = now.cars_now(&p.car)?;
     let open = if other && car.is_none() { vec![] } else { open_in(&p, &its, &about)? };
     let places = open.iter().copied().filter(|v| page.is_none_or(|n| v.floor() as usize == n)).collect::<Vec<_>>();
+    // Only a look at the file tells which one is meant.
     if !other && pages_with(&places).len() > 1 {
         return Err(format!(
             "This file has several receipts, and {} have no entry yet. Say which one this is about: {}.",
@@ -259,6 +275,7 @@ fn behind_of(p: Same<Paper>, file: Option<NewFile>, page: Option<usize>, facts: 
         None
     } else {
         let facts = serde_json::from_value(facts.clone()).map_err(|_| "This doesn’t fit into the log, so nothing was saved. Please check the values.")?;
+        // If two receipts wait on one page, only the one that the entry is about gets it.
         let place = place_for(&facts, &places, &p, &its, &about, Date::now())?;
         let unused = other && !now.all.records.iter().filter_map(|r| r.entry()).any(|e| papers_in(e).contains(&p.id));
         Some(Taken { paper: p.clone(), open, places: vec![place], unused })
@@ -271,6 +288,7 @@ fn behind_of(p: Same<Paper>, file: Option<NewFile>, page: Option<usize>, facts: 
     }
     Ok(Behind { papers: stack_of(&p, &now.papers), file, open: taken, said: page.is_some() })
 }
+/// Makes papers from the files, and gives back what an entry has to name.
 pub fn keep_all(behind: &[Behind], pen: &mut Pen) -> Done<Option<Vec<String>>> {
     let mut ids = vec![];
     for b in behind {
@@ -307,6 +325,7 @@ pub fn take(t: &Taken, pen: &mut Pen) -> Done<Paper> {
         p.open = left;
     })
 }
+/// 'It counts as the receipt on page 5 of its paper. Page 3 still has no entry (20261227T102900Z-paper#3).'
 pub fn pages_left_text(behind: &[Behind], now: &Found) -> String {
     behind
         .iter()
@@ -329,6 +348,7 @@ pub fn pages_left_text(behind: &[Behind], now: &Found) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+/// What to do with a paper if its entry was in the log before.
 pub fn attach_text(behind: &[Behind]) -> String {
     when!(!behind.is_empty(), "To add the paper to that entry, use change_entry (papers).")
 }

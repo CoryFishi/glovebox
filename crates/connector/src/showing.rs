@@ -1,3 +1,4 @@
+//! The tool that shows papers: what waits, and one of them from close up.
 use crate::inputs::{Effect::*, *};
 use serde_json::{Value, json};
 
@@ -9,9 +10,9 @@ pub fn tools() -> Vec<Value> {
         Looks,
         &[],
         json!({
-        "car": car(),
-        "paper": described(words(1000), "The key of a paper, or the name of a file in the inbox"),
-        "page": described(json!({"type":"integer","minimum":1,"maximum":9007199254740991_i64}), "Which page to show, if there are several")
+            "car": car(),
+            "paper": described(words(1000), "The key of a paper, or the name of a file in the inbox"),
+            "page": described(json!({"type": "integer", "minimum": 1, "maximum": 9007199254740991_i64}), "Which page to show, if there are several")
         }),
     )]
 }
@@ -56,11 +57,11 @@ pub fn show(a: &Args, g: &Garage, client: &str) -> Done<Value> {
     // Claude Code makes them smaller by itself, and that keeps the colors.
     let most = if client == "claude-code" { LONGEST } else { LONGEST_OF_MANY };
     let (words, picture) = shown_of(paper, a.num("page").map(|n| n as usize - 1), &now, most)?;
-    let mut content = vec![json!({"type":"text","text":words})];
+    let mut content = vec![json!({"type": "text", "text": words})];
     if let Some(p) = picture {
         content.push(p.image);
     }
-    Ok(json!({"content":content}))
+    Ok(json!({"content": content}))
 }
 fn list_text(all: &Everything, wanted: Option<&str>, units: Units) -> Done<String> {
     let mut cars = cars_in(&all.records);
@@ -103,7 +104,9 @@ fn cars_text(cars: &[CarNow], units: Units) -> String {
     )
 }
 const PDF: &str = "application/pdf";
+/// What Claude gets to see of one paper.
 type Shown = (String, Option<Picture>);
+/// `most` is how long a picture may be, in pixels.
 fn shown_of(typed: &str, asked: Option<usize>, now: &Found, most: usize) -> Done<Shown> {
     let (meant, page) = meant_by(typed, &now.all)?;
     match meant {
@@ -156,6 +159,7 @@ fn about_text(stack: &[Same<Paper>], now: &CarNow, units: Units) -> String {
         when!(!open.is_empty(), format!("{}.", text::upper_first(&open)))
     )
 }
+/// The file of a paper, or `None` if it is gone.
 type Opened = Option<(PathBuf, Vec<u8>)>;
 fn content_of(root: &Path, p: &Paper) -> Done<Opened> {
     let Some(place) = place_of(root, p)? else { return Ok(None) };
@@ -221,6 +225,7 @@ fn picture_in(content: &[u8], p: &Paper, page: usize, most: usize) -> Option<Pic
     }
     picture_of(scans.get(page)?, "image/jpeg", most, turned)
 }
+/// What the app has read, by pages.
 fn read_pages(stack: &[Same<Paper>]) -> Vec<String> {
     let mut pages = vec![Vec::new(); pages_of(stack).len()];
     for row in rows_of(&in_one_row(&stack.iter().map(read_in).collect::<Vec<_>>())) {
@@ -232,6 +237,7 @@ fn read_pages(stack: &[Same<Paper>]) -> Vec<String> {
 }
 /// Characters. A full page has about 4,000.
 const MOST_SHOWN: usize = 12000;
+/// A text or a table in parts that fit into one answer. `None` for what has pages of its own.
 fn parts_of(content: &[u8], kind: &str) -> Option<Vec<String>> {
     let mut lines = vec![];
     if kind == XLSX {

@@ -3,13 +3,16 @@ use serde_json::{Value, json};
 
 pub fn list() -> Value {
     // Nothing else to fill in, because Claude Code ends every argument at the first space.
-    let arguments = json!([{"name":"car","description":"Which car, if there are several. One word of its name is enough.","required":false}]);
+    let arguments = json!([
+        {"name":"car","description":"Which car, if there are several. One word of its name is enough.","required":false}]);
     json!([{"name":"next", "title":"What should I do next?", "description":"The most important things for the car right now, and what can wait", "arguments":arguments},
-{"name":"receipt", "title":"Log a receipt", "description":"Puts what is on a receipt into the car’s log", "arguments":arguments},
-{"name":"papers", "title":"Go through my papers", "description":"Files the receipts and invoices that wait, and clears up what the app couldn’t read", "arguments":arguments},
-{"name":"parts", "title":"Compare prices for parts", "description":"Looks for what is on the car’s shopping list, or for one part, in several stores", "arguments":arguments},
-{"name":"problem", "title":"Find out what’s wrong", "description":"Goes through a noise, a light, a smell or anything else that seems wrong, one check at a time", "arguments":arguments}])
+        {"name":"receipt", "title":"Log a receipt", "description":"Puts what is on a receipt into the car’s log", "arguments":arguments},
+        {"name":"papers", "title":"Go through my papers", "description":"Files the receipts and invoices that wait, and clears up what the app couldn’t read", "arguments":arguments},
+        {"name":"parts", "title":"Compare prices for parts", "description":"Looks for what is on the car’s shopping list, or for one part, in several stores", "arguments":arguments},
+        {"name":"problem", "title":"Find out what’s wrong", "description":"Goes through a noise, a light, a smell or anything else that seems wrong, one check at a time", "arguments":arguments}
+    ])
 }
+/// `car` is what the owner calls it, if they said which one.
 pub fn get(name: &str, car: Option<&str>) -> Option<Value> {
     let car = car.filter(|s| !s.is_empty());
     let my = format!("my {}", car.unwrap_or("car"));
@@ -32,5 +35,5 @@ pub fn get(name: &str, car: Option<&str>) -> Option<Value> {
         ),
         _ => return None,
     };
-    Some(json!({"messages":[{"role":"user","content":{"type":"text","text":text}}]}))
+    Some(json!({"messages": [{"role": "user", "content": {"type": "text", "text": text}}]}))
 }

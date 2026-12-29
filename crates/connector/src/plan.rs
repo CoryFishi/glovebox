@@ -1,3 +1,4 @@
+//! The tools for what the care plan goes by: the car's own display, the owner's decisions, and what kind of car it is.
 use crate::inputs::{Effect::*, *};
 use serde_json::{Value, json};
 
@@ -10,13 +11,13 @@ pub fn tools() -> Vec<Value> {
             Adds,
             &["shows"],
             json!({
-            "car": car(),
-            "shows": described(json!({"minItems":1,"maxItems":8,"type":"array","items":{"type":"string","minLength":1,"maxLength":80}}), "What the display shows, exactly. Every code by itself: “B”, “1”"),
-            "on": described(day(), "The day it came on, as 2026-12-27, 2026-12 or 2026. Without it, today counts."),
-            "miles": miles(),
-            "km": km(),
-            "papers": papers(),
-            "owner_confirmed": owner_confirmed()
+                "car": car(),
+                "shows": described(json!({"minItems": 1, "maxItems": 8, "type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 80}}), "What the display shows, exactly. Every code by itself: “B”, “1”"),
+                "on": described(day(), "The day it came on, as 2026-12-27, 2026-12 or 2026. Without it, today counts."),
+                "miles": miles(),
+                "km": km(),
+                "papers": papers(),
+                "owner_confirmed": owner_confirmed()
             }),
         ),
         tool(
@@ -26,12 +27,12 @@ pub fn tools() -> Vec<Value> {
             Replaces,
             &["job", "decision"],
             json!({
-            "car": car(),
-            "job": job(),
-            "decision": described(json!({"type":"string","enum":["own_interval","not_needed","last_time_unknown","reset"]}), "own_interval: count with every_… below. not_needed: this car doesn’t need the job, so never suggest it. last_time_unknown: the owner can’t say when it was last done, so it counts as due until it is logged. reset: back to what the manual says."),
-            "every_miles": json!({"type":"number","exclusiveMinimum":0,"maximum":300000}),
-            "every_km": json!({"type":"number","exclusiveMinimum":0,"maximum":500000}),
-            "every_months": described(json!({"type":"integer","exclusiveMinimum":0,"maximum":240}), "Together with a distance, whichever comes first counts")
+                "car": car(),
+                "job": job(),
+                "decision": described(json!({"type": "string", "enum": ["own_interval", "not_needed", "last_time_unknown", "reset"]}), "own_interval: count with every_… below. not_needed: this car doesn’t need the job, so never suggest it. last_time_unknown: the owner can’t say when it was last done, so it counts as due until it is logged. reset: back to what the manual says."),
+                "every_miles": json!({"type": "number", "exclusiveMinimum": 0, "maximum": 300000}),
+                "every_km": json!({"type": "number", "exclusiveMinimum": 0, "maximum": 500000}),
+                "every_months": described(json!({"type": "integer", "exclusiveMinimum": 0, "maximum": 240}), "Together with a distance, whichever comes first counts")
             }),
         ),
         tool(
@@ -41,10 +42,10 @@ pub fn tools() -> Vec<Value> {
             Replaces,
             &[],
             json!({
-            "car": car(),
-            "engine": described(words(80), "One of the engines that get_car names for this car, such as “3.4-liter V6”"),
-            "use": described(json!({"type":"string","enum":["normal","hard"]}), "hard: mostly short trips, towing, dust, mountains or heavy city traffic. get_car has what the manual of this car counts."),
-            "on_the_road_since": described(day(), "When it was sold new, as 2026-12-27, 2026-12 or 2026")
+                "car": car(),
+                "engine": described(words(80), "One of the engines that get_car names for this car, such as “3.4-liter V6”"),
+                "use": described(json!({"type": "string", "enum": ["normal", "hard"]}), "hard: mostly short trips, towing, dust, mountains or heavy city traffic. get_car has what the manual of this car counts."),
+                "on_the_road_since": described(day(), "When it was sold new, as 2026-12-27, 2026-12 or 2026")
             }),
         ),
     ]
@@ -74,7 +75,7 @@ pub fn log_service_message(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
     let known = now.care.asked.iter().find(|r| r.entry.codes.len() == codes.len() && codes.iter().all(|c| r.entry.codes.contains(c)));
     let on = a.get("on").unwrap_or(&now.care.today);
     let km = a.km_of("")?;
-    let behind = papers_for(a, &json!({"kind":"asked","on":on,"odometer":km}), now)?;
+    let behind = papers_for(a, &json!({"kind": "asked", "on": on, "odometer": km}), now)?;
     if let Some(r) = known {
         let entry = r.entry.clone();
         return Ok(Box::new(move |_, after| {
@@ -90,7 +91,7 @@ pub fn log_service_message(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
     }
     check(now, Some(on), km, &[], &[], a.yes("owner_confirmed"), None)?;
     let papers = keep_all(&behind, pen)?;
-    let entry = pen.add(Kind::Asked, json!({"on":on,"odometer":km,"codes":codes,"papers":papers}))?;
+    let entry = pen.add(Kind::Asked, json!({"on": on, "odometer": km, "codes": codes, "papers": papers}))?;
     let meaning = model.into_iter().flat_map(|m| m.display.codes).filter(|c| codes.iter().any(|id| id == c.id)).collect::<Vec<_>>();
     let jobs = meaning.iter().flat_map(|c| c.jobs).map(|s| s.to_string()).collect::<Vec<_>>();
     Ok(Box::new(move |before, after| {
@@ -132,7 +133,7 @@ pub fn plan_job(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
         "last_time_unknown" => Some(Wish { unknown: Some(true), off: Some(false), ..Default::default() }),
         _ => None,
     };
-    write_plan(now, pen, json!({"jobs":wishes_with(now.care.plan.as_deref(),&job,wish.as_ref())}))?;
+    write_plan(now, pen, json!({"jobs": wishes_with(now.care.plan.as_deref(), &job, wish.as_ref())}))?;
     Ok(Box::new(move |before, after| {
         let manual = after.care.model.and_then(|m| m.care.iter().find(|l| l.job == job)).and_then(|l| l.every);
         Ok(paragraphs!(

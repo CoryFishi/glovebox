@@ -1,3 +1,4 @@
+//! The tools that take something out of the folder again.
 use crate::inputs::{Effect::*, *};
 use serde_json::{Value, json};
 
@@ -10,8 +11,8 @@ pub fn tools() -> Vec<Value> {
             Replaces,
             &["key"],
             json!({
-            "car": car(),
-            "key": described(words(1000), "The key of the entry or the paper, or the name of a file in the inbox")
+                "car": car(),
+                "key": described(words(1000), "The key of the entry or the paper, or the name of a file in the inbox")
             }),
         ),
         tool(
@@ -21,7 +22,7 @@ pub fn tools() -> Vec<Value> {
             Replaces,
             &["key"],
             json!({
-            "key": described(words(1000), "The key from the answer of the call, such as “20261227T101112Z-work”, or “plan” for the care plan. For a file from the inbox, its name.")
+                "key": described(words(1000), "The key from the answer of the call, such as “20261227T101112Z-work”, or “plan” for the care plan. For a file from the inbox, its name.")
             }),
         ),
     ]

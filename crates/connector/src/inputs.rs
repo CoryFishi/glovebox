@@ -17,33 +17,33 @@ pub enum Effect {
 }
 pub fn tool(name: &str, title: &str, description: &str, effect: Effect, required: &[&str], properties: Value) -> Value {
     let annotations = match effect {
-        Effect::Looks => json!({"readOnlyHint":true,"openWorldHint":false}),
+        Effect::Looks => json!({"readOnlyHint": true, "openWorldHint": false}),
         Effect::Adds | Effect::Changes => {
-            json!({"readOnlyHint":false,"destructiveHint":false,"idempotentHint":matches!(effect,Effect::Changes),"openWorldHint":false})
+            json!({"readOnlyHint": false, "destructiveHint": false, "idempotentHint": matches!(effect, Effect::Changes), "openWorldHint": false})
         }
-        Effect::Replaces => json!({"readOnlyHint":false,"destructiveHint":true,"openWorldHint":false}),
+        Effect::Replaces => json!({"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}),
     };
-    let mut input = json!({"type":"object","properties":properties});
+    let mut input = json!({"type": "object", "properties": properties});
     if name != "list_cars" {
         input["$schema"] = "http://json-schema.org/draft-07/schema#".into();
     }
     if !required.is_empty() {
         input["required"] = json!(required);
     }
-    json!({"name":name,"title":title,"description":description,"inputSchema":input,"annotations":annotations,"execution":{"taskSupport":"forbidden"}})
+    json!({"name": name, "title": title, "description": description, "inputSchema": input, "annotations": annotations, "execution": {"taskSupport": "forbidden"}})
 }
 pub fn described(mut schema: Value, description: &str) -> Value {
     schema["description"] = description.into();
     schema
 }
 pub fn job() -> Value {
-    json!({"type":"string","enum":JOBS.iter().map(|j|j.id).collect::<Vec<_>>()})
+    json!({"type": "string", "enum": JOBS.iter().map(|j|j.id).collect::<Vec<_>>()})
 }
 pub fn symptom() -> Value {
-    json!({"type":"string","enum":SYMPTOMS.iter().map(|s|s.id).collect::<Vec<_>>()})
+    json!({"type": "string", "enum": SYMPTOMS.iter().map(|s|s.id).collect::<Vec<_>>()})
 }
 pub fn jobs() -> Value {
-    json!({"default":[],"maxItems":30,"type":"array","items":job()})
+    json!({"default": [], "maxItems": 30, "type": "array", "items": job()})
 }
 pub fn places() -> Value {
     let mut ids = vec![];
@@ -56,32 +56,32 @@ pub fn places() -> Value {
             }
         }
     }
-    json!({"maxItems":20,"type":"array","items":{"type":"string","enum":ids}})
+    json!({"maxItems": 20, "type": "array", "items": {"type": "string", "enum": ids}})
 }
 const DAY: &str = r"^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$";
 pub fn day() -> Value {
-    json!({"type":"string","pattern":DAY})
+    json!({"type": "string", "pattern": DAY})
 }
 pub fn words(most: usize) -> Value {
-    json!({"type":"string","minLength":1,"maxLength":most})
+    json!({"type": "string", "minLength": 1, "maxLength": most})
 }
 pub fn car() -> Value {
-    json!({"description":"The car’s name or a part of it, such as “Torrent”, or what its owner calls it. Only needed if there are several cars.","type":"string"})
+    json!({"description": "The car’s name or a part of it, such as “Torrent”, or what its owner calls it. Only needed if there are several cars.", "type": "string"})
 }
 pub fn miles() -> Value {
-    json!({"description":"What the odometer showed then, in miles. Leave it out if the owner doesn’t know. Never estimate it.","type":"number","minimum":0,"maximum":2000000})
+    json!({"description": "What the odometer showed then, in miles. Leave it out if the owner doesn’t know. Never estimate it.", "type": "number", "minimum": 0, "maximum": 2000000})
 }
 pub fn km() -> Value {
-    json!({"description":"The same in kilometers, instead of miles","type":"number","minimum":0,"maximum":2000000})
+    json!({"description": "The same in kilometers, instead of miles", "type": "number", "minimum": 0, "maximum": 2000000})
 }
 pub fn papers() -> Value {
-    json!({"description":"The papers behind it, each by its key, its name in the inbox, or the path of any other file","maxItems":20,"type":"array","items":{"type":"string","minLength":1,"maxLength":1000}})
+    json!({"description": "The papers behind it, each by its key, its name in the inbox, or the path of any other file", "maxItems": 20, "type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 1000}})
 }
 pub fn owner_confirmed() -> Value {
-    json!({"default":false,"description":"Saves it although it doesn’t fit the rest of the log. Only after this tool has refused it and the owner said that it is right as it is.","type":"boolean"})
+    json!({"default": false, "description": "Saves it although it doesn’t fit the rest of the log. Only after this tool has refused it and the owner said that it is right as it is.", "type": "boolean"})
 }
 pub fn cost() -> Value {
-    json!({"type":"object","properties":{"amount":{"type":"number","minimum":0,"maximum":10000000},"currency":{"type":"string","pattern":"^[A-Z]{3}$","description":"Three letters, such as USD"}},"required":["amount","currency"]})
+    json!({"type": "object", "properties": {"amount": {"type": "number", "minimum": 0, "maximum": 10000000}, "currency": {"type": "string", "pattern": "^[A-Z]{3}$", "description": "Three letters, such as USD"}}, "required": ["amount", "currency"]})
 }
 
 pub fn kind(v: Option<&Value>) -> &'static str {
@@ -236,6 +236,7 @@ impl Args {
     pub fn list(&self, k: &str) -> Vec<String> {
         self.0[k].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_owned)).collect()
     }
+    /// `None` if nobody knows it.
     pub fn km_of(&self, prefix: &str) -> Done<Option<f64>> {
         match (self.num(&format!("{prefix}miles")), self.num(&format!("{prefix}km"))) {
             (Some(_), Some(_)) => Err("Give the distance in miles or in km, but not both.".into()),
@@ -250,6 +251,7 @@ impl Args {
             (_, l) => Ok(l.map(|l| to_liters(l, Units::Metric))),
         }
     }
+    /// Refuses a reminder for a day or a mileage that is over already.
     pub fn due(&self, now: &Found) -> Done<Value> {
         let mut due = json!({});
         let on = self.get("due_on");

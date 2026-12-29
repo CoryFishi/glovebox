@@ -20,6 +20,7 @@ use glovebox_files::papers::{Arrived, kind_of, size_text};
 pub fn inbox_text(inbox: &[Arrived]) -> String {
     bullets("In the inbox, and not filed yet:", list_of(inbox, |f| format!("“{}” ({}, since {})", without_vin(&f.name), size_text(f.size), format_on(&f.on))))
 }
+/// What waits for one car. Empty if nothing does.
 pub fn waiting_text(now: &Found) -> String {
     waiting_for(now, now.units)
 }
@@ -46,6 +47,7 @@ pub fn waiting_for(now: &CarNow, units: glovebox_core::format::Units) -> String 
 pub fn unclear_entries(now: &CarNow) -> Vec<&Entry> {
     now.entries.iter().filter(|e| unsure_of(e).iter().any(|s| s != "full")).collect()
 }
+/// '20261227T102900Z-paper: PDF “invoice.pdf”, 3 pages, since Dec 27, 2026; it begins with “QUICK LUBE / Invoice 20418”'
 pub fn paper_line(p: &Same<Paper>, now: &CarNow) -> String {
     let n = pages_of(&stack_of(p, &now.papers)).len();
     let begins = first_words(p);
@@ -59,6 +61,7 @@ pub fn paper_line(p: &Same<Paper>, now: &CarNow) -> String {
         "; ",
     )
 }
+/// 'of its receipts, those on pages 3 and 5 have no entry yet (20261227T102900Z-paper#3, 20261227T102900Z-paper#5)'
 pub fn open_text(p: &Paper) -> String {
     let open = p.open.as_deref().unwrap_or_default();
     let many = open.len() > 1;

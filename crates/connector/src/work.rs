@@ -1,3 +1,4 @@
+//! The tool for work that was done on the car.
 use crate::inputs::{Effect::*, *};
 use serde_json::{Value, json};
 
@@ -9,21 +10,21 @@ pub fn tools() -> Vec<Value> {
         Adds,
         &["on"],
         json!({
-        "car": car(),
-        "on": described(day(), "The day it was done, as 2026-12-27. If the owner only knows the month or the year: 2026-12 or 2026."),
-        "miles": miles(),
-        "km": km(),
-        "jobs": described(jobs(), "Everything that was done and has an id. An oil change with a new filter is oil, and a new insurance card is insurance. get_care_plan has the names."),
-        "title": described(words(120), "What was done and has no id among the jobs, in a few words, such as “Replaced the left mirror”"),
-        "places": described(places(), "Where in the car that was. Only together with title, because the jobs know their places."),
-        "done_by": described(json!({"type":"string","enum":["owner","shop"]}), "Leave it out if nobody said"),
-        "shop": described(words(120), "The name of the shop"),
-        "cost": described(cost(), "What the whole visit cost, with tax"),
-        "parts": described(words(500), "Brands, part numbers and amounts, with semicolons between them, such as “Mobil 1 5W-30, 5 qt; filter PF47”"),
-        "text": described(words(2000), "Anything else worth knowing later, in the owner’s words or from the receipt: what was found, what the shop advised"),
-        "fixes": described(json!({"default":[],"maxItems":20,"type":"array","items":{"type":"string","minLength":1,"maxLength":200}}), "Open problems from the log that this took care of, by key or name. It closes them. Only if the owner said that they are gone or that this was the repair for them."),
-        "papers": papers(),
-        "owner_confirmed": owner_confirmed()
+            "car": car(),
+            "on": described(day(), "The day it was done, as 2026-12-27. If the owner only knows the month or the year: 2026-12 or 2026."),
+            "miles": miles(),
+            "km": km(),
+            "jobs": described(jobs(), "Everything that was done and has an id. An oil change with a new filter is oil, and a new insurance card is insurance. get_care_plan has the names."),
+            "title": described(words(120), "What was done and has no id among the jobs, in a few words, such as “Replaced the left mirror”"),
+            "places": described(places(), "Where in the car that was. Only together with title, because the jobs know their places."),
+            "done_by": described(json!({"type": "string", "enum": ["owner", "shop"]}), "Leave it out if nobody said"),
+            "shop": described(words(120), "The name of the shop"),
+            "cost": described(cost(), "What the whole visit cost, with tax"),
+            "parts": described(words(500), "Brands, part numbers and amounts, with semicolons between them, such as “Mobil 1 5W-30, 5 qt; filter PF47”"),
+            "text": described(words(2000), "Anything else worth knowing later, in the owner’s words or from the receipt: what was found, what the shop advised"),
+            "fixes": described(json!({"default": [], "maxItems": 20, "type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 200}}), "Open problems from the log that this took care of, by key or name. It closes them. Only if the owner said that they are gone or that this was the repair for them."),
+            "papers": papers(),
+            "owner_confirmed": owner_confirmed()
         }),
     )]
 }
@@ -64,7 +65,7 @@ pub fn log_work(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
     }
     let km = a.km_of("")?;
     let places = a.list("places");
-    let mut done = json!({"on":on,"odometer":km,"jobs":jobs,"title":title,"places":some(places.clone()),"doneBy":if shop.is_some(){Some("shop")}else{a.get("done_by")},"shop":shop,"cost":a.0["cost"]});
+    let mut done = json!({"on": on, "odometer": km, "jobs": jobs, "title": title, "places": some(places.clone()), "doneBy": if shop.is_some(){Some("shop")}else{a.get("done_by")}, "shop": shop, "cost": a.0["cost"]});
     check(now, Some(on), km, &jobs, &places, confirmed, None)?;
     let mut facts = done.clone();
     facts["kind"] = "work".into();
