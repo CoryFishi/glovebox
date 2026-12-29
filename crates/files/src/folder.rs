@@ -396,7 +396,8 @@ fn record_in(bytes: &[u8]) -> Option<GloveboxRecord> {
 /// Tells of every change, once for all that happen in one go.
 fn watch(root: &Path, tell: Tell) -> notify::Result<RecommendedWatcher> {
     let (news, heard) = mpsc::channel::<Option<Where>>();
-    let above = root.to_owned();
+    // macOS tells of a change by the real path, also when the folder was reached through a link.
+    let above = [Some(root.to_owned()), root.canonicalize().ok()];
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         let Ok(event) = event else {
             // The folder is gone, or its drive was unplugged.
@@ -410,7 +411,7 @@ fn watch(root: &Path, tell: Tell) -> notify::Result<RecommendedWatcher> {
             let _ = news.send(None);
         }
         for path in &event.paths {
-            if let Some(place) = place_of(path.strip_prefix(&above).unwrap_or(path)) {
+            if let Some(place) = place_of(above.iter().flatten().find_map(|root| path.strip_prefix(root).ok()).unwrap_or(path)) {
                 let _ = news.send(Some(place));
             }
         }

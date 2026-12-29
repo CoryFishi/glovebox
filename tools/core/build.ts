@@ -58,6 +58,8 @@ async function build(name: string, profile: string, asked?: string): Promise<voi
 
 export async function buildParts(): Promise<void> {
   const asked = askedOf();
+  // The first `cargo` fetches what `rust-toolchain.toml` asks for. Several at once get in each other's way.
+  await promisify(execFile)('cargo', ['--version'], { cwd: ROOT });
   await Promise.all(PARTS.map((part) => build(part, 'page', asked[part])));
 }
 

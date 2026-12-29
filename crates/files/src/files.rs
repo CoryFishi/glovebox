@@ -175,7 +175,7 @@ fn changed_at(path: &Path, _: &Metadata) -> Option<f64> {
     // SAFETY: the handle is open during the call, and `info` has the size that is named.
     let worked = unsafe { GetFileInformationByHandleEx(file.as_raw_handle(), FileBasicInfo, (&raw mut info).cast(), size_of::<FILE_BASIC_INFO>() as u32) };
     // Windows counts in tenths of a microsecond from 1601.
-    (worked != 0).then(|| info.ChangeTime as f64 / 10_000.0 - 11_644_473_600_000.0)
+    (worked != 0).then_some(info.ChangeTime as f64 / 10_000.0 - 11_644_473_600_000.0)
 }
 #[cfg(unix)]
 fn changed_at(_: &Path, about: &Metadata) -> Option<f64> {
