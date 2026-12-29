@@ -3,7 +3,8 @@
 
 use crate::{
     Done,
-    files::{about, create, in_folder, last_touched, make_folders, now, read, read_if_there, remove_if_there},
+    files::{about, create, in_folder, last_touched, make_folder, now, read, read_if_there, remove_if_there},
+    papers::hash_of,
 };
 use glovebox_core::{
     js::text,
@@ -12,7 +13,7 @@ use glovebox_core::{
 };
 use serde::Serialize;
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -54,7 +55,7 @@ pub type ToBin = dyn Fn(&Path) -> Result<(), String> + Send + Sync;
 #[derive(Default)]
 pub struct Inbox {
     /// What Glovebox put here itself. The owner has the original somewhere else.
-    copies: Mutex<HashSet<String>>,
+    copies: Mutex<HashMap<PathBuf, String>>,
 }
 
 /// What is ready in the inbox.
@@ -65,7 +66,7 @@ pub struct Ready {
 }
 
 impl Inbox {
-    fn copies(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
+    fn copies(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, String>> {
         self.copies.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
@@ -75,14 +76,15 @@ impl Inbox {
         let all = arrivals(inbox, f64::round).unwrap_or_default();
         let count = all.len();
         let copies = self.copies();
-        let files: Vec<Arrived> = all.into_iter().filter(|one| copies.contains(&one.name) || (now().floor() - one.at).abs() > STILL).collect();
+        let files: Vec<Arrived> = all.into_iter().filter(|one| copies.contains_key(&inbox.join(&one.name)) || (now().floor() - one.at).abs() > STILL).collect();
         Ready { look_again: files.len() < count, files }
     }
 
     /// Gives back the name it got.
     pub fn put(&self, inbox: &Path, name: &str, content: &[u8]) -> Done<String> {
         let given = add_to(inbox, name, content)?;
-        self.copies().insert(given.clone());
+        let hash = hash_of(content);
+        self.copies().insert(inbox.join(&given), hash);
         Ok(given)
     }
 
@@ -90,15 +92,19 @@ impl Inbox {
     /// Recycle Bin.
     pub fn done(&self, inbox: &Path, name: &str, to_bin: &ToBin) -> Done<()> {
         let path = inbox.join(name);
-        let is_copy = self.copies().remove(name);
-        if !is_copy && to_bin(&path).is_err() {
-            // Not every drive has one.
-            let content = read_if_there(&path)?;
-            let root = inbox.parent().map_or_else(|| PathBuf::from(REMOVED), |cars| cars.join(REMOVED));
-            make_folders(&root)?;
-            if let Some(content) = content {
-                add_to(&root.join(INBOX), name, &content)?;
+        // A scanner may already have used the same name for a different original.
+        let copy = self.copies().remove(&path);
+        let is_copy = copy.is_some_and(|hash| read(&path).is_ok_and(|bytes| hash_of(&bytes) == hash));
+        if !is_copy {
+            if to_bin(&path).is_ok() {
+                // The name is free again. Never remove what has taken its place.
+                return Ok(());
             }
+            // Not every drive has one.
+            let Some(content) = read_if_there(&path)? else { return Ok(()) };
+            let root = inbox.parent().map_or_else(|| PathBuf::from(REMOVED), |cars| cars.join(REMOVED));
+            make_folder(&root)?;
+            add_to(&root.join(INBOX), name, &content)?;
         }
         remove_if_there(&path)
     }

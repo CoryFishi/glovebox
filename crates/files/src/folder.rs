@@ -113,19 +113,29 @@ impl RecordFolder {
     /// Removes every file they are in, and a car's folder once it is empty. Other files in there are left alone.
     pub fn remove(&self, ids: &[String]) -> Done<()> {
         self.in_turn(|root| {
-            let Contents { files, records, .. } = read_folder(root)?;
+            let Contents { files, records, unreadable } = read_folder(root)?;
             for id in ids {
                 let paper = records.iter().find_map(|record| if let GloveboxRecord::Paper(paper) = record { (paper.id == *id).then_some(paper) } else { None });
                 let (folder, file) = file_path(id);
                 let usual = format!("{folder}/{file}");
+                if unreadable.contains(&usual) {
+                    return Err(format!("Glovebox can’t read {usual}. Close it in other programs and try again.").into());
+                }
                 let others = files.get(id).into_iter().flatten().filter(|file| **file != usual);
                 for file in std::iter::once(&usual).chain(others) {
                     // First, because only the record tells what kind of file it is.
-                    if let Some(paper) = paper {
-                        put_aside(root, &besides(file, &paper.type_))?;
-                    }
+                    let moved = match paper {
+                        Some(paper) => put_aside(root, &besides(file, &paper.type_))?,
+                        None => None,
+                    };
                     let path = root.join(file);
-                    remove_if_there(&path)?;
+                    if let Err(error) = remove_if_there(&path) {
+                        // If Windows holds the record open, its original must stay with it, even after the next cleanup.
+                        if let Some((original, aside)) = moved {
+                            rename(&aside, &original)?;
+                        }
+                        return Err(error);
+                    }
                     remove_empty(path.parent());
                 }
             }
@@ -260,7 +270,11 @@ fn put(root: &Path, change: &Change) -> Done<bool> {
     }
     let Some(there) = there else {
         // Claude can have written one at this very moment.
-        return if is_created(&path, text_of(after)?.as_bytes())? { Ok(true) } else { put(root, change) };
+        if is_created(&path, text_of(after)?.as_bytes())? {
+            return Ok(true);
+        }
+        // A dangling link also occupies the name, but reading it will always say it is gone.
+        return if matches!(read_json(&path), crate::records::Content::Gone) { Ok(false) } else { put(root, change) };
     };
     let next = on_top(&there, change, false);
     if !same_records(&there, &next) {
@@ -294,15 +308,16 @@ fn file_of(root: &Path, paper: &Paper) -> PathBuf {
 }
 
 /// The file of a deleted paper waits here, in case the owner takes it back.
-fn put_aside(root: &Path, file: &str) -> Done<()> {
+fn put_aside(root: &Path, file: &str) -> Done<Option<(PathBuf, PathBuf)>> {
     let (path, aside) = (root.join(file), root.join(REMOVED).join(file));
-    if !is_there(&path) {
-        return Ok(());
+    if crate::files::none_if_gone(crate::files::about(&path))?.is_none() {
+        return Ok(None);
     }
     if let Some(folder) = aside.parent() {
         make_folders(folder)?;
     }
-    rename(&path, &aside)
+    rename(&path, &aside)?;
+    Ok(Some((path, aside)))
 }
 fn bring_back(root: &Path, paper: &Paper) -> Done<()> {
     let (path, aside) = (file_of(root, paper), file_of(&root.join(REMOVED), paper));

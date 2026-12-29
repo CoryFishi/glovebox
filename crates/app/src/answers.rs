@@ -12,7 +12,7 @@ use glovebox_core::{
 };
 use glovebox_files::{
     Done, Trouble,
-    files::make_folders,
+    files::make_folder,
     folder::RecordFolder,
     inbox::{Inbox, STILL},
 };
@@ -107,7 +107,7 @@ impl App {
                 nothing()
             }
             "inbox.show" => {
-                make_folders(&folder.inbox())?;
+                make_folder(&folder.inbox())?;
                 system::open_path(&folder.inbox())?;
                 nothing()
             }
