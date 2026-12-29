@@ -13,7 +13,7 @@ use crate::models::model::OneOrMany;
 pub struct Story {
     /// Single codes and ranges: 'P0171 P2177-P2179'.
     pub codes: &'static str,
-    pub rule: Option<&'static str>,
+    pub rule: Option<Rule>,
     /// Stories of a group are told as one, by the one that comes first here.
     pub group: Option<&'static str>,
     /// Two to five words.
@@ -53,7 +53,7 @@ pub static STORIES: &[Story] = &[
     // Engine
     Story {
         codes: "P0217",
-        rule: Some("overheating"),
+        rule: Some(Rule::Overheating),
         group: Some("overheating"),
         title: "Engine too hot",
         cylinder: None,
@@ -637,7 +637,7 @@ pub static STORIES: &[Story] = &[
     // Electrical
     Story {
         codes: "P0562 P0620-P0623 P0625 P0626 P063A-P063D P065A-P065C P2500-P2503",
-        rule: Some("not-charging"),
+        rule: Some(Rule::NotCharging),
         group: Some("charging"),
         title: "Battery may not be charging",
         cylinder: None,
@@ -704,7 +704,7 @@ pub static STORIES: &[Story] = &[
     },
     Story {
         codes: "",
-        rule: Some("low-battery"),
+        rule: Some(Rule::LowBattery),
         group: Some("charging"),
         title: "12-volt battery is low",
         cylinder: None,
@@ -724,7 +724,7 @@ pub static STORIES: &[Story] = &[
     },
     Story {
         codes: "P0563 P2504",
-        rule: Some("overcharging"),
+        rule: Some(Rule::Overcharging),
         group: None,
         title: "Battery gets too much voltage",
         cylinder: None,
@@ -943,7 +943,7 @@ pub static STORIES: &[Story] = &[
     },
     Story {
         codes: "P0171 P0174 P2177 P2179 P2187 P2189 P2191 P2193",
-        rule: Some("lean"),
+        rule: Some(Rule::Lean),
         group: Some("lean"),
         title: "Engine runs lean",
         cylinder: None,
@@ -964,7 +964,7 @@ pub static STORIES: &[Story] = &[
     },
     Story {
         codes: "P0172 P0175 P2178 P2180 P2188 P2190 P2192 P2194",
-        rule: Some("rich"),
+        rule: Some(Rule::Rich),
         group: Some("rich"),
         title: "Engine runs rich",
         cylinder: None,
@@ -2173,7 +2173,7 @@ pub static STORIES: &[Story] = &[
     },
     Story {
         codes: "",
-        rule: Some("lost-codes"),
+        rule: Some(Rule::LostCodes),
         group: None,
         title: "Not all codes arrived",
         cylinder: None,
@@ -2226,11 +2226,23 @@ pub fn story_of(code: &str) -> &'static Story {
     let Some(number) = hex(crate::js::text::slice(code, 1, Some(5))).and_then(|n| u32::try_from(n).ok()) else { return *UNKNOWN };
     RANGES.iter().find(|r| code.starts_with(r.letter) && r.from <= number && number <= r.to).map_or(*UNKNOWN, |r| r.story)
 }
-pub fn story_of_rule(rule: &str) -> &'static Story {
+use crate::compare::Rule;
+pub fn rule_id(rule: Rule) -> &'static str {
+    match rule {
+        Rule::Overheating => "overheating",
+        Rule::NotCharging => "not-charging",
+        Rule::LowBattery => "low-battery",
+        Rule::Overcharging => "overcharging",
+        Rule::Lean => "lean",
+        Rule::Rich => "rich",
+        Rule::LostCodes => "lost-codes",
+    }
+}
+pub fn story_of_rule(rule: Rule) -> &'static Story {
     STORIES.iter().find(|s| s.rule == Some(rule)).unwrap_or(*UNKNOWN)
 }
 bridge! {
 "STORIES"=>|g|say(STORIES),
 "storyOf"=>|g|say(story_of(&g.get::<String>(0)?)),
-"storyOfRule"=>|g|say(story_of_rule(&g.get::<String>(0)?)),
+"storyOfRule"=>|g|say(story_of_rule(g.get(0)?)),
 }
