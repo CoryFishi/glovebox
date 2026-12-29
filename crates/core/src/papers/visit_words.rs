@@ -342,7 +342,6 @@ reg camp camps bit bits bib bibs bid bids pig pigs mig tig
 billings butler caliber charles collins cooper freeman heather miller primacy tanner turner walter";
 
 /// What stands for several words, or only means something with its marks. Nothing gets longer here, so that every place in the line stays where it is.
-
 static SHORT: LazyLock<Vec<(Re, &str)>> = LazyLock::new(|| {
     vec![
         (Re::new(r"(?<=\d ?)m m\b", "g"), "mm"),
