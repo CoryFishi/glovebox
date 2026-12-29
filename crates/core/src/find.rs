@@ -115,4 +115,12 @@ fn endings_typos_and_ties() {
     assert_eq!(find("fuses"), ["fuses"]);
 }
 
-bridge! {"saysNothing"=>|g|say(says_nothing(&g.get::<String>(0)?)),}
+bridge! {
+    "saysNothing" => |g| say(says_nothing(&g.get::<String>(0)?)),
+    // Only the page looks for its texts itself, so this gives back their places.
+    "ranked" => |g| {
+        let texts = g.get::<Vec<Vec<(String, f64)>>>(1)?;
+        let places: Vec<_> = (0..texts.len()).collect();
+        say(rank(&g.get::<String>(0)?, &places, |at| texts[*at].iter().map(|(text, weight)| (text.as_str(), *weight)).collect()))
+    },
+}

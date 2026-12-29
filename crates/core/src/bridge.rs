@@ -3,8 +3,10 @@
 //! `tools/oracle/value.mjs`.
 
 use crate::same::kept;
+use base64::Engine;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
+use std::cell::RefCell;
 
 /// The arguments of a call.
 pub struct Given(Vec<Value>);
@@ -35,9 +37,13 @@ impl Given {
         read(inside).map_err(|error| format!("argument {at}: {error}"))
     }
     pub fn bytes(&mut self, at: usize) -> Result<Vec<u8>, String> {
-        use base64::Engine;
-        let text = self.0.get(at).and_then(|value| value.get("$bytes")).and_then(Value::as_str).ok_or_else(|| format!("argument {at}: bytes were expected"))?;
-        base64::engine::general_purpose::STANDARD.decode(text).map_err(|error| error.to_string())
+        let bytes = self.0.get(at).and_then(|value| value.get("$bytes"));
+        match bytes {
+            Some(Value::String(text)) => base64::engine::general_purpose::STANDARD.decode(text).map_err(|error| error.to_string()),
+            // The page puts them into the memory as they are.
+            Some(Value::Number(number)) => Ok(HANDED.with_borrow_mut(|all| std::mem::take(&mut all[number.as_u64().unwrap_or_default() as usize]))),
+            _ => Err(format!("argument {at}: bytes were expected")),
+        }
     }
     /// As it came, so with a number where the page has handed the record over before.
     pub fn raw(&mut self, at: usize) -> Value {
@@ -110,9 +116,35 @@ pub fn say_set(all: impl IntoIterator<Item = impl Serialize>) -> Answer {
 pub fn say_map(all: impl IntoIterator<Item = (impl Serialize, impl Serialize)>) -> Answer {
     Ok(json!({ "$map": say(all.into_iter().collect::<Vec<_>>())? }))
 }
-pub fn say_bytes(bytes: &[u8]) -> Answer {
-    use base64::Engine;
-    Ok(json!({ "$bytes": base64::engine::general_purpose::STANDARD.encode(bytes) }))
+pub fn say_bytes(bytes: Vec<u8>) -> Answer {
+    if !cfg!(target_arch = "wasm32") {
+        return Ok(json!({ "$bytes": base64::engine::general_purpose::STANDARD.encode(bytes) }));
+    }
+    SAID.with_borrow_mut(|all| {
+        let place = json!({ "$bytes": [bytes.as_ptr() as usize, bytes.len()] });
+        all.push(bytes);
+        Ok(place)
+    })
+}
+
+thread_local! {
+    static HANDED: RefCell<Vec<Vec<u8>>> = const { RefCell::new(vec![]) };
+    static SAID: RefCell<Vec<Vec<u8>>> = const { RefCell::new(vec![]) };
+}
+/// Makes room for bytes that come with the next question and says where they go.
+pub fn hand(length: usize) -> *mut u8 {
+    HANDED.with_borrow_mut(|all| {
+        all.push(vec![0; length]);
+        all.last_mut().map_or(std::ptr::null_mut(), Vec::as_mut_ptr)
+    })
+}
+/// Before a question is answered: nobody needs the bytes of the last answer any more.
+pub fn forget_said() {
+    SAID.take();
+}
+/// After it: what was handed over for it can go.
+pub fn forget_handed() {
+    HANDED.take();
 }
 
 /// Whether this build answers to a function. The page says which ones it calls in `GLOVEBOX_ASKED`, such as

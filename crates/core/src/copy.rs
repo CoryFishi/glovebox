@@ -2,7 +2,7 @@ use crate::{
     bridge::{Answer, Given, say_bytes},
     js::json,
     records::{GloveboxRecord, Paper, file_path, is_real, is_record_file, only, paper_path, parse_record},
-    zip::{CantUnzip, as_pairs, file_pairs, unzip, zip},
+    zip::{CantUnzip, as_pairs, cant, file_pairs, unzip, zip},
 };
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -98,12 +98,12 @@ fn packed(copy: GivenCopy) -> Answer {
     // A copy keeps the fields in the order they were written in.
     Ok(match pack(&records, &files, &copy.records)? {
         Packed::Json(text) => json!({"ending":"json","content":text}),
-        Packed::Zip(bytes) => json!({"ending":"zip","content":say_bytes(&bytes)?}),
+        Packed::Zip(bytes) => json!({"ending":"zip","content":say_bytes(bytes)?}),
     })
 }
 bridge! {
 "packCopy"=>|g|packed(g.get(0)?),
-"openCopy"=>|g|match open_copy(&g.bytes(0)?)?{None=>Ok(Value::Null),Some(c)=>Ok(json!({"records":c.records,"files":say_map(as_pairs(c.files)?)?}))},
+"openCopy"=>|g|match open_copy(&g.bytes(0)?){Err(error)=>cant(error),Ok(None)=>Ok(Value::Null),Ok(Some(c))=>Ok(json!({"records":c.records,"files":say_map(as_pairs(c.files)?)?}))},
 "isZip"=>|g|say(is_zip(&g.bytes(0)?)),
 }
 #[cfg(test)]

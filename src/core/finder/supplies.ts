@@ -1,8 +1,7 @@
-import { rank } from '../find.ts';
-import { jobsFor, thingIn, type JobId } from '../jobs.ts';
+import { core } from '../core.ts';
+import type { JobId } from '../jobs.ts';
 import type { Body, Kind } from '../looks.ts';
-import { placesOf, type PlaceId } from '../places.ts';
-import { SUPPLIES } from './supply-list.ts';
+import type { PlaceId } from '../places.ts';
 
 export interface About {
   /** 'Oil filter' */
@@ -24,46 +23,30 @@ export interface About {
   /** Only these cars have it. */
   bodies?: readonly Body[];
 }
-
-export type SupplyId = keyof typeof SUPPLIES;
+export type SupplyId =
+ | 'engine-oil' | 'oil-filter' | 'drain-washer' | 'coolant' | 'brake-fluid' | 'transmission-fluid' | 'steering-fluid' | 'axle-fluid'
+ | 'transfer-fluid' | 'washer-fluid' | 'throttle-cleaner' | 'grease' | 'air-filter' | 'cabin-filter' | 'fuel-filter' | 'spark-plugs' | 'ignition-coil'
+ | 'drive-belt' | 'belt-tensioner' | 'timing-belt' | 'crank-sensor' | 'cam-sensor' | 'valve-timing-solenoid' | 'knock-sensor' | 'oil-sensor'
+ | 'air-flow-sensor' | 'intake-hose' | 'throttle-body' | 'intake-gasket' | 'pressure-sensor' | 'gas-cap' | 'fuel-pump' | 'fuel-injector'
+ | 'purge-valve' | 'vapor-canister' | 'front-oxygen-sensor' | 'rear-oxygen-sensor' | 'catalytic-converter' | 'muffler' | 'recirculation-valve'
+ | 'thermostat' | 'coolant-sensor' | 'water-pump' | 'radiator' | 'radiator-hose' | 'coolant-tank' | 'cooling-fan' | 'battery' | 'battery-terminals'
+ | 'alternator' | 'starter' | 'fuses' | 'key-battery' | 'headlight-bulb' | 'front-signal-bulb' | 'taillight-bulb' | 'side-marker-bulb' | 'plate-bulb'
+ | 'front-pads' | 'front-rotors' | 'rear-pads' | 'rear-rotors' | 'brake-caliper' | 'tires' | 'tire-sensor' | 'wheel-nuts' | 'wheel-speed-sensor'
+ | 'wheel-bearing' | 'front-struts' | 'rear-shocks' | 'stabilizer-links' | 'control-arm' | 'tie-rod-end' | 'cv-axle' | 'wiper-blades' | 'rear-wiper'
+ | 'washer-pump';
 /** Something to buy for a car: a part or a fluid. */
 export interface Supply extends About {
   id: SupplyId;
 }
-
-export const ALL_SUPPLIES: readonly Supply[] = Object.entries<About>(SUPPLIES).map(([id, about]) => ({ id: id as SupplyId, ...about }));
-
+export const ALL_SUPPLIES: readonly Supply[] = core.constant('finder/supplies', 'ALL_SUPPLIES');
 /** `null` for one that a newer version added, and for words that an owner typed. */
-export const supplyOf = (id: string): Supply | null => ALL_SUPPLIES.find((supply) => supply.id === id) ?? null;
-
-export const tellOf = ({ tell }: Supply): string => tell ?? 'The store finds it by year, model and engine.';
-
+export const supplyOf: (id: string) => Supply | null = core.of('finder/supplies', 'supplyOf');
+export const tellOf: ({ tell }: Supply) => string = core.of('finder/supplies', 'tellOf');
 /** Every job that takes it, always or sometimes. */
-export const jobsTaking = ({ jobs, maybe = {} }: Supply): JobId[] => [...jobs, ...(Object.keys(maybe) as JobId[])];
-
-/** A page asks for them again with every part and every entry of the log. */
-const known = new WeakMap<Kind, readonly Supply[]>();
-
+export const jobsTaking: ({ jobs, maybe }: Supply) => JobId[] = core.of('finder/supplies', 'jobsTaking');
 /** What a car like this can need. A hybrid has no drive belt, and a sedan no rear wiper. */
-export function suppliesFor(car: Kind): readonly Supply[] {
-  const before = known.get(car);
-  if (before) return before;
-  const jobs = new Set(jobsFor(car).map(({ id }) => id));
-  const places = new Set(placesOf(car).map(({ id }) => id));
-  const supplies = ALL_SUPPLIES.filter((supply) => {
-    const taking = jobsTaking(supply);
-    if (supply.bodies && !supply.bodies.includes(car.body)) return false;
-    if (taking.length > 0) return taking.some((job) => jobs.has(job));
-    return supply.places.length === 0 || supply.places.some((place) => places.has(place));
-  });
-  known.set(car, supplies);
-  return supplies;
-}
+export const suppliesFor: (car: Kind) => readonly Supply[] = core.of('finder/supplies', 'suppliesFor');
 
+const suppliesNamed: (text: string, car: Kind, numbers: string[][]) => Supply[] = core.of('finder/supplies', 'suppliesNamed');
 /** What an owner may mean by 'new wipers' or 'PF47', best first. `numbers` are the ones that fit this car. */
-export const findSupplies = (text: string, car: Kind, numbers: (supply: Supply) => string[]): Supply[] =>
-  rank(thingIn(text), suppliesFor(car), (supply) => [
-    [supply.name, 4],
-    [(supply.words ?? []).join(' '), 3],
-    [numbers(supply).join(' '), 3],
-  ]);
+export const findSupplies = (text: string, car: Kind, numbers: (supply: Supply) => string[]): Supply[] => suppliesNamed(text, car, suppliesFor(car).map(numbers));

@@ -46,6 +46,12 @@ pub extern "C" fn room(length: usize) -> *mut u8 {
     })
 }
 
+/// The same for bytes that come with the next question.
+#[unsafe(no_mangle)]
+pub extern "C" fn hand(length: usize) -> *mut u8 {
+    bridge::hand(length)
+}
+
 fn asked() -> Value {
     let question = QUESTION.take();
     serde_json::from_slice(&question).unwrap_or_else(|error| panic!("the page asks in JSON: {error}"))
@@ -54,14 +60,16 @@ fn asked() -> Value {
 /// Answers `[module, name, ...given]` and says how long the answer is. It begins with 'y', or with 'n' and what went wrong.
 #[unsafe(no_mangle)]
 pub extern "C" fn call() -> usize {
+    bridge::forget_said();
     let Value::Array(mut all) = asked() else { panic!("a call is a list") };
     let given = all.split_off(2);
     let (module, name) = (all[0].as_str().unwrap_or_default(), all[1].as_str().unwrap_or_default());
     let answer = match if module == "live" { live::call(name, &mut Given::new(given)) } else { bridge::call(module, name, &mut Given::new(given)) } {
         Some(Ok(answer)) => format!("y{}", json::stringify(&answer)),
-        Some(Err(why)) => format!("n{module}.{name}: {why}"),
+        Some(Err(why)) => format!("n{why}"),
         None => format!("n{module} has no {name}"),
     };
+    bridge::forget_handed();
     let length = answer.len();
     ANSWER.set(answer);
     length

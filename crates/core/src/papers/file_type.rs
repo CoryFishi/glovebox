@@ -131,7 +131,7 @@ bridge! {
 "LARGEST"=>|_g|say(LARGEST),"XLSX"=>|_g|say(XLSX),
 "isSpreadsheet"=>|g|say(is_spreadsheet(&g.get::<String>(0)?)),
 "letters"=>|g|say(letters(&g.bytes(0)?)),
-"bytesOf"=>|g|say_bytes(&bytes_of(&g.get::<String>(0)?)),
+"bytesOf"=>|g|say_bytes(bytes_of(&g.get::<String>(0)?)),
 "typeOf"=>|g|say(type_of(&g.bytes(0)?,&g.get::<Option<String>>(1)?.unwrap_or_default())),
 "textOf"=>|g|say(text_of(&g.bytes(0)?,g.get::<Option<String>>(1)?.as_deref())),
 }

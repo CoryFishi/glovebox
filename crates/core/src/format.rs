@@ -42,6 +42,7 @@ fn region_of(locale: &str) -> Option<String> {
     match named {
         Some("840") => Some("US".to_owned()),
         Some(region) => Some(region.to_uppercase()),
+        None if language == "und" && script.is_some() => lettered(),
         None => lettered().or_else(usual),
     }
 }

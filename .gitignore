@@ -4,3 +4,4 @@ release/
 .taste-skill/
 *.log
 target/
+src/core/wasm/

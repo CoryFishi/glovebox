@@ -1,10 +1,10 @@
 //! ZIP files of up to 4 GB and 65,534 files. Beyond that they are built differently, which is called ZIP64.
 use crate::{
-    bridge::{Given, say_bytes},
+    bridge::{Answer, Given, say_bytes},
     js::{Date, Num},
 };
 use indexmap::IndexMap;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::fmt;
 const LOCAL: u32 = 0x04034b50;
 const CENTRAL: u32 = 0x02014b50;
@@ -260,12 +260,16 @@ pub(crate) fn file_pairs(g: &mut Given) -> Result<Vec<(String, Vec<u8>)>, String
     g.all::<(String, Value)>(0)?.into_iter().map(|(name, v)| Ok((name, Given::new(vec![v]).bytes(0)?))).collect()
 }
 pub(crate) fn as_pairs(files: IndexMap<String, Vec<u8>>) -> Result<Vec<(String, Value)>, String> {
-    files.into_iter().map(|(path, file)| Ok((path, say_bytes(&file)?))).collect()
+    files.into_iter().map(|(path, file)| Ok((path, say_bytes(file)?))).collect()
+}
+/// The page makes its own `CantUnzip` of it, because whoever opened the file wants to know why.
+pub(crate) fn cant(error: CantUnzip) -> Answer {
+    if cfg!(target_arch = "wasm32") { Ok(json!({ "$cant": error.why, "about": error.about })) } else { Err(error.about) }
 }
 bridge! {
-"unzip"=>|g|say_map(as_pairs(unzip(&g.bytes(0)?,g.get(1)?)?)?),
+"unzip"=>|g|match unzip(&g.bytes(0)?,g.get(1)?) { Ok(files) => say_map(as_pairs(files)?), Err(error) => cant(error) },
 "pathsIn"=>|g|say(paths_in(&g.bytes(0)?)?),
-"zip"=>|g|say_bytes(&zip(file_pairs(g)?)?),
+"zip"=>|g|say_bytes(zip(file_pairs(g)?)?),
 }
 #[cfg(test)]
 mod tests {

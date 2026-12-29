@@ -69,5 +69,11 @@ bridge! {
 "supplyOf"=>|g|say(supply_of(&g.get::<String>(0)?)),
 "tellOf"=>|g|say(tell_of(g.get(0)?)),
 "jobsTaking"=>|g|say(jobs_taking(g.get(0)?)),
+// With the numbers of every supply that `suppliesFor` gives back.
+"suppliesNamed"=>|g|{
+    let (car, numbers) = (g.get(1)?, g.get::<Vec<Vec<String>>>(2)?);
+    let all = supplies_for(&car);
+    say(find_supplies(&g.get::<String>(0)?, &car, |supply| all.iter().position(|one| one.id == supply.id).and_then(|at| numbers.get(at).cloned()).unwrap_or_default()))
+},
 "suppliesFor"=>|g|say(supplies_for(&g.get(0)?)),
 }

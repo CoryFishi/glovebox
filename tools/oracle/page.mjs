@@ -54,7 +54,7 @@ for (const module of modules) {
     if (answer instanceof Error && / has no /.test(answer.message)) { count.missing++; continue; }
     const wanted = opened(call.r);
     // The clock can have moved on between the recording and the call.
-    if ((answer instanceof Error && call.r?.$throws === answer.message.slice(answer.message.indexOf(': ') + 2)) || isDeepStrictEqual(answer, wanted) || isDeepStrictEqual(ask(1), wanted)) count.same++;
+    if ((answer instanceof Error && call.r?.$throws === answer.message) || isDeepStrictEqual(answer, wanted) || isDeepStrictEqual(ask(1), wanted)) count.same++;
     else if (count.differ++ === 0) console.log(module, call.f, JSON.stringify(call.a).slice(0, 300), '\n  is', answer instanceof Error ? answer.message : JSON.stringify(answer)?.slice(0, 300), '\n  not', JSON.stringify(call.r)?.slice(0, 300));
   }
   for (const [name, { same, differ, missing, time }] of counts) {

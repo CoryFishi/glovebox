@@ -8,6 +8,7 @@ interface Exports {
   memory: WebAssembly.Memory;
   start(): void;
   room(length: number): number;
+  hand(length: number): number;
   call(): number;
   answer(): number;
   keep(): void;
@@ -19,9 +20,14 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 const isRecord = (value: object) => 'kind' in value && 'id' in value && 'at' in value && typeof value.kind === 'string' && typeof value.id === 'string';
 
-async function bytesOf(file: URL): Promise<Response | Uint8Array<ArrayBuffer>> {
-  // Tests run in Node, which fetches no files.
-  return file.protocol === 'file:' ? new Uint8Array(process.getBuiltinModule('node:fs').readFileSync(file)) : fetch(file);
+/** Tests run in Node, which fetches no files. There one file has everything. */
+const isNode = (file: URL) => file.protocol === 'file:';
+const compiled = new Map<string, WebAssembly.Module>();
+function moduleInNode(file: URL): WebAssembly.Module {
+  const all = new URL('all.wasm', file).href;
+  const module = compiled.get(all) ?? new WebAssembly.Module(process.getBuiltinModule('node:fs').readFileSync(new URL(all)));
+  compiled.set(all, module);
+  return module;
 }
 
 /** What the Rust side asks for, see `js/host.rs`. */
@@ -90,26 +96,31 @@ function asked(memory: () => WebAssembly.Memory, onTell: (text: string) => void)
 
 /** One WebAssembly file with a part of the core. */
 export interface Part {
-  /** Loads it. Nothing can be called before that is done. */
+  /** Loads it. Nothing can be called before that is done, except in Node. */
   load(): Promise<void>;
+  isLoaded(): boolean;
   /** The function `name` of `src/core/{module}`. */
   of<F extends Call>(module: string, name: string): F;
+  /** The same for one that may take its time. It loads what it needs by itself. */
+  later<F extends (...given: never[]) => Promise<unknown>>(module: string, name: string): F;
   /** The constant `name`. */
   constant<T>(module: string, name: string): T;
   /** Hears what a check-up wants to have done, see `live.ts`. */
   onTell(listener: (text: string) => void): void;
 }
 
-export function part(file: URL): Part {
+/** With `once`, each call gets a memory of its own, which is gone afterwards. WebAssembly never gives any back otherwise. */
+export function part(file: URL, { once = false } = {}): Part {
   let rust: Exports | undefined;
-  let loading: Promise<void> | undefined;
+  let module: Promise<WebAssembly.Module> | undefined;
   let tell: (text: string) => void = () => {};
 
-  const numbers = new WeakMap<object, number>();
+  let numbers = new WeakMap<object, number>();
   const kept = new Map<number, WeakRef<object>>();
   const gone = new FinalizationRegistry((number: number) => {
     kept.delete(number);
-    rust!.forget(number);
+    // With `once` it can be gone already.
+    rust?.forget(number);
   });
   let last = 0;
   let toKeep: string[] = [];
@@ -136,10 +147,17 @@ export function part(file: URL): Part {
     if (typeof value !== 'object' || value === null) return JSON.stringify(value);
     if (Array.isArray(value)) return `[${value.map(written).join()}]`;
     if (value instanceof Date) return `{"$date":${JSON.stringify(value.getTime())}}`;
-    if (value instanceof Uint8Array) return `{"$bytes":"${toBase64(value)}"}`;
+    if (value instanceof Uint8Array) return `{"$bytes":${handed(value)}}`;
     if (value instanceof Map) return `{"$map":${written([...value])}}`;
     if (value instanceof Set) return `{"$set":${written([...value])}}`;
     return isRecord(value) ? `{"$ref":${numberOf(value)},"kind":${JSON.stringify((value as { kind: string }).kind)}}` : fieldsOf(value);
+  }
+  /** Bytes go over as they are, and the question only says which ones it means. */
+  let isHanded = 0;
+  function handed(bytes: Uint8Array): number {
+    const at = rust!.hand(bytes.length);
+    new Uint8Array(rust!.memory.buffer, at, bytes.length).set(bytes);
+    return isHanded++;
   }
   function opened(value: unknown): unknown {
     if (typeof value !== 'object' || value === null) return value;
@@ -152,7 +170,7 @@ export function part(file: URL): Part {
     if ('$undef' in fields) return undefined;
     if ('$num' in fields) return Number(fields.$num);
     if ('$date' in fields) return new Date((fields.$date as number | null) ?? NaN);
-    if ('$bytes' in fields) return fromBase64(fields.$bytes as string);
+    if ('$bytes' in fields) return new Uint8Array(rust!.memory.buffer, ...(fields.$bytes as [number, number])).slice();
     if ('$set' in fields) return new Set(opened(fields.$set) as unknown[]);
     if ('$map' in fields) return new Map(opened(fields.$map) as [unknown, unknown][]);
     for (const name in fields) fields[name] = opened(fields[name]);
@@ -160,52 +178,65 @@ export function part(file: URL): Part {
   }
 
   function hand(text: string): Exports {
-    if (!rust) throw new Error(`${file.pathname} is not loaded yet`);
     const bytes = encoder.encode(text);
-    const at = rust.room(bytes.length);
-    new Uint8Array(rust.memory.buffer, at, bytes.length).set(bytes);
-    return rust;
+    const at = rust!.room(bytes.length);
+    new Uint8Array(rust!.memory.buffer, at, bytes.length).set(bytes);
+    return rust!;
   }
   function call(module: string, name: string, given: unknown[]): unknown {
-    // The records stay alive until the answer is here, because `given` holds them.
-    const question = `["${module}","${name}"${given.map((one) => `,${written(one)}`).join('')}]`;
-    if (toKeep.length > 0) {
-      const all = `[${toKeep.join()}]`;
-      toKeep = [];
-      hand(all).keep();
+    if (!rust && isNode(file)) begin(new WebAssembly.Instance(moduleInNode(file), imports));
+    if (!rust) throw new Error(`${file.pathname} is not loaded yet`);
+    try {
+      isHanded = 0;
+      // The records stay alive until the answer is here, because `given` holds them.
+      const question = `["${module}","${name}"${given.map((one) => `,${written(one)}`).join('')}]`;
+      if (toKeep.length > 0) {
+        const all = `[${toKeep.join()}]`;
+        toKeep = [];
+        hand(all).keep();
+      }
+      const answering = hand(question);
+      const length = answering.call();
+      const answer = decoder.decode(new Uint8Array(answering.memory.buffer, answering.answer(), length));
+      if (answer.startsWith('n')) throw new Error(answer.slice(1));
+      const value: unknown = JSON.parse(answer.slice(1));
+      // In a text the quotation mark would have a backslash before it.
+      return answer.includes('{"$') ? opened(value) : value;
+    } finally {
+      if (once) end();
     }
-    const answering = hand(question);
-    const length = answering.call();
-    const answer = decoder.decode(new Uint8Array(answering.memory.buffer, answering.answer(), length));
-    if (answer.startsWith('n')) throw new Error(answer.slice(1));
-    const value: unknown = JSON.parse(answer.slice(1));
-    // In a text the quotation mark would have a backslash before it.
-    return answer.includes('{"$') ? opened(value) : value;
   }
 
-  async function start() {
-    let memory: WebAssembly.Memory;
-    const imports = { page: asked(() => memory, (text) => tell(text)) };
-    const bytes = await bytesOf(file);
-    const { instance } = bytes instanceof Response ? await WebAssembly.instantiateStreaming(bytes, imports) : await WebAssembly.instantiate(bytes, imports);
+  const imports = { page: asked(() => rust!.memory, (text) => tell(text)) };
+  function begin(instance: WebAssembly.Instance) {
     rust = instance.exports as unknown as Exports;
-    memory = rust.memory;
     rust.start();
   }
-  return {
-    load: () => (loading ??= start().catch((error: unknown) => {
-      loading = undefined;
+  function end() {
+    rust = undefined;
+    toKeep = [];
+    kept.clear();
+    numbers = new WeakMap();
+  }
+  async function load() {
+    if (rust || isNode(file)) return;
+    module ??= WebAssembly.compileStreaming(fetch(file)).catch((error: unknown) => {
+      module = undefined;
       throw error;
-    })),
+    });
+    const instance = await WebAssembly.instantiate(await module, imports);
+    if (!rust) begin(instance);
+  }
+  return {
+    load,
+    isLoaded: () => rust !== undefined || isNode(file),
+    later: <F extends (...given: never[]) => Promise<unknown>>(module: string, name: string) =>
+      (async (...given: unknown[]) => {
+        await load();
+        return call(module, name, given);
+      }) as unknown as F,
     of: <F extends Call>(module: string, name: string) => ((...given: unknown[]) => call(module, name, given)) as unknown as F,
     onTell: (listener) => void (tell = listener),
     constant: <T>(module: string, name: string) => call(module, name, []) as T,
   };
 }
-
-function toBase64(bytes: Uint8Array): string {
-  let text = '';
-  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
-  return btoa(text);
-}
-const fromBase64 = (text: string) => Uint8Array.from(atob(text), (sign) => sign.charCodeAt(0));
