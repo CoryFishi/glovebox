@@ -206,6 +206,7 @@ async function exercise(servers, inbox) {
   }
   for (const s of servers) {
     for (const line of ['{', 'null', '[]', '{"jsonrpc":"1.0","id":1,"method":"ping"}',
+      '{"jsonrpc":"2.0","id":13,"method":"ping","extra":true}', '{"jsonrpc":"2.0","id":14,"method":"ping","params":{"_meta":42}}',
       '{"jsonrpc":"2.0","method":"notifications/initialized"}', '{"jsonrpc":"2.0","method":"unheard"}',
       '{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":99999}}']) s.send(line);
   }
@@ -213,6 +214,9 @@ async function exercise(servers, inbox) {
   await ask('unheard');
   await ask('tools/call');
   await ask('tools/call', { name: 3, arguments: [] });
+  await ask('tools/call', { name: 'list_cars', task: {} });
+  await ask('tools/call', { name: 'list_cars', task: { ttl: 'bad' } });
+  await ask('initialize', { protocolVersion: 'x', capabilities: { roots: 4 }, clientInfo: { name: 'test', title: 2 } });
   await call('unheard');
   await ask('prompts/get', { name: 'unheard' });
   await ask('prompts/list', { cursor: 3 });

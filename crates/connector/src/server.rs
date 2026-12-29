@@ -70,14 +70,33 @@ fn params(method: &str, p: Option<&Value>) -> Result<(), String> {
             "initialize" => {
                 expect(p.get("protocolVersion"), "string", &["params", "protocolVersion"]);
                 expect(p.get("capabilities"), "object", &["params", "capabilities"]);
+                let caps = &p["capabilities"];
+                for name in ["experimental", "sampling", "elicitation", "roots", "tasks"] {
+                    if let Some(cap) = caps.get(name) {
+                        expect(Some(cap), if name == "experimental" { "record" } else { "object" }, &["params", "capabilities", name]);
+                    }
+                }
+                if let Some(flag) = caps["roots"].get("listChanged") {
+                    expect(Some(flag), "boolean", &["params", "capabilities", "roots", "listChanged"]);
+                }
                 expect(p.get("clientInfo"), "object", &["params", "clientInfo"]);
                 if let Some(c) = p["clientInfo"].as_object() {
-                    for name in ["name", "version"] {
-                        expect(c.get(name), "string", &["params", "clientInfo", name]);
+                    for name in ["name", "title", "icons", "version", "websiteUrl", "description"] {
+                        if c.contains_key(name) || matches!(name, "name" | "version") {
+                            expect(c.get(name), if name == "icons" { "array" } else { "string" }, &["params", "clientInfo", name]);
+                        }
                     }
                 }
             }
             "tools/call" | "prompts/get" => {
+                if method == "tools/call"
+                    && let Some(task) = p.get("task")
+                {
+                    expect(Some(task), "object", &["params", "task"]);
+                    if let Some(ttl) = task.get("ttl") {
+                        expect(Some(ttl), "number", &["params", "task", "ttl"]);
+                    }
+                }
                 expect(p.get("name"), "string", &["params", "name"]);
                 if let Some(a) = p.get("arguments") {
                     expect(Some(a), "record", &["params", "arguments"]);
@@ -104,21 +123,36 @@ fn failed(text: String) -> Value {
 fn reply(id: &Value, result: Value) -> Value {
     json!({"jsonrpc":"2.0","id":id,"result":result})
 }
+fn valid_id(id: &Value) -> bool {
+    id.is_string() || id.as_f64().is_some_and(|n| n.fract() == 0. && n.abs() <= 9007199254740991.)
+}
+fn valid_meta(meta: &Value) -> bool {
+    meta.is_object()
+        && meta.get("progressToken").is_none_or(valid_id)
+        && meta.get("io.modelcontextprotocol/related-task").is_none_or(|v| v["taskId"].is_string())
+}
 fn request(line: &[u8], client: &mut String, workers: &mut Workers) -> Option<Value> {
     let message: Value = serde_json::from_str(&String::from_utf8_lossy(line)).ok()?;
     let id = message.get("id")?;
     let method = message["method"].as_str()?;
     if message["jsonrpc"] != "2.0"
-        || (!id.is_string() && !id.as_f64().is_some_and(|n| n.fract() == 0. && n.abs() <= 9007199254740991.))
-        || message.get("params").is_some_and(|v| !v.is_object())
+        || !valid_id(id)
+        || message.as_object()?.keys().any(|k| !matches!(k.as_str(), "id" | "method" | "params" | "jsonrpc"))
+        || message.get("params").is_some_and(|v| !v.is_object() || v.get("_meta").is_some_and(|m| !valid_meta(m)))
     {
         return None;
     }
     let error = |code: i32, message: &str| Some(json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}}));
+    let p = &message["params"];
+    if matches!(method, "initialize" | "ping" | "tools/call" | "tools/list" | "prompts/get" | "prompts/list")
+        && p["task"].is_object()
+        && p["task"].get("ttl").is_none_or(Value::is_number)
+    {
+        return error(-32603, &format!("Server does not support task creation (required for {method})"));
+    }
     if let Err(reason) = params(method, message.get("params")) {
         return error(-32603, &reason);
     }
-    let p = &message["params"];
     let name = p["name"].as_str().unwrap_or_default();
     let empty = json!({});
     let args = p.get("arguments").unwrap_or(&empty);
@@ -289,4 +323,42 @@ fn write(name: &str, a: &inputs::Args, g: &mut Garage) -> glovebox_files::Done<S
         "delete_entry" => taking_back::delete_one(a, now, pen),
         _ => Err(format!("Unknown tool {name}").into()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bad_lines_and_notifications_do_not_answer_or_start_a_worker() {
+        let mut workers = Workers::default();
+        let mut client = String::new();
+        for line in [
+            "{",
+            "null",
+            r#"{"jsonrpc":"2.0","id":null,"method":"ping"}"#,
+            r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#,
+            r#"{"jsonrpc":"2.0","method":"tools/call","params":{"name":"list_cars"}}"#,
+            r#"{"jsonrpc":"2.0","method":"tools/call","params":{"_meta":{"progressToken":false}},"id":12}"#,
+        ] {
+            assert!(request(line.as_bytes(), &mut client, &mut workers).is_none());
+        }
+        assert!(workers.writer.is_none() && workers.readers.iter().all(Option::is_none));
+        let ping = br#"{"jsonrpc":"2.0","id":"still here","method":"ping"}"#;
+        assert_eq!(request(ping, &mut client, &mut workers), Some(json!({"jsonrpc":"2.0","id":"still here","result":{}})));
+    }
+
+    #[test]
+    fn validation_precedes_any_writing() {
+        let mut workers = Workers::default();
+        let line =
+            br#"{"id":7,"jsonrpc":"2.0","method":"tools/call","params":{"name":"log_work","arguments":{"on":"2026","cost":{"currency":"usd"},"jobs":[]}}}"#;
+        let reply = request(line, &mut String::new(), &mut workers).expect("an input error");
+        assert_eq!(reply["result"]["isError"], true);
+        assert_eq!(
+            reply["result"]["content"][0]["text"],
+            "MCP error -32602: Input validation error: Invalid arguments for tool log_work: Invalid input: expected number, received undefined at cost.amount\nThree capital letters, such as USD at cost.currency"
+        );
+        assert!(workers.writer.is_none());
+    }
 }

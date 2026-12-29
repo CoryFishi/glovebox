@@ -234,3 +234,17 @@ pub fn gray_of_jpeg(bytes: &[u8], width: usize, height: usize) -> Option<Gray> {
     let pixels = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(bytes), options).decode().ok()?;
     (pixels.len() == width * height).then_some(Gray { width, height, pixels })
 }
+
+#[test]
+fn damaged_headers_cannot_choose_the_allocation() {
+    let image = Gray { width: 2, height: 1, pixels: vec![0, 255] };
+    let mut bytes = png_of(image, 16).expect("a PNG");
+    for n in 0..33 {
+        assert!(gray_of_png(&bytes[..n]).is_none());
+    }
+    bytes[28] = 1;
+    assert!(gray_of_png(&bytes).is_none());
+    bytes[28] = 0;
+    bytes[16..24].fill(255);
+    assert!(gray_of_png(&bytes).is_none());
+}
