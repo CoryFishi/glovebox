@@ -1181,6 +1181,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "glovebox-connector"
+version = "0.4.0"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "glovebox-core",
+ "glovebox-files",
+ "jpeg-decoder",
+ "serde",
+ "serde_json",
+ "sys-locale",
+]
+
+[[package]]
 name = "glovebox-core"
 version = "0.4.0"
 dependencies = [
@@ -1715,6 +1729,12 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "jpeg-decoder"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00810f1d8b74be64b13dbf3db89ac67740615d6c891f0e7b6179326533011a07"
 
 [[package]]
 name = "js-sys"
@@ -3054,6 +3074,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.12",
+]
+
+[[package]]
+name = "sys-locale"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
