@@ -127,7 +127,7 @@ pub fn clearness(p: &Place) -> f64 {
     pieces_within(&p.line, p.from, p.to)
         .map(|(piece, begin)| {
             let size = len(&piece.text);
-            piece.sure.unwrap_or(1.).powf((p.to.min(begin + size) as f64 - p.from.max(begin) as f64) / size as f64)
+            num::pow(piece.sure.unwrap_or(1.), (p.to.min(begin + size) as f64 - p.from.max(begin) as f64) / size as f64)
         })
         .product()
 }

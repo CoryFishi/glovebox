@@ -4,7 +4,7 @@ use crate::{
     frames::{is_can, to_bytes, to_hex},
     js::{
         Date,
-        num::{round, to_fixed},
+        num::{self, round, to_fixed},
         text,
     },
 };
@@ -331,7 +331,7 @@ fn value(values: &Values, item: u8, turn: usize) -> Option<Vec<u8>> {
         Value::Steady(n) => (n, 0.),
         Value::Swing(a, s) => (a, s),
     };
-    encode(item, average + swing * (turn as f64 * 2.4).sin())
+    encode(item, average + swing * num::sin(turn as f64 * 2.4))
 }
 fn to_lines(message: Message, protocol: &str) -> Vec<String> {
     let address = match (protocol, message.transmission) {

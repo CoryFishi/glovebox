@@ -1,7 +1,7 @@
 //! How Excel shows a number.
 use crate::js::{
     Date, Num,
-    num::{number, round, to_fixed},
+    num::{self, number, round, to_fixed},
     text,
 };
 use indexmap::IndexMap;
@@ -108,9 +108,9 @@ fn number_of(section: &str, value: f64) -> String {
     let whole = parts.next().unwrap_or_default();
     let places = parts.next().unwrap_or_default().replace(',', "");
     let thousands = re!(r",*$").exec(whole).map_or(0, |m| m.all().len());
-    let scaled = value * 100f64.powf(digits.matches('%').count() as f64) / 1000f64.powf(thousands as f64);
+    let scaled = value * num::pow(100f64, digits.matches('%').count() as f64) / num::pow(1000f64, thousands as f64);
     // A computer keeps 1.005 as a little less, but Excel rounds it up.
-    let rounded = to_fixed(round(precision(scaled * 10f64.powf(places.len() as f64), 15)), 0);
+    let rounded = to_fixed(round(precision(scaled * num::pow(10f64, places.len() as f64), 15)), 0);
     let rounded = format!("{rounded:0>width$}", width = places.len() + 1);
     let plain = whole.replace(',', "");
     let zeros = plain.find('0').map_or(0, |i| plain.len() - i);
