@@ -1047,6 +1047,12 @@ fn file_names_keep_one_dash_per_unit() {
     assert_eq!(safe(&format!("{}😀", "a".repeat(79))), format!("{}-", "a".repeat(79)));
 }
 
+#[test]
+fn changing_a_record_with_a_bad_time_fails() {
+    let mut args = crate::bridge::Given::new(vec![serde_json::json!({"at":"bad"}), serde_json::json!({}), serde_json::json!({"$date":0})]);
+    assert_eq!(call("changed", &mut args), Some(Err("Invalid time value".into())));
+}
+
 /// `None` if it isn't a record. What a newer Glovebox has added to one stays in it, because the next change here would take it
 /// out of the file.
 pub fn parse_record(json: Value) -> Option<GloveboxRecord> {
@@ -1218,7 +1224,9 @@ bridge! {
         for (name, value) in changes {
             if value.get("$undef").is_some() { record.shift_remove(&name); } else { record.insert(name, value); }
         }
-        record.insert("at".into(), moment_after(&was, given.get(2)?).iso().into());
+        let previous = Date::parse(&was).ok_or("Invalid time value")?;
+        let now = given.get::<Option<Date>>(2)?.unwrap_or_else(Date::now);
+        record.insert("at".into(), Date(now.0.max(previous.0 + 1)).iso().into());
         say(record)
     },
     "cameIn" => |given| say_number(came_in(&given.get::<WithId>(0)?.id).map_or(f64::NAN, |at| at.0 as f64)),
