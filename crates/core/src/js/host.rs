@@ -48,6 +48,8 @@ mod page {
         pub fn compare(a: *const u8, a_length: usize, b: *const u8, b_length: usize) -> i32;
         /// How many bytes the answer has. `take` writes them down.
         pub fn normalize(text: *const u8, length: usize, form: usize, without_marks: bool) -> usize;
+        /// The same, or -1 if it can't be read.
+        pub fn decode(bytes: *const u8, length: usize, charset: *const u8, charset_length: usize, fatal: bool) -> i32;
         pub fn take(into: *mut u8);
         pub fn pattern(number: usize, pattern: *const u8, length: usize, flags: *const u8, flags_length: usize) -> usize;
         /// Puts a text on a place, for `test` and `find`.
@@ -85,6 +87,15 @@ mod asked {
             bytes
         };
         String::from_utf8(bytes).unwrap_or_default()
+    }
+    pub fn decode(bytes: &[u8], charset: &str, fatal: bool) -> Option<String> {
+        // SAFETY: the page reads the two and then writes as many bytes as it said.
+        let text = unsafe {
+            let mut text = vec![0; usize::try_from(page::decode(bytes.as_ptr(), bytes.len(), charset.as_ptr(), charset.len(), fatal)).ok()?];
+            page::take(text.as_mut_ptr());
+            text
+        };
+        String::from_utf8(text).ok()
     }
     pub fn normalize(text: &str, form: &str) -> String {
         normalized(text, form, false)
@@ -227,4 +238,6 @@ pub mod patterns {
     }
 }
 
+#[cfg(target_arch = "wasm32")]
+pub use asked::decode;
 pub use asked::{compare, from_local, normalize, now, offset, without_marks};

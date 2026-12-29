@@ -17,6 +17,8 @@ gate = ["dep:regex"]
 [dependencies]
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+qrcodegen = "1.8"
 regex = { version = "1", optional = true }
 indexmap = { version = "2", features = ["serde"] }
 ryu-js = "1"
@@ -28,5 +30,9 @@ serde_with = { version = "3", default-features = false, features = ["macros"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 icu_collator = { version = "2", features = ["compiled_data"] }
 icu_locale_core = "2"
+encoding_rs = "0.8"
 regress = "0.12"
 unicode-normalization = "0.1"
+
+[dev-dependencies]
+pollster = "0.4"

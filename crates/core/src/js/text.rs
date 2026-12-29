@@ -4,6 +4,24 @@
 use super::host;
 use std::cmp::Ordering;
 
+/// TextDecoder with its usual handling of a byte order mark. None if the name is unknown,
+/// or for broken text when a clean reading was asked for.
+pub fn decode(bytes: &[u8], charset: &str, fatal: bool) -> Option<String> {
+    let label = charset.trim_matches(|c| matches!(c, '\t' | '\n' | '\x0c' | '\r' | ' ')).to_ascii_lowercase();
+    if matches!(label.as_str(), "utf-8" | "utf8" | "unicode-1-1-utf-8" | "unicode11utf8" | "unicode20utf8" | "x-unicode20utf8") {
+        let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+        return if fatal { std::str::from_utf8(bytes).ok().map(String::from) } else { Some(String::from_utf8_lossy(bytes).into_owned()) };
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let encoding = encoding_rs::Encoding::for_label_no_replacement(label.as_bytes())?;
+        let (text, errors) = encoding.decode_with_bom_removal(bytes);
+        (!fatal || !errors).then(|| text.into_owned())
+    }
+    #[cfg(target_arch = "wasm32")]
+    host::decode(bytes, &label, fatal)
+}
+
 /// `text.length`
 pub fn len(text: &str) -> usize {
     if text.is_ascii() { text.len() } else { text.encode_utf16().count() }

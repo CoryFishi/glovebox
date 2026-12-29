@@ -46,6 +46,15 @@ function asked(memory: () => WebAssembly.Memory) {
       answer = encoder.encode(withoutMarks ? text.replace(/\p{M}/gu, '') : text);
       return answer.length;
     },
+    decode(at: number, length: number, charset: number, charsetLength: number, fatal: number) {
+      try {
+        answer = encoder.encode(new TextDecoder(read(charset, charsetLength), { fatal: fatal !== 0 }).decode(new Uint8Array(memory().buffer, at, length)));
+        return answer.length;
+      } catch {
+        // An unknown charset, or bytes that don't fit it.
+        return -1;
+      }
+    },
     take: (at: number) => new Uint8Array(memory().buffer, at, answer.length).set(answer),
     pattern(number: number, at: number, length: number, flagsAt: number, flagsLength: number) {
       const source = read(at, length), flags = read(flagsAt, flagsLength);
