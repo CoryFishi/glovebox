@@ -103,22 +103,40 @@ pub fn text_of(record: &GloveboxRecord) -> Done<String> {
     Ok(format!("{}\n", json::pretty(record)))
 }
 
-/// The connector spreads the previous record first, then the fields of the change.
-/// Only use the names for ordering. The values always come from the validated record.
-fn text_in_order(record: &GloveboxRecord, order: &[String]) -> Done<String> {
-    if order.is_empty() {
-        return text_of(record);
+/// Only remember the names, including those inside prices, due dates and plan jobs.
+/// Values always come from the validated record, even on undo.
+#[derive(Default)]
+pub struct FieldOrder(Vec<(String, FieldOrder)>);
+
+impl FieldOrder {
+    pub fn new(names: &[&str]) -> Self {
+        Self(names.iter().map(|name| (name.to_string(), Self::default())).collect())
     }
-    let mut value = serde_json::to_value(record).unwrap_or_default();
-    if let Some(fields) = value.as_object_mut() {
+    fn of(value: &Value) -> Self {
+        Self(value.as_object().into_iter().flatten().map(|(k, v)| (k.clone(), Self::of(v))).collect())
+    }
+    pub fn append(&mut self, change: &Value) {
+        self.0.extend(Self::of(change).0);
+    }
+    fn apply(&self, value: &mut Value) {
+        let Some(fields) = value.as_object_mut() else { return };
         let mut rest = std::mem::take(fields);
-        for key in order {
-            if let Some(v) = rest.shift_remove(key) {
+        for (key, nested) in &self.0 {
+            if let Some(mut v) = rest.shift_remove(key) {
+                nested.apply(&mut v);
                 fields.insert(key.clone(), v);
             }
         }
         fields.extend(rest);
     }
+}
+
+fn text_in_order(record: &GloveboxRecord, order: &FieldOrder) -> Done<String> {
+    if order.0.is_empty() {
+        return text_of(record);
+    }
+    let mut value = serde_json::to_value(record).unwrap_or_default();
+    order.apply(&mut value);
     let text = json::pretty(&value);
     if parse_record(value).is_none() {
         return Err("This doesn’t fit into the log, so nothing was saved. Please check the values.".into());
@@ -128,9 +146,9 @@ fn text_in_order(record: &GloveboxRecord, order: &[String]) -> Done<String> {
 
 /// Saves a new entry as a new file. Never replaces one: a second entry in the same second counts as one second later.
 pub fn create_record<R: Clone + Into<GloveboxRecord>>(root: &Path, make: impl Fn(Date) -> R) -> Done<R> {
-    create_in_order(root, make, &[])
+    create_in_order(root, make, &FieldOrder::default())
 }
-pub fn create_in_order<R: Clone + Into<GloveboxRecord>>(root: &Path, make: impl Fn(Date) -> R, order: &[String]) -> Done<R> {
+pub fn create_in_order<R: Clone + Into<GloveboxRecord>>(root: &Path, make: impl Fn(Date) -> R, order: &FieldOrder) -> Done<R> {
     let mut taken = None;
     let mut at = Date::now();
     loop {
@@ -171,35 +189,42 @@ pub fn replace_record(root: &Path, record: &GloveboxRecord, after: &GloveboxReco
 }
 pub fn replace_in_order(root: &Path, record: &GloveboxRecord, after: &GloveboxRecord, changes: &Value) -> Done<()> {
     let mut order = expect_known(root, record)?;
-    if let Some(fields) = changes.as_object() {
-        order.extend(fields.keys().cloned());
-    }
+    order.append(changes);
     replace(&path_of(root, record.id()), text_in_order(after, &order)?.as_bytes())
 }
 /// Removes every file it is in, or an older version of it would come back.
-pub fn remove_record(root: &Path, record: &GloveboxRecord) -> Done<Vec<String>> {
+pub fn remove_record(root: &Path, record: &GloveboxRecord) -> Done<FieldOrder> {
     let order = expect_known(root, record)?;
     for file in read_folder(root)?.files.get(record.id()).into_iter().flatten() {
         remove_if_there(&root.join(file))?;
     }
     Ok(order)
 }
-fn expect_known(root: &Path, record: &GloveboxRecord) -> Done<Vec<String>> {
+fn expect_known(root: &Path, record: &GloveboxRecord) -> Done<FieldOrder> {
     let content = read_json(&path_of(root, record.id()));
     let is_gone = matches!(content, Content::Gone);
     // It can still be in a file with another name.
     if is_gone && read_folder(root)?.files.contains_key(record.id()) {
-        return Ok(vec![]);
+        return Ok(FieldOrder::default());
     }
     let order = match &content {
-        Content::Json(Value::Object(fields)) => fields.keys().cloned().collect(),
-        _ => vec![],
+        Content::Json(v) => FieldOrder::of(v),
+        _ => FieldOrder::default(),
     };
     match content.record() {
         None if !is_gone => Err(unreadable_text(record.id()).into()),
         Some(there) if there.at() <= record.at() => Ok(order),
         _ => Err(Trouble::from(JUST_CHANGED)),
     }
+}
+
+#[test]
+fn existing_nested_names_come_first_but_only_current_values_are_written() {
+    use serde_json::json;
+    let order = FieldOrder::of(&json!({"cost":{"currency":"USD","amount":1},"due":{"odometer":100}}));
+    let mut current = json!({"due":{"on":"2030","odometer":200},"cost":{"amount":2,"currency":"EUR"}});
+    order.apply(&mut current);
+    assert_eq!(current.to_string(), r#"{"cost":{"currency":"EUR","amount":2},"due":{"odometer":200,"on":"2030"}}"#);
 }
 
 #[test]

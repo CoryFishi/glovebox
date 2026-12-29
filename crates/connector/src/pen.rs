@@ -9,7 +9,7 @@ use glovebox_core::{
 use glovebox_files::{
     Done,
     papers::{NewFile, aside_of, create_paper, move_file, place_of, remove_file},
-    records::{change_record, create_in_order, remove_record, replace_in_order, replace_record},
+    records::{FieldOrder, change_record, create_in_order, remove_record, replace_in_order, replace_record},
 };
 use serde_json::{Value, json};
 use std::path::Path;
@@ -26,7 +26,7 @@ pub struct Step {
     pub after: Option<Record>,
     pub file: Option<Moved>,
     /// The field order to restore when undoing a deletion.
-    removed_order: Vec<String>,
+    removed_order: FieldOrder,
 }
 /// Without from, it was copied from somewhere else on the computer.
 pub struct Moved {
@@ -43,10 +43,8 @@ impl Pen<'_> {
             filled["by"] = "claude".into();
         }
         without_vins(&mut filled);
-        let mut order = ["version", "kind", "id", "at", "car", "by"].map(String::from).to_vec();
-        if let Some(fields) = filled.as_object() {
-            order.extend(fields.keys().cloned());
-        }
+        let mut order = FieldOrder::new(&["version", "kind", "id", "at", "car", "by"]);
+        order.append(&filled);
         let entry = from_filled(kind, filled).map_err(|_| INVALID)?;
         let after = create_in_order(self.root, |at| new_entry_of(self.car, &entry, Some(at)), &order)?;
         self.steps.push(Step { after: Some(after.clone().into()), ..Step::default() });
@@ -137,7 +135,7 @@ pub fn opposite(root: &Path, step: &Step) -> Done<Step> {
     } else {
         None
     };
-    let mut removed_order = vec![];
+    let mut removed_order = FieldOrder::default();
     let restored = with_file(root, file.as_ref(), || match (&step.before, &step.after) {
         (Some(before), Some(after)) => {
             let restored = taken_back(after, before, after);
