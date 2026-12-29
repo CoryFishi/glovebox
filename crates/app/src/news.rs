@@ -13,7 +13,8 @@ pub struct Teller(Arc<Mutex<Option<Channel<Value>>>>);
 
 impl Teller {
     pub fn tell(&self, news: &str, value: impl Serialize) {
-        if let Some(page) = &*self.0.lock().unwrap_or_else(PoisonError::into_inner) {
+        let page = self.0.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if let Some(page) = page {
             // A window that is closing doesn't listen any more.
             let _ = page.send(json!([news, value]));
         }
@@ -22,6 +23,12 @@ impl Teller {
 
 /// The page wants to hear the news. One that has loaded anew takes the place of the one before.
 #[tauri::command]
-pub fn listen(app: State<'_, App>, page: Channel<Value>) {
-    *app.news.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(page);
+pub fn listen(webview: tauri::Webview, app: State<'_, App>, page: Channel<Value>) {
+    if webview.label() != crate::window::MAIN {
+        return;
+    }
+    let previous = app.page().news.0.lock().unwrap_or_else(PoisonError::into_inner).replace(page.clone());
+    drop(previous);
+    let previous = app.news.0.lock().unwrap_or_else(PoisonError::into_inner).replace(page);
+    drop(previous);
 }

@@ -70,7 +70,9 @@ fn routes() -> Vec<(u32, u32)> {
         if GetIpForwardTable2(AF_INET, &mut table) != 0 || table.is_null() {
             return vec![];
         }
-        let rows = slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
+        // Table is declared as a one-row array. Keep a raw pointer into the full Windows allocation
+        // rather than deriving the slice from a reference limited to that first row.
+        let rows = slice::from_raw_parts((&raw const (*table).Table).cast::<MIB_IPFORWARD_ROW2>(), (*table).NumEntries as usize);
         let ways = rows
             .iter()
             .filter(|row| row.DestinationPrefix.PrefixLength == 0 && row.NextHop.Ipv4.sin_addr.S_un.S_addr != 0)

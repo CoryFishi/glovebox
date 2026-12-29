@@ -2,7 +2,7 @@
 
 use crate::{Done, Trouble};
 use std::{
-    fs::{self, Metadata, OpenOptions},
+    fs::{self, Metadata},
     io::Write,
     path::Path,
     thread::sleep,
@@ -71,19 +71,23 @@ pub fn make_folders(folder: &Path) -> Done<()> {
     fs::create_dir_all(folder).map_err(Trouble::at(folder))
 }
 
-/// Fails if there is a file already.
-pub fn create(path: &Path, content: &[u8]) -> Done<()> {
+/// Each writer has its own draft. The Inbox ignores it and no reader sees a half-written original or record.
+fn draft(path: &Path, content: &[u8]) -> Done<tempfile::TempPath> {
     // Only the car's folder. If the one above it is missing, an empty one in its place would look as if everything was lost.
-    if let Some(folder) = path.parent() {
-        make_folder(folder)?;
+    let folder = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    make_folder(folder)?;
+    let mut file = tempfile::Builder::new().prefix(".glovebox-").suffix(".tmp").tempfile_in(folder).map_err(Trouble::at(path))?;
+    file.write_all(content).and_then(|()| file.as_file().sync_all()).map_err(Trouble::at(path))?;
+    Ok(file.into_temp_path())
+}
+
+/// Fails if another writer got there first, including while the draft was being written.
+pub fn create(path: &Path, content: &[u8]) -> Done<()> {
+    // Avoid writing another large photo just to discover a name collision.
+    if fs::symlink_metadata(path).is_ok() {
+        return Err(Trouble::at(path)(std::io::ErrorKind::AlreadyExists.into()));
     }
-    let mut file = OpenOptions::new().write(true).create_new(true).open(path).map_err(Trouble::at(path))?;
-    let written = file.write_all(content).and_then(|()| file.sync_all());
-    drop(file);
-    written.map_err(|error| {
-        let _ = fs::remove_file(path);
-        Trouble::System { error, path: path.to_owned() }
-    })
+    draft(path, content)?.persist_noclobber(path).map_err(|failure| Trouble::at(path)(failure.error))
 }
 /// The same, but `false` if there is a file already.
 pub fn is_created(path: &Path, content: &[u8]) -> Done<bool> {
@@ -96,13 +100,10 @@ pub fn is_created(path: &Path, content: &[u8]) -> Done<bool> {
 
 /// Writes a second file and swaps it in, so a crash leaves the old one or the new one, but never half of one.
 pub fn replace(path: &Path, content: &[u8]) -> Done<()> {
-    let mut draft = path.as_os_str().to_owned();
-    draft.push(format!(".{}.tmp", std::process::id()));
-    let draft = Path::new(&draft);
-    remove_if_there(draft)?;
-    create(draft, content)?;
-    rename(draft, path).inspect_err(|_| {
-        let _ = fs::remove_file(draft);
+    let draft = draft(path, content)?;
+    let draft = draft.keep().map_err(|failure| Trouble::at(path)(failure.error))?;
+    rename(&draft, path).inspect_err(|_| {
+        let _ = fs::remove_file(&draft);
     })
 }
 pub fn rename(from: &Path, to: &Path) -> Done<()> {
@@ -137,6 +138,25 @@ pub fn now() -> f64 {
 pub fn written_at(about: &Metadata) -> f64 {
     about.modified().map_or(0.0, milliseconds)
 }
+
+#[test]
+fn writers_never_share_a_draft_or_publish_over_another_original() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("paper.pdf");
+    let first = draft(&file, b"first").unwrap();
+    assert!(!file.exists());
+    create(&file, b"second").unwrap();
+    assert!(first.persist_noclobber(&file).is_err());
+    assert!(!is_created(&file, b"third").unwrap());
+    assert_eq!(read(&file).unwrap(), b"second");
+    // A file with the old draft name could even belong to the owner.
+    let other = temp.path().join(format!("paper.pdf.{}.tmp", std::process::id()));
+    fs::write(&other, b"unrelated").unwrap();
+    replace(&file, b"last").unwrap();
+    assert_eq!(read(&other).unwrap(), b"unrelated");
+    assert_eq!(read(&file).unwrap(), b"last");
+    assert_eq!(names_in(temp.path()).unwrap().len(), 2);
+}
 /// When it was written or put where it is, whichever was later. A copied file keeps its old time, but not the one when it was
 /// put here.
 pub fn last_touched(path: &Path) -> Done<f64> {
@@ -145,6 +165,7 @@ pub fn last_touched(path: &Path) -> Done<f64> {
 }
 #[cfg(windows)]
 fn changed_at(path: &Path, _: &Metadata) -> Option<f64> {
+    use std::fs::OpenOptions;
     use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
     use windows_sys::Win32::Storage::FileSystem::{
         FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, FileBasicInfo, GetFileInformationByHandleEx,

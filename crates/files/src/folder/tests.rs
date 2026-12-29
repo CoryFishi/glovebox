@@ -57,6 +57,29 @@ fn no_bin(_: &Path) -> Result<(), String> {
 }
 
 #[test]
+fn a_reused_inbox_name_is_not_permission_to_throw_away_an_original() {
+    let Place { folder, cars, .. } = &somewhere();
+    let inbox = Inbox::default();
+    let path = folder.inbox().join("scan.pdf");
+    inbox.put(&folder.inbox(), "scan.pdf", PDF).unwrap();
+    fs::write(&path, b"new original").unwrap();
+    inbox.done(&folder.inbox(), "scan.pdf", &no_bin).unwrap();
+    assert_eq!(fs::read(cars.join(REMOVED).join("Inbox/scan.pdf")).unwrap(), b"new original");
+    fs::write(&path, PDF).unwrap();
+    inbox
+        .done(&folder.inbox(), "scan.pdf", &|path| {
+            fs::remove_file(path).unwrap();
+            fs::write(path, b"next original").unwrap();
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(fs::read(path).unwrap(), b"next original");
+    fs::remove_dir_all(cars).unwrap();
+    inbox.done(&folder.inbox(), "gone.pdf", &no_bin).unwrap();
+    assert!(!cars.exists());
+}
+
+#[test]
 fn the_file_of_a_paper_lies_next_to_its_record_and_comes_back_with_it() {
     let Place { folder, cars, .. } = &somewhere();
     assert!(folder.keep(&receipt(), PHOTO).unwrap());
@@ -106,6 +129,37 @@ fn a_deleted_file_goes_into_the_recycle_bin_a_day_later() {
     folder.empty_removed_at(later, &to_bin);
     assert_eq!(*bin.lock().unwrap(), [aside]);
     assert_eq!(sorted(cars), [TORRENT]);
+}
+
+#[test]
+fn moving_cannot_pair_a_receipt_with_another_original() {
+    let Place { folder, cars, data, .. } = &somewhere();
+    folder.keep(&receipt(), PHOTO).unwrap();
+    folder.save(&added([torrent(), receipt().into_record()])).unwrap();
+    let other = data.join("Elsewhere");
+    fs::create_dir_all(other.join(TORRENT)).unwrap();
+    let original = file_of(&other, &receipt());
+    fs::write(&original, b"other receipt").unwrap();
+    assert!(folder.move_to(&other).is_err());
+    assert_eq!(folder.path(), *cars);
+    assert_eq!(fs::read(original).unwrap(), b"other receipt");
+    assert!(!path_of(&other, &receipt().id).exists());
+}
+
+#[test]
+fn invalid_utf8_in_a_record_is_never_replaced_with_guesswork() {
+    let Place { folder, cars, data, .. } = &somewhere();
+    folder.save(&added([torrent()])).unwrap();
+    let file = path_of(cars, TORRENT);
+    let mut bytes = fs::read(&file).unwrap();
+    let at = bytes.windows(7).position(|w| w == b"Pontiac").unwrap();
+    bytes[at] = 0xff;
+    fs::write(&file, &bytes).unwrap();
+    assert_eq!(folder.save(&added([torrent()])).unwrap(), [TORRENT]);
+    let other = data.join("Elsewhere");
+    fs::create_dir(&other).unwrap();
+    folder.move_to(&other).unwrap();
+    assert_eq!(fs::read(path_of(&other, TORRENT)).unwrap(), bytes);
 }
 
 #[test]
@@ -277,6 +331,7 @@ fn a_file_that_cannot_be_read_is_never_written_over() {
     let file = cars.join(TORRENT).join("20261203T120000Z-work.json");
     fs::write(&file, "{ broken").unwrap();
     assert_eq!(folder.save(&added([oil_change()])).unwrap(), [oil_change().id()]);
+    assert!(folder.remove(&[oil_change().id().into()]).is_err());
     assert_eq!(fs::read(&file).unwrap(), b"{ broken");
     assert_eq!(folder.load().unwrap().unreadable, [format!("{TORRENT}/20261203T120000Z-work.json")]);
 
@@ -285,6 +340,23 @@ fn a_file_that_cannot_be_read_is_never_written_over() {
     fs::write(theirs.join(TORRENT).join("car.json"), "{ broken").unwrap();
     assert!(folder.move_to(&theirs).is_err());
     assert_eq!(folder.path(), *cars);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_paper_stays_with_a_record_that_windows_wont_let_go_of() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let Place { folder, cars, .. } = &somewhere();
+    folder.keep(&receipt(), PHOTO).unwrap();
+    folder.save(&added([torrent(), receipt().into_record()])).unwrap();
+    let path = path_of(cars, &receipt().id);
+    let held = fs::OpenOptions::new().read(true).share_mode(1).open(&path).unwrap();
+    assert!(folder.remove(&[receipt().id]).is_err());
+    assert_eq!(folder.file(&receipt()).unwrap().as_deref(), Some(PHOTO));
+    assert!(path.exists());
+    drop(held);
+    folder.remove(&[receipt().id]).unwrap();
+    assert!(!path.exists());
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 use crate::answers::App;
 use serde_json::Value;
-use std::{mem::size_of, thread};
+use std::mem::size_of;
 use tauri::{Manager, WebviewWindow};
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, ContextMenuRequestedEventHandler,
@@ -46,6 +46,7 @@ pub fn rest(window: &WebviewWindow, is_minimized: bool) {
 
 pub fn set_up(window: &WebviewWindow) -> tauri::Result<()> {
     let (owner, app) = (window.clone(), window.app_handle().clone());
+    let main = window.label() == crate::window::MAIN;
     window.with_webview(move |webview| {
         let controller = webview.controller();
         let mut token = 0;
@@ -73,9 +74,10 @@ pub fn set_up(window: &WebviewWindow) -> tauri::Result<()> {
                         if let Some(args) = args {
                             args.ProcessFailedKind(&mut kind)?;
                         }
-                        if [COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED].contains(&kind) {
-                            let app = app.clone();
-                            thread::spawn(move || app.state::<App>().page_is_gone());
+                        if main
+                            && [COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED].contains(&kind)
+                        {
+                            app.state::<App>().page_is_gone();
                         }
                         Ok(())
                     })),

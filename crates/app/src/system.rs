@@ -11,7 +11,7 @@ use std::{
 use tauri::Window;
 use windows::{
     Win32::{
-        Foundation::E_ABORT,
+        Foundation::{E_ABORT, ERROR_CANCELLED},
         System::Com::{CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize},
         UI::{
             Controls::{TASKDIALOG_BUTTON, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TD_INFORMATION_ICON, TDF_ALLOW_DIALOG_CANCELLATION, TaskDialogIndirect},
@@ -42,12 +42,14 @@ pub fn open_path(path: &Path) -> Result<(), String> {
 }
 
 /// In the owner's browser, or in the program such an address belongs to.
-pub fn open_address(address: &str) {
-    let _ = execute(&wide(Path::new(address)));
+pub fn open_address(address: &str) -> Result<(), isize> {
+    execute(&wide(Path::new(address)))
 }
 
 /// The code of what went wrong is 32 or less.
 fn execute(what: &[u16]) -> Result<(), isize> {
+    // A registered program may use a shell extension to open it.
+    let _apartment = Apartment::enter();
     // SAFETY: Both texts end with a zero.
     let code = unsafe { ShellExecuteW(None, w!("open"), PCWSTR(what.as_ptr()), None, None, SW_SHOWNORMAL) }.0 as isize;
     if code > 32 { Ok(()) } else { Err(code) }
@@ -66,7 +68,7 @@ pub fn has_claude() -> bool {
 }
 
 /// Where to keep the cars from now on. `None` if it was closed without a choice.
-pub fn choose_folder(window: &Window, now: &Path) -> Option<PathBuf> {
+pub fn choose_folder(window: &Window, now: &Path) -> Result<Option<PathBuf>, String> {
     choose(window, &FileOpenDialog, |dialog| {
         // SAFETY: It belongs to this thread, as all dialogs here.
         unsafe {
@@ -83,7 +85,7 @@ pub fn choose_folder(window: &Window, now: &Path) -> Option<PathBuf> {
 }
 
 /// Where to save a copy of everything.
-pub fn choose_copy(window: &Window, name: &str) -> Option<PathBuf> {
+pub fn choose_copy(window: &Window, name: &str) -> Result<Option<PathBuf>, String> {
     let ending = HSTRING::from(Path::new(name).extension().unwrap_or_default());
     let pattern = HSTRING::from(format!("*.{ending}"));
     choose(window, &FileSaveDialog, |dialog| {
@@ -98,27 +100,41 @@ pub fn choose_copy(window: &Window, name: &str) -> Option<PathBuf> {
     })
 }
 
-fn choose(window: &Window, kind: &windows::core::GUID, prepare: impl FnOnce(&IFileDialog) -> windows::core::Result<()>) -> Option<PathBuf> {
-    let owner = window.hwnd().ok()?;
-    let _apartment = Apartment::enter();
-    // SAFETY: The thread has its apartment, and the path is given back to Windows.
-    unsafe {
-        let dialog: IFileDialog = CoCreateInstance(kind, None, CLSCTX_ALL).ok()?;
-        prepare(&dialog).ok()?;
-        dialog.Show(Some(owner)).ok()?;
-        let path = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
-        let chosen = path.to_string().ok().map(PathBuf::from);
-        CoTaskMemFree(Some(path.0.cast()));
-        chosen
+fn choose(
+    window: &Window,
+    kind: &windows::core::GUID,
+    prepare: impl FnOnce(&IFileDialog) -> windows::core::Result<()> + Send,
+) -> Result<Option<PathBuf>, String> {
+    const FAILED: &str = "Windows couldn’t show the file picker. Close Glovebox and try again.";
+    let owner = window.hwnd().map_err(|_| FAILED)?.0 as isize;
+    // The shared worker may already belong to a different COM apartment.
+    let show = move || -> windows::core::Result<PathBuf> {
+        let _apartment = Apartment::enter()?;
+        // SAFETY: The dialog stays on this thread. Windows borrows the owner handle and gives us the path to free.
+        unsafe {
+            let dialog: IFileDialog = CoCreateInstance(kind, None, CLSCTX_ALL)?;
+            prepare(&dialog)?;
+            dialog.Show(Some(windows::Win32::Foundation::HWND(owner as _)))?;
+            let path = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let chosen = path.to_string().map(PathBuf::from);
+            CoTaskMemFree(Some(path.0.cast()));
+            Ok(chosen?)
+        }
+    };
+    match thread::scope(|scope| scope.spawn(show).join()) {
+        Ok(Ok(path)) => Ok(Some(path)),
+        Ok(Err(error)) if error.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => Ok(None),
+        _ => Err(FAILED.into()),
     }
 }
 
 /// Dialogs and the Recycle Bin want a thread that belongs to them.
 struct Apartment;
 impl Apartment {
-    fn enter() -> Option<Self> {
+    fn enter() -> windows::core::Result<Self> {
         // SAFETY: It is left again when this is dropped, in the same thread.
-        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok().then_some(Self)
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok()?;
+        Ok(Self)
     }
 }
 impl Drop for Apartment {
@@ -137,7 +153,7 @@ fn item(path: &Path) -> windows::core::Result<IShellItem> {
 pub fn to_bin(path: &Path) -> Result<(), String> {
     // SAFETY: Everything in here belongs to this thread.
     let in_bin = || unsafe {
-        let _apartment = Apartment::enter();
+        let _apartment = Apartment::enter()?;
         let operation: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
         operation.SetOperationFlags(FOF_NO_UI | FOFX_EARLYFAILURE | FOFX_RECYCLEONDELETE)?;
         let only: IFileOperationProgressSink = OnlyToBin.into();
@@ -146,6 +162,20 @@ pub fn to_bin(path: &Path) -> Result<(), String> {
         if operation.GetAnyOperationsAborted()?.as_bool() { Err(E_ABORT.into()) } else { Ok(()) }
     };
     thread::scope(|scope| scope.spawn(in_bin).join()).map_err(|_| String::new())?.map_err(|error: windows::core::Error| error.to_string())
+}
+
+#[test]
+fn failed_apartment_entry_does_not_leave_somebody_elses_apartment() {
+    use windows::Win32::System::Com::COINIT_MULTITHREADED;
+    thread::spawn(|| {
+        // SAFETY: This fresh thread owns one successful initialization, balanced below.
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok().unwrap();
+        assert!(Apartment::enter().is_err());
+        assert!(Apartment::enter().is_err());
+        unsafe { CoUninitialize() };
+    })
+    .join()
+    .unwrap();
 }
 
 /// Windows deletes for good what doesn't fit into the bin. This says no to that.

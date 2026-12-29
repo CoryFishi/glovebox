@@ -92,6 +92,7 @@ export function CheckUpRun({ now: { car, looks }, cars, demo, shelf, say, onDone
           if (desktop) setPhase({ is: 'choosing', everything });
           // One search at a time. The one before has been stopped, but takes a moment to end.
           await search.current;
+          if (signal.aborted) return;
           const searching = chooseAdapter(everything);
           search.current = searching.catch(() => {});
           const chosen = await searching;
@@ -142,6 +143,10 @@ export function CheckUpRun({ now: { car, looks }, cars, demo, shelf, say, onDone
       <Adapters
         title={top}
         everything={phase.everything}
+        onCancel={() => {
+          stop();
+          setPhase({ is: 'ready' });
+        }}
         onEverything={() => {
           stop();
           void start('choose from everything');
@@ -350,7 +355,7 @@ function Running({ title, car, stage, asked, onCancel }: { title: Title; car: Ca
 }
 
 /** The desktop app has no list of its own for Bluetooth devices, so this is it. */
-function Adapters({ title, everything, onEverything }: { title: Title; everything: boolean; onEverything: () => void }) {
+function Adapters({ title, everything, onEverything, onCancel }: { title: Title; everything: boolean; onEverything: () => void; onCancel: () => void }) {
   const [devices, setDevices] = useState<Device[]>([]);
   useEffect(() => desktop?.bluetooth.onDevices(setDevices), []);
   return (
@@ -378,7 +383,7 @@ function Adapters({ title, everything, onEverything }: { title: Title; everythin
             It isn’t in the list
           </button>
         )}
-        <button type="button" className="button" onClick={() => desktop?.bluetooth.cancel()}>
+        <button type="button" className="button" onClick={onCancel}>
           Cancel
         </button>
       </div>

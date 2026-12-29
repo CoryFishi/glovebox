@@ -33,7 +33,15 @@ fn main() {
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| window::bring_back(app)))
-        .invoke_handler(tauri::generate_handler![answers::ask, news::listen])
+        .invoke_handler(|invoke| {
+            if invoke.message.command() == "ask" {
+                answers::ask(invoke);
+                true
+            } else {
+                let other: &tauri::ipc::InvokeHandler<tauri::Wry> = &tauri::generate_handler![news::listen];
+                other(invoke)
+            }
+        })
         .setup(move |app| {
             let data = own.map_or_else(|| app.path().data_dir().map(|all| all.join("Glovebox")), Ok)?;
             fs::create_dir_all(&data)?;

@@ -26,7 +26,19 @@ export function desktopApp(): Desktop {
   void invoke('listen', { page: new Channel(([news, value]: [News, never]) => listeners.get(news)?.forEach((listener) => listener(value))) });
 
   let around: Device[] = [];
-  listen<Device[]>('bluetooth.devices', (devices) => (around = devices));
+  let cancelled = false;
+  listen<Device[]>('bluetooth.devices', (devices) => {
+    // Cancel may have reached a worker before the search did. The first list confirms it has started.
+    if (cancelled) void ask('bluetooth.cancel');
+    else around = devices;
+  });
+  // Workers may pick up two consecutive requests in either order. Finish opening before closing that same code.
+  let phone = Promise.resolve();
+  function inOrder<T>(question: string) {
+    const answer = phone.then(() => ask<T>(question));
+    phone = answer.then(() => {}, () => {});
+    return answer;
+  }
   let connections = 0;
 
   async function connect(id: string, signal?: AbortSignal): Promise<Link> {
@@ -39,6 +51,10 @@ export function desktopApp(): Desktop {
     try {
       signal?.throwIfAborted();
       await ask('bluetooth.connect', { number, id });
+      if (signal?.aborted) {
+        await close();
+        throw new CarError('cancelled');
+      }
     } catch (error) {
       if (signal?.aborted) throw new CarError('cancelled');
       const { message } = error as Error;
@@ -46,12 +62,18 @@ export function desktopApp(): Desktop {
     } finally {
       signal?.removeEventListener('abort', hangUp);
     }
+    const stop = new Set<() => void>();
+    const gone = () => {
+      for (const off of stop) off();
+      stop.clear();
+    };
+    stop.add(hear('bluetooth.closed', gone));
     return {
       write: (text) => ask('bluetooth.write', { number, text }),
-      onText: (listener) => void hear<{ number: number; text: string }>('bluetooth.text', ({ text }) => listener(text)),
+      onText: (listener) => void stop.add(hear<{ number: number; text: string }>('bluetooth.text', ({ text }) => listener(text))),
       onClose: (listener) => {
-        const stop = hear('bluetooth.closed', () => {
-          stop();
+        const off = hear('bluetooth.closed', () => {
+          off();
           listener();
         });
       },
@@ -81,8 +103,8 @@ export function desktopApp(): Desktop {
       onChange: (listener) => listen('inbox.changed', () => listener()),
     },
     phone: {
-      open: () => ask('phone.open'),
-      close: () => ask('phone.close'),
+      open: () => inOrder<string[]>('phone.open'),
+      close: () => inOrder<void>('phone.close'),
       say: (name, text) => ask('phone.say', { name, text }),
       firewall: () => ask('phone.firewall'),
       onVisit: (listener) => listen('phone.here', () => listener()),
@@ -97,6 +119,7 @@ export function desktopApp(): Desktop {
     bluetooth: {
       async search(everything) {
         around = [];
+        cancelled = false;
         return ask<string | null>('bluetooth.search', everything).catch((error: Error) => {
           throw error.message === 'no-bluetooth' ? new CarError(error.message) : error;
         });
@@ -107,7 +130,10 @@ export function desktopApp(): Desktop {
         return listen('bluetooth.devices', listener);
       },
       pick: (id) => void ask('bluetooth.pick', id),
-      cancel: () => void ask('bluetooth.cancel'),
+      cancel() {
+        cancelled = true;
+        void ask('bluetooth.cancel');
+      },
       connect,
     },
     claude: {
