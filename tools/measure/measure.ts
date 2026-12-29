@@ -12,7 +12,7 @@ import { filePath, INBOX, newCar } from '../../src/core/records.ts';
  * Measures a finished app the way its owner meets it: how large the installer is, how soon the window can be used, what
  * it takes of the memory, how soon the connector answers and how long a receipt takes. For Windows.
  *
- *   node tools/measure/measure.ts --app <Glovebox.exe> --installer <Setup.exe> --connector '["node","glovebox-mcp.mjs"]'
+ *   node tools/measure/measure.ts --app <Glovebox.exe> --installer <Setup.exe> --connector '["glovebox-mcp.exe"]'
  */
 
 const { values: given } = parseArgs({ options: { app: { type: 'string' }, installer: { type: 'string' }, connector: { type: 'string' }, runs: { type: 'string', default: '5' }, 'no-receipts': { type: 'boolean' } } });
@@ -42,7 +42,9 @@ const stop = async (program: ChildProcess) => {
 async function start(app: string, data: string) {
   const port = await freePort();
   const begun = performance.now();
-  const program = spawn(app, [`--user-data-dir=${data}`, `--remote-debugging-port=${port}`], {
+  // As in test/desktop.test.ts, for whoever is working on this computer.
+  const aside = process.env.GLOVEBOX_ASIDE;
+  const program = spawn(aside ?? app, aside ? [app] : [], {
     env: { ...process.env, GLOVEBOX_DATA: data, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
     stdio: 'ignore',
   });
@@ -127,7 +129,7 @@ if (given.connector) {
   const [answers, lists, memory]: number[][] = [[], [], []];
   for (let run = 0; run <= runs; run += 1) {
     const begun = performance.now();
-    const program = spawn(command, [...args, folder], { stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, ...(process.env.CONNECTOR_AS_NODE && { ELECTRON_RUN_AS_NODE: '1' }) } });
+    const program = spawn(command, [...args, folder], { stdio: ['pipe', 'pipe', 'ignore'] });
     let text = '';
     program.stdout.on('data', (part: Buffer) => (text += part.toString()));
     const say = (message: object) => program.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
