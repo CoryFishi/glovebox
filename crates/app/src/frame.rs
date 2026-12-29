@@ -36,6 +36,14 @@ fn is_down(key: u16) -> bool {
 /// What somebody can do in a menu of the right mouse button: everything else is for web pages.
 const MENU: [&str; 3] = ["cut", "copy", "paste"];
 
+/// While the window is minimized the page draws nothing, as in a browser.
+pub fn rest(window: &WebviewWindow, is_minimized: bool) {
+    let _ = window.with_webview(move |webview| {
+        // SAFETY: It runs in the thread the window belongs to.
+        let _ = unsafe { webview.controller().SetIsVisible(!is_minimized) };
+    });
+}
+
 pub fn set_up(window: &WebviewWindow) -> tauri::Result<()> {
     let (owner, app) = (window.clone(), window.app_handle().clone());
     window.with_webview(move |webview| {

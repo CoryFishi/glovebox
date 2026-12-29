@@ -444,14 +444,14 @@ describe('the desktop app', { skip: process.platform !== 'win32' && 'the app is 
   test('a second start brings back the window that is open', async () => {
     await using glovebox = await start();
     const { data, page } = glovebox;
-    // Windows keeps a minimized window far outside of every screen.
-    const isOut = (out: boolean) => page.waitForFunction((out) => window.screenX < -10_000 === out, out);
+    const top = () => page.evaluate(() => window.screenY);
+    const before = await top();
     await page.evaluate(() => window.glovebox.window.minimize());
-    await isOut(true);
+    await soon(async () => assert.notEqual(await top(), before));
     const second = begin(data);
     await once(second, 'exit', { signal: AbortSignal.timeout(10_000 * SLOW) });
     assert.equal(second.exitCode, 0);
-    await isOut(false);
+    await soon(async () => assert.equal(await top(), before));
     assert.equal(page.context().pages().length, 1);
   });
 
@@ -491,7 +491,7 @@ describe('the desktop app', { skip: process.platform !== 'win32' && 'the app is 
     assert.equal(await answer, 'an adapter');
   });
 
-  test('a check-up reads the car over Bluetooth, and it ends when the adapter goes', async () => {
+  test('a check-up reads the car over Bluetooth, and sends it nothing but questions', async () => {
     await using glovebox = await open();
     const { data, page, cars } = glovebox;
     await mkdir(join(cars, torrent.id), { recursive: true });
@@ -869,7 +869,10 @@ async function firstPage(data: string, program: ChildProcess): Promise<Page> {
     if (pages && pages.some(({ url }) => url.startsWith(PAGE))) {
       const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
       const page = browser.contexts()[0]?.pages()[0];
-      if (page) return page;
+      if (page) {
+        await page.waitForURL(`${PAGE}**`);
+        return page;
+      }
       await browser.close();
     }
     await new Promise((next) => setTimeout(next, 50));

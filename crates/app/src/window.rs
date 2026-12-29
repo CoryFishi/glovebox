@@ -73,7 +73,10 @@ pub fn open(app: &AppHandle, data: &Path) -> tauri::Result<()> {
         WindowEvent::ThemeChanged(theme) => {
             let _ = window.set_background_color(Some(bay(*theme)));
         }
-        WindowEvent::Resized(_) => app.state::<App>().news.tell("window.resized", window.is_maximized().unwrap_or(false)),
+        WindowEvent::Resized(_) => {
+            frame::rest(&window, window.is_minimized().unwrap_or(false));
+            app.state::<App>().news.tell("window.resized", window.is_maximized().unwrap_or(false));
+        }
         WindowEvent::CloseRequested { .. } => keep_place(&window, &place),
         _ => {}
     });
