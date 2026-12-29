@@ -132,6 +132,37 @@ fn a_deleted_file_goes_into_the_recycle_bin_a_day_later() {
 }
 
 #[test]
+fn moving_cannot_pair_a_receipt_with_another_original() {
+    let Place { folder, cars, data, .. } = &somewhere();
+    folder.keep(&receipt(), PHOTO).unwrap();
+    folder.save(&added([torrent(), receipt().into_record()])).unwrap();
+    let other = data.join("Elsewhere");
+    fs::create_dir_all(other.join(TORRENT)).unwrap();
+    let original = file_of(&other, &receipt());
+    fs::write(&original, b"other receipt").unwrap();
+    assert!(folder.move_to(&other).is_err());
+    assert_eq!(folder.path(), *cars);
+    assert_eq!(fs::read(original).unwrap(), b"other receipt");
+    assert!(!path_of(&other, &receipt().id).exists());
+}
+
+#[test]
+fn invalid_utf8_in_a_record_is_never_replaced_with_guesswork() {
+    let Place { folder, cars, data, .. } = &somewhere();
+    folder.save(&added([torrent()])).unwrap();
+    let file = path_of(cars, TORRENT);
+    let mut bytes = fs::read(&file).unwrap();
+    let at = bytes.windows(7).position(|w| w == b"Pontiac").unwrap();
+    bytes[at] = 0xff;
+    fs::write(&file, &bytes).unwrap();
+    assert_eq!(folder.save(&added([torrent()])).unwrap(), [TORRENT]);
+    let other = data.join("Elsewhere");
+    fs::create_dir(&other).unwrap();
+    folder.move_to(&other).unwrap();
+    assert_eq!(fs::read(path_of(&other, TORRENT)).unwrap(), bytes);
+}
+
+#[test]
 fn papers_come_along_into_another_folder() {
     let Place { folder, cars, data, .. } = &somewhere();
     folder.keep(&receipt(), PHOTO).unwrap();

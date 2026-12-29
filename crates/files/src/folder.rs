@@ -2,7 +2,7 @@
 
 use crate::{
     Done,
-    files::{in_folder, is_created, is_there, last_touched, make_folders, names_in, now, read, read_if_there, remove_if_there, rename, replace},
+    files::{about, in_folder, is_created, last_touched, make_folders, names_in, none_if_gone, now, read, read_if_there, remove_if_there, rename, replace},
     inbox::{ToBin, add_to},
     records::{Contents, path_of, read_folder, read_json, text_of},
 };
@@ -219,14 +219,29 @@ impl RecordFolder {
             return Err(format!("The file {blocked} in that folder can’t be read, so nothing was moved there.").into());
         }
         for file in &files {
-            let mine = as_text(read(&from.join(file))?);
-            let theirs = read_if_there(&chosen.join(file))?.map(as_text);
-            if let Some(GloveboxRecord::Paper(paper)) = record_in(&mine) {
+            let mine = read(&from.join(file))?;
+            let there = chosen.join(file);
+            let theirs = read_if_there(&there)?;
+            let here = record_in(&mine);
+            let other = theirs.as_deref().and_then(record_in);
+            if let Some(GloveboxRecord::Paper(paper)) = &here {
+                if let Some(GloveboxRecord::Paper(other)) = &other
+                    && paper.hash != other.hash
+                {
+                    return Err(conflict(file));
+                }
                 copy_to(&from, &chosen, &besides(file, &paper.type_))?;
             }
-            let text = theirs.as_ref().map_or_else(|| Ok(mine.clone()), |theirs| both_in(&mine, theirs))?;
-            if theirs.as_ref() != Some(&text) {
-                replace(&chosen.join(file), text.as_bytes())?;
+            if theirs.is_none() {
+                // Preserve even an unreadable file byte for byte. A writer may have got there in the meantime.
+                if !is_created(&there, &mine)? {
+                    return Err(conflict(file));
+                }
+            } else if let (Some(here), Some(other)) = (here, other) {
+                let both = together(&other, &here);
+                if !same_records(&both, &other) {
+                    replace(&there, text_of(&both)?.as_bytes())?;
+                }
             }
         }
         for name in files_of(&from.join(INBOX)) {
@@ -310,7 +325,7 @@ fn file_of(root: &Path, paper: &Paper) -> PathBuf {
 /// The file of a deleted paper waits here, in case the owner takes it back.
 fn put_aside(root: &Path, file: &str) -> Done<Option<(PathBuf, PathBuf)>> {
     let (path, aside) = (root.join(file), root.join(REMOVED).join(file));
-    if crate::files::none_if_gone(crate::files::about(&path))?.is_none() {
+    if none_if_gone(about(&path))?.is_none() {
         return Ok(None);
     }
     if let Some(folder) = aside.parent() {
@@ -321,7 +336,7 @@ fn put_aside(root: &Path, file: &str) -> Done<Option<(PathBuf, PathBuf)>> {
 }
 fn bring_back(root: &Path, paper: &Paper) -> Done<()> {
     let (path, aside) = (file_of(root, paper), file_of(&root.join(REMOVED), paper));
-    if is_there(&path) || !is_there(&aside) {
+    if none_if_gone(about(&path))?.is_some() || none_if_gone(about(&aside))?.is_none() {
         return Ok(());
     }
     if let Some(folder) = path.parent() {
@@ -359,28 +374,23 @@ fn files_in(root: &Path) -> Done<Vec<String>> {
     }
     Ok(all)
 }
-/// The file of a paper. One that is there already is the same one.
+/// An original with the same name can be another receipt taken in the same second.
 fn copy_to(from: &Path, to: &Path, file: &str) -> Done<()> {
-    if is_there(&to.join(file)) {
-        return Ok(());
+    let path = to.join(file);
+    if let Some(content) = read_if_there(&from.join(file))?
+        && !is_created(&path, &content)?
+        && read(&path)? != content
+    {
+        return Err(conflict(file));
     }
-    match read_if_there(&from.join(file))? {
-        Some(content) => is_created(&to.join(file), &content).map(|_| ()),
-        None => Ok(()),
-    }
+    Ok(())
 }
 
-fn as_text(bytes: Vec<u8>) -> String {
-    String::from_utf8(bytes).unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into())
+fn conflict(file: &str) -> crate::Trouble {
+    format!("That folder already has a different file named {file}. Your cars are still in the old folder. Choose another folder.").into()
 }
-fn record_in(text: &str) -> Option<GloveboxRecord> {
-    serde_json::from_str(text).ok().and_then(parse_record)
-}
-/// What a file in the new folder has to hold after a move. If one of the two isn't a record, it stays as it is.
-fn both_in(mine: &str, theirs: &str) -> Done<String> {
-    let (Some(here), Some(there)) = (record_in(mine), record_in(theirs)) else { return Ok(theirs.into()) };
-    let both = together(&there, &here);
-    if same_records(&both, &there) { Ok(theirs.into()) } else { text_of(&both) }
+fn record_in(bytes: &[u8]) -> Option<GloveboxRecord> {
+    serde_json::from_slice(bytes).ok().and_then(parse_record)
 }
 
 /// Tells of every change, once for all that happen in one go.

@@ -76,7 +76,7 @@ pub fn read_json(path: &Path) -> Content {
         match read(path) {
             Err(trouble) if trouble.is_gone() => return Content::Gone,
             Ok(bytes) => {
-                if let Ok(json) = serde_json::from_str(&String::from_utf8_lossy(&bytes)) {
+                if let Ok(json) = serde_json::from_slice(&bytes) {
                     return Content::Json(json);
                 }
             }
