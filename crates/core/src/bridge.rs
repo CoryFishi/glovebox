@@ -116,7 +116,8 @@ pub const fn is_asked(module: &str, name: &str) -> bool {
     let mut at = 0;
     while at < asked.len() {
         let colon = at + module.len() - from;
-        if is_at(asked, at, module, from) && is_at(asked, colon, b"::", 0) && is_at(asked, colon + 2, name, 0) && is_at(asked, colon + 2 + name.len(), b",", 0) {
+        if is_at(asked, at, module, from) && is_at(asked, colon, b"::", 0) && is_at(asked, colon + 2, name, 0) && is_at(asked, colon + 2 + name.len(), b",", 0)
+        {
             return true;
         }
         while asked[at] != b',' {

@@ -41,11 +41,7 @@ impl Date {
                 let time = time.trim_end_matches('Z');
                 let time = chrono::NaiveTime::parse_from_str(time, "%H:%M:%S%.f").or_else(|_| chrono::NaiveTime::parse_from_str(time, "%H:%M")).ok()?;
                 let moment = day(front)?.and_time(time);
-                if is_utc {
-                    Some(Self(moment.and_utc().timestamp_millis()))
-                } else {
-                    host::from_local(moment).map(Self)
-                }
+                if is_utc { Some(Self(moment.and_utc().timestamp_millis())) } else { host::from_local(moment).map(Self) }
             }
         }
     }

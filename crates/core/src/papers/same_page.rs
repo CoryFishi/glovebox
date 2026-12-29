@@ -1,7 +1,10 @@
 //! Whether two photos show the same page. The next receipt of the same shop has the same words at the same places, so the
 //! long numbers decide: the day, the mileage, the number of the invoice.
 
-use crate::js::{num::number, text::len};
+use crate::js::{
+    num::{hypot, number},
+    text::len,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -181,7 +184,7 @@ fn overlaid(one: &[Placed], other: &[Placed], few: &HashMap<&str, usize>, many: 
     for keep in [0.75, 0.6, 0.5] {
         let off = |&(from, to): &Pair| {
             let (x, y) = map(from);
-            (x - to.0).hypot(2. * (y - to.1))
+            hypot(x - to.0, 2. * (y - to.1))
         };
         inside.clone_from(&pairs);
         inside.sort_by(|a, b| off(a).total_cmp(&off(b)));
