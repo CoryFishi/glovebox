@@ -21,6 +21,7 @@ mod plan;
 mod problems;
 mod prompts;
 mod reading;
+mod settling;
 mod showing;
 mod taking_back;
 mod vin;
