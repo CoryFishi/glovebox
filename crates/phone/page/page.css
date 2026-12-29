@@ -1,0 +1,366 @@
+/*
+ * The look of src/web/base.css, only larger: the phone is held at arm's length
+ * over a receipt. Every phone's browser has to know what is in here.
+ */
+
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 400;
+  font-display: swap;
+  src: url('barlow-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 500;
+  font-display: swap;
+  src: url('barlow-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 600;
+  font-display: swap;
+  src: url('barlow-600.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-weight: 600;
+  font-display: swap;
+  src: url('condensed-600.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light dark;
+  --bay: #dfe0de;
+  --line: #b7bab7;
+  --ink: #15171a;
+  --soft: #4f5459;
+  --side: 1.375rem;
+}
+
+/* Not with light-dark() as in base.css, because older iPhones don't know it. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bay: #16181b;
+    --line: #3b3f45;
+    --ink: #f1f2ef;
+    --soft: #a7acb1;
+  }
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  background: var(--bay);
+  color: var(--ink);
+  font: 400 1.125rem/1.4 Barlow, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: calc(1rem + env(safe-area-inset-top)) calc(var(--side) + env(safe-area-inset-right)) 0 calc(var(--side) + env(safe-area-inset-left));
+}
+
+.name,
+h1 {
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-weight: 600;
+}
+
+.name {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+h1 {
+  margin-top: 1.75rem;
+  font-size: min(3.75rem, 16.5vw);
+  line-height: 0.94;
+  letter-spacing: -0.005em;
+}
+
+#verdict {
+  margin-top: 1rem;
+  font-size: 1.5rem;
+  font-weight: 500;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.soft {
+  color: var(--soft);
+  text-wrap: pretty;
+}
+
+/* A check mark, once everything has arrived. */
+.done #verdict::before {
+  content: '';
+  display: inline-block;
+  width: 0.4em;
+  height: 0.75em;
+  margin: 0 0.55em 0.05em 0.15em;
+  border: solid;
+  border-width: 0 0.125em 0.125em 0;
+  transform: rotate(42deg);
+}
+
+/* Always room for two lines, so that the list doesn't jump when a photo arrives. */
+#advice {
+  min-height: 2.8em;
+  margin-top: 0.5rem;
+}
+
+#example {
+  flex: 1 1 8rem;
+  width: 100%;
+  min-height: 0;
+  max-height: 15rem;
+  margin: auto 0;
+  padding: 1.5rem 0;
+  fill: none;
+  stroke: var(--soft);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#example .corner {
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+
+#papers {
+  margin-top: 1.5rem;
+  list-style: none;
+}
+
+li {
+  position: relative;
+  display: flex;
+  gap: 1rem;
+  padding: 0.875rem 0;
+  border-top: 1px solid var(--line);
+}
+
+li > :last-child {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+}
+
+/* How much of it has gone out, on the line above it. */
+li::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--ink);
+  transform: scaleX(var(--sent, 0));
+  transform-origin: left;
+  transition: transform 160ms linear, opacity 400ms 200ms;
+}
+
+li:not([data-state='sending'])::before {
+  opacity: 0;
+}
+
+.picture {
+  position: relative;
+  flex: none;
+  width: 3.5rem;
+  height: 4.5rem;
+}
+
+.picture > svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--soft);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.picture > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0.25rem;
+}
+
+.text {
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.25;
+  text-wrap: pretty;
+}
+
+li .soft {
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.button {
+  display: block;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.5rem 1rem;
+  border: 1.5px solid var(--line);
+  border-radius: 0.375rem;
+  background: none;
+  color: inherit;
+  font: 600 1.25rem/1.15 Barlow, system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.button.main {
+  min-height: 4.5rem;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bay);
+  font-size: 1.5rem;
+}
+
+.button:active {
+  opacity: 0.7;
+}
+
+.quiet {
+  position: relative;
+  margin-top: 0.375rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 1.125rem/1.4 Barlow, system-ui, sans-serif;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+}
+
+/* A finger needs more room than the words take. */
+.quiet::after {
+  content: '';
+  position: absolute;
+  inset: -0.75rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Where a thumb gets to, however long the list is. */
+#buttons {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem calc(var(--side) + env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) calc(var(--side) + env(safe-area-inset-left));
+  background: var(--bay);
+}
+
+/* A small phone. */
+@media (max-height: 38rem) {
+  h1 {
+    margin-top: 1rem;
+    font-size: min(3rem, 16.5vw);
+  }
+
+  #verdict {
+    margin-top: 0.75rem;
+  }
+
+  #example {
+    display: none;
+  }
+
+  #papers {
+    margin-top: 1rem;
+  }
+
+  #buttons {
+    gap: 0.625rem;
+  }
+
+  .button {
+    min-height: 3.25rem;
+  }
+
+  .button.main {
+    min-height: 4rem;
+  }
+}
+
+/* A phone on its side, as it often thinks it is when somebody holds it flat over a receipt. */
+@media (max-height: 30rem) and (orientation: landscape) {
+  .name {
+    display: none;
+  }
+
+  h1 {
+    margin-top: 0;
+    font-size: 2rem;
+  }
+
+  #verdict {
+    margin-top: 0.375rem;
+    font-size: 1.25rem;
+  }
+
+  #advice {
+    min-height: 1.4em;
+    margin-top: 0.125rem;
+  }
+
+  #papers {
+    margin-top: 0.625rem;
+  }
+
+  #buttons {
+    grid-template-columns: 2fr 1fr;
+    padding-top: 0.5rem;
+  }
+
+  .button,
+  .button.main {
+    min-height: 3rem;
+    font-size: 1.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  li::before {
+    transition: none;
+  }
+}
