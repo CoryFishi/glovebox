@@ -13,10 +13,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { chromium, type JSHandle, type Page } from 'playwright-core';
 import { build } from 'vite';
-import { changed, newCar, newEntry, newNote, newPaper, only, type GloveboxRecord, type Paper } from '../src/core/records.ts';
+import { changed, filePath, newCar, newEntry, newNote, newPaper, only, type GloveboxRecord, type Paper } from '../src/core/records.ts';
 import { isReadOnly } from '../src/core/guard.ts';
 import type { Change } from '../src/core/versions.ts';
-import { addNote } from '../src/mcp/folder.ts';
 import type { DesktopShelf } from '../src/web/desktop-shelf.ts';
 import type { Desktop } from '../src/web/desktop.ts';
 import { follow, give, goTo, heading, isDrawn, openFirst, press, says, SLOW, soon } from './in-chrome.ts';
@@ -981,6 +980,11 @@ async function searchIn(page: Page) {
 }
 
 const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1);
+
+async function addNote(root: string, car: string, text: string): Promise<void> {
+  const note = newNote(car, text, 'claude');
+  await writeFile(join(root, ...filePath(note)), JSON.stringify(note), { flag: 'wx' });
+}
 
 async function write(root: string, ...records: GloveboxRecord[]): Promise<void> {
   for (const record of records) {

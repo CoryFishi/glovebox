@@ -1,3 +1,4 @@
+//! The tools for what the owner notices: from the first noise until it is over.
 use crate::inputs::{Effect::*, *};
 use serde_json::{Value, json};
 
@@ -10,15 +11,15 @@ pub fn tools() -> Vec<Value> {
             Adds,
             &["text"],
             json!({
-            "car": car(),
-            "text": described(words(2000), "What the owner said, in their own words and without your conclusions: what it is like, when it happens, what was tried"),
-            "since": described(day(), "The day they first noticed it, as 2026-12-27, 2026-12 or 2026. Ask for it, because what was done to the car shortly before can be the reason. Without it, the problem counts from today."),
-            "symptom": described(symptom(), "Leave it out if none fits"),
-            "places": described(places(), "Where in the car, if the owner knows. Not where you suspect it."),
-            "miles": miles(),
-            "km": km(),
-            "papers": papers(),
-            "owner_confirmed": owner_confirmed()
+                "car": car(),
+                "text": described(words(2000), "What the owner said, in their own words and without your conclusions: what it is like, when it happens, what was tried"),
+                "since": described(day(), "The day they first noticed it, as 2026-12-27, 2026-12 or 2026. Ask for it, because what was done to the car shortly before can be the reason. Without it, the problem counts from today."),
+                "symptom": described(symptom(), "Leave it out if none fits"),
+                "places": described(places(), "Where in the car, if the owner knows. Not where you suspect it."),
+                "miles": miles(),
+                "km": km(),
+                "papers": papers(),
+                "owner_confirmed": owner_confirmed()
             }),
         ),
         tool(
@@ -28,9 +29,9 @@ pub fn tools() -> Vec<Value> {
             Changes,
             &["problem", "causes"],
             json!({
-            "car": car(),
-            "problem": described(words(200), "The open problem, by its key or name"),
-            "causes": described(json!({"minItems":1,"maxItems":20,"type":"array","items":{"type":"string","minLength":1,"maxLength":200}}), "The causes that are fine, as the problem’s list of usual causes names them. If the owner’s words fit several, such as “the pads” for front and rear, ask which ones were checked.")
+                "car": car(),
+                "problem": described(words(200), "The open problem, by its key or name"),
+                "causes": described(json!({"minItems": 1, "maxItems": 20, "type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 200}}), "The causes that are fine, as the problem’s list of usual causes names them. If the owner’s words fit several, such as “the pads” for front and rear, ask which ones were checked.")
             }),
         ),
         tool(
@@ -40,11 +41,11 @@ pub fn tools() -> Vec<Value> {
             Changes,
             &["problem", "how", "on"],
             json!({
-            "car": car(),
-            "problem": described(words(200), "The open problem or service message, by its key or name"),
-            "how": described(json!({"type":"string","enum":["fixed","went_away"]}), "went_away if nobody did anything about it. Then it may come back."),
-            "on": described(day(), "Since when it is over, as 2026-12-27. The owner’s rough idea is good enough: for “since last week”, take the day a week ago."),
-            "text": described(words(500), "How it ended, in the owner’s words, if they said more than that")
+                "car": car(),
+                "problem": described(words(200), "The open problem or service message, by its key or name"),
+                "how": described(json!({"type": "string", "enum": ["fixed", "went_away"]}), "went_away if nobody did anything about it. Then it may come back."),
+                "on": described(day(), "Since when it is over, as 2026-12-27. The owner’s rough idea is good enough: for “since last week”, take the day a week ago."),
+                "text": described(words(500), "How it ended, in the owner’s words, if they said more than that")
             }),
         ),
     ]
@@ -76,7 +77,7 @@ pub fn log_problem(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
     let places = a.list("places");
     let confirmed = a.yes("owner_confirmed");
     check(now, Some(on), km, &[], &places, confirmed, None)?;
-    let behind = papers_for(a, &json!({"kind":"noticed","on":on,"odometer":km,"places":places}), now)?;
+    let behind = papers_for(a, &json!({"kind": "noticed", "on": on, "odometer": km, "places": places}), now)?;
     let id = a.get("symptom");
     let words = a.s("text");
     let known = open_noticed(&now.entries).into_iter().find(|e| {
@@ -101,7 +102,7 @@ pub fn log_problem(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
     }
     let symptom = id.and_then(symptom_of);
     let papers = keep_all(&behind, pen)?;
-    let entry = pen.add(Kind::Noticed, json!({"on":on,"odometer":km,"places":some(places),"symptom":id,"text":words,"papers":papers}))?;
+    let entry = pen.add(Kind::Noticed, json!({"on": on, "odometer": km, "places": some(places), "symptom": id, "text": words, "papers": papers}))?;
     let like = if symptom.is_some() || says_nothing(words) {
         vec![]
     } else {
@@ -179,7 +180,7 @@ pub fn rule_out(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
     let ruled = unique(ruled);
     let is_new = ruled.len() > len;
     if is_new {
-        pen.change(&entry, json!({"ruledOut":ruled}))?;
+        pen.change(&entry, json!({"ruledOut": ruled}))?;
     }
     Ok(Box::new(move |_, after| {
         Ok(paragraphs!(
@@ -211,7 +212,7 @@ pub fn close_problem(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
         .into());
     }
     if let Entry::Asked(m) = &entry {
-        pen.change(&entry, json!({"over":on}))?;
+        pen.change(&entry, json!({"over": on}))?;
         let jobs = m
             .codes
             .iter()
@@ -222,11 +223,11 @@ pub fn close_problem(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
         return Ok(Box::new(move |before, after| Ok(paragraphs!(changed_text(&entry, after), effect_text(before, after, after.units, &jobs)))));
     }
     let fixed = a.s("how") == "fixed";
-    let mut over = json!({"on":on,"how":if fixed{"fixed"}else{"went away"}});
+    let mut over = json!({"on": on, "how": if fixed{"fixed"}else{"went away"}});
     if let Some(s) = a.get("text") {
         over["text"] = s.into();
     }
-    pen.change(&entry, json!({"over":over}))?;
+    pen.change(&entry, json!({"over": over}))?;
     let driving = if let Entry::Noticed(n) = &entry { n.symptom.as_deref().and_then(symptom_of).and_then(|s| s.driving) } else { None };
     let way = if fixed {
         format!("If somebody worked on it, log that too: log_work, with {} in fixes.", key_of(entry.id()))

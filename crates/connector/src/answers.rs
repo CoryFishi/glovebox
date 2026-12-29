@@ -24,6 +24,7 @@ macro_rules! when {
         if $condition { String::from($value) } else { String::new() }
     };
 }
+/// Paragraphs, without the ones that have nothing to say.
 macro_rules! paragraphs {
  ($($part:expr),* $(,)?)=>{crate::answers::join([$(String::from($part)),*],"\n\n")};
 }
@@ -31,7 +32,7 @@ pub fn join(parts: impl IntoIterator<Item = String>, separator: &str) -> String 
     parts.into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(separator)
 }
 pub fn answer(text: String) -> Value {
-    json!({"content":[{"type":"text","text":text}]})
+    json!({"content": [{"type": "text", "text": text}]})
 }
 pub fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
@@ -48,6 +49,7 @@ pub fn list_of<T>(items: &[T], line: impl Fn(&T) -> String) -> Vec<String> {
     }
     lines
 }
+/// The entry as the log has it by now.
 pub fn line_of(entry: &Entry, now: &CarNow, units: Units) -> String {
     entry_line(now.entries.iter().find(|e| e.id() == entry.id()).unwrap_or(entry), now, units)
 }
@@ -60,10 +62,12 @@ pub fn saved_text(e: &Entry, after: &Found, behind: &[Behind]) -> String {
 pub fn changed_text(e: &Entry, after: &Found) -> String {
     format!("Saved. The log now says:\n- {}\n{}", line_of(e, after, after.units), keys_of(e))
 }
+/// 'Key: 20261227T103000Z-work (paper 20261227T102900Z-paper)'
 pub fn keys_of(e: &Entry) -> String {
     let papers = paper_keys(e);
     format!("Key: {}{}", key_of(e.id()), when!(!papers.is_empty(), format!(" ({papers})")))
 }
+/// Why nothing was saved, if the log has it already, and what to do about it.
 pub fn there_already(what: &str, e: &Entry, now: &Found, ways: &str) -> Trouble {
     format!("Nothing was saved, because {what}:\n- {} ({})\n{ways}", entry_line(e, now, now.units), about_entry(e, now)).into()
 }
@@ -164,6 +168,7 @@ fn has_moved(item: &Scheduled, before: &Care, after: &Care, units: Units) -> boo
     item_of(before, item.job.id)
         .is_none_or(|was| was.state != item.state || (was.every != item.every && when_text(was, before, units) != when_text(item, after, units)))
 }
+/// 'next in Aug 2027, or when the car asks (before: the car has asked since Dec 18, 2026)'
 fn job_change(id: &str, before: &Care, after: &Care, units: Units) -> String {
     let was = item_of(before, id);
     let Some(item) = item_of(after, id) else {

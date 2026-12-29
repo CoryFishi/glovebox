@@ -8,6 +8,7 @@ use glovebox_core::{
     words::listed,
 };
 
+/// Whether the app made this from a paper and the owner had no hand in it yet.
 /// If the owner wrote it and added the paper later, it is still theirs.
 pub fn is_from_app(entry: &Entry, now: &CarNow) -> bool {
     if entry.by() != Some(Writer::Owner) || entry.auto().is_none_or(|a| a.touched == Some(true)) {
@@ -22,21 +23,26 @@ pub fn is_from_app(entry: &Entry, now: &CarNow) -> bool {
 pub fn entries_from(p: &Paper, now: &CarNow) -> Vec<Entry> {
     now.entries.iter().filter(|e| papers_in(e).contains(&p.id)).cloned().collect()
 }
+/// '“invoice.pdf” (key 20261227T102900Z-paper)'
 pub fn called_in(p: &Paper) -> String {
     let key = key_of(&p.id);
     p.name.as_deref().filter(|s| !s.is_empty()).map_or_else(|| key.into(), |name| format!("“{}” (key {key})", without_vin(name)))
 }
+/// 'Dec 27, 2026', when a paper came in.
 pub fn came_on(p: &Paper) -> String {
     came_in(&p.id).map(|d| format_on(&day_of(d))).unwrap_or_default()
 }
+/// What wasn't clear on the paper, as the record calls it.
 pub fn unsure_of(e: &Entry) -> &[String] {
     e.auto().and_then(|a| a.unsure.as_deref()).unwrap_or_default()
 }
+/// The same in words: 'the mileage (left out)'.
 pub fn unclear_in(e: &Entry, fields: &[String]) -> Vec<String> {
     let entry = serde_json::json!(e);
     fields
         .iter()
         .map(|field| {
+            // What the app calls a field, in words.
             let name = match field.as_str() {
                 "on" => "the day",
                 "odometer" => "the mileage",
@@ -57,6 +63,7 @@ pub fn unclear_in(e: &Entry, fields: &[String]) -> Vec<String> {
         })
         .collect()
 }
+/// What to know about an entry apart from what it says: 'key 20261227T103000Z-work, paper 20261227T102900Z-paper, filled in by the app, not clear on its paper: the cost (left out)'
 pub fn about_entry(e: &Entry, now: &CarNow) -> String {
     let mut parts = vec![format!("key {}", key_of(e.id())), paper_keys(e)];
     if is_from_app(e, now) {
@@ -68,6 +75,7 @@ pub fn about_entry(e: &Entry, now: &CarNow) -> String {
     parts.retain(|s| !s.is_empty());
     parts.join(", ")
 }
+/// 'paper 20261227T102900Z-paper'
 pub fn paper_keys(e: &Entry) -> String {
     let keys = papers_in(e).iter().map(|id| key_of(id)).collect::<Vec<_>>();
     if keys.is_empty() {

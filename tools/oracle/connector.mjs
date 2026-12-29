@@ -1,19 +1,25 @@
 // Run from the checkout after cargo build --release -p glovebox-connector.
 // GLOVEBOX_MCP can name a different native build. All data comes from the demo and pretend receipts.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readFile, readdir, utimes } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { crc32, deflateSync } from 'node:zlib';
 import { demoRecords } from '../../src/core/demo.ts';
-import { grayOfPng } from '../../src/mcp/gray.ts';
+import { unzip } from '../../src/core/zip.ts';
 import { newFolder, paperOf, putIn, removeFolder, save, savePaper, keyOf } from '../../test/mcp-client.ts';
 import { xlsx } from '../../test/help.ts';
 
 const program = process.env.GLOVEBOX_MCP ?? resolve('target/release/glovebox-mcp' + (process.platform === 'win32' ? '.exe' : ''));
+// The last revision of the TypeScript connector. It imports ../core and ../../package.json.
+// In a shallow checkout, GLOVEBOX_MCP_SOURCE can point to the old src/mcp directory instead.
+const reference = 'fbeb8697f912473a979650ee273ea09bf207785f:src/mcp';
+const source = process.env.GLOVEBOX_MCP_SOURCE || undefined;
+let grayOfPng;
 const demo = await demoRecords(new Date('2026-12-27T12:00:00'));
 const loose = paperOf(demo.find(r => r.kind === 'car' && r.name.includes('Torrent')).id, { name: 'manual.txt' });
 const roots = await Promise.all([newFolder(), newFolder()]);
@@ -56,7 +62,7 @@ function start(command, args) {
 // Compare real timestamps by shape. Keep demo keys unchanged and give each new key a
 // stable name wherever it appears again, including in paths and links between entries.
 const keyPattern = /\d{8}T\d{6}Z-[a-z-]+/g;
-const known = new Set([...demo, loose].map(keyOf));
+const known = new Set([...demo, loose].map(keyOf).concat('20261201T000000Z-note'));
 const names = roots.map(() => new Map());
 function normal(value, side) {
   if (typeof value === 'string') {
@@ -126,7 +132,11 @@ async function files(root) {
     if (!item.isFile()) continue;
     const path = join(item.parentPath, item.name);
     const bytes = await readFile(path);
-    result[relative(root, path)] = path.endsWith('.json') ? JSON.parse(bytes) : bytes.toString('base64');
+    let content = bytes.toString('base64');
+    if (path.endsWith('.json')) {
+      try { content = JSON.parse(bytes); } catch { /* Compare a damaged record byte for byte. */ }
+    }
+    result[relative(root, path)] = content;
   }
   return result;
 }
@@ -231,15 +241,26 @@ async function exercise(servers, inbox) {
     await call(name);
     await call(name, { car: '20', surprise: true });
     await call(name, Object.fromEntries(Object.keys(schema.properties).map(k => [k, null])));
+    await call(name, Object.fromEntries(Object.entries(schema.properties).map(([key, rule]) => {
+      if (rule.type === 'array') return [key, [{}, 42]];
+      if (rule.type === 'object') return [key, { currency: false, amount: '1.00' }];
+      if (rule.type === 'integer' || rule.type === 'number') return [key, -1.5];
+      return [key, rule.maxLength ? '🚗'.repeat(Math.floor(rule.maxLength / 2) + 1) : 'odd'];
+    })));
     if (name === 'list_cars') await ask('tools/call', { name, arguments: false });
   }
   const car = 'torrent', on = '2026-12-26';
   await call('get_car', { car: 'Torr' });
+  await call('get_car', { car: 'Missing car' });
   await call('get_car', { car: 'civic' });
   await call('get_log', { car, search: 'air filter', limit: 2 });
   await call('get_log', { car, kind: 'problem', since: '2026' });
   await call('get_log', { car, limit: 1.5 });
   await call('get_log', { car, limit: 1e20 });
+  await call('get_log', { car, limit: 0 });
+  await call('get_log', { car, limit: 201 });
+  await call('get_log', { car, limit: 0.1 });
+  await call('get_log', { car, search: '🚗'.repeat(201) });
   await call('get_care_plan', { car });
   await call('get_care_plan', { car: 'civic', job: 'oil' });
   await call('get_check_up', { car, include_raw: true });
@@ -247,6 +268,8 @@ async function exercise(servers, inbox) {
   await call('compare_check_ups', { car, older: 4, newer: 1 });
   await call('compare_check_ups', { car, older: 1, newer: 1 });
   await call('find_symptoms', { car, words: 'Squeals when braking' });
+  await call('find_symptoms', { car: 'civic', words: 'battery light' });
+  await call('find_symptoms', { car, words: 'nothing like this' });
   await call('get_parts', { car });
   await call('get_parts', { car, part: 'oil filter' });
   await call('get_parts', { car: 'civic', part: 'brake pads' });
@@ -264,6 +287,10 @@ async function exercise(servers, inbox) {
   await call('log_service_message', { car, shows: ['Check engine light'] });
   await call('describe_car', { car, use: 'hard' });
   await call('plan_job', { car, job: 'oil', decision: 'own_interval', every_miles: 5000 });
+  await call('plan_job', { car, job: 'oil', decision: 'not_needed' });
+  await call('undo', { key: 'plan' });
+  await call('describe_car', { car, engine: 'unknown' });
+  await call('describe_car', { car, on_the_road_since: '2007-12' });
   await call('add_to_shopping_list', { car, part: 'engine oil', job: 'oil' });
   await call('add_to_shopping_list', { car, part: 'Engine oil' });
   await call('add_to_do', { car, text: 'Clean windows', due_on: '2031' });
@@ -286,17 +313,32 @@ async function exercise(servers, inbox) {
   for (const paper of ['scan.pdf', 'history.txt', 'receipt.jpg', 'gone.txt']) await call('get_papers', { car, paper, page: 2 });
   await call('get_papers', { paper: keyOf(loose) });
   await call('change_paper', { paper: keyOf(loose), kept: true });
-  await call('change_paper', { paper: keyOf(loose), car: 'civic' });
   await call('change_paper', { paper: 'warranty.txt', car, kept: true });
   await call('log_work', { car, on: '2026-12-13', title: 'New tires', papers: ['log.csv'] });
+  await call('change_paper', { paper: keyOf(loose), car: 'civic' });
+  await call('get_papers', { car: 'civic', paper: 'manual.txt' });
+  await call('undo', { key: keyOf(loose) });
   await call('delete_entry', { car, key: 'history.txt' });
   await call('undo', { key: 'history.txt' });
   await call('get_papers', { car });
   await call('get_log', { car });
+  for (const root of roots) await writeFile(join(root, loose.car, '20261201T000000Z-note.json'), '{broken');
+  await call('list_cars');
+  await call('get_car', { car });
+  if (pictures < 22 || !pixels) failures.push('Missing picture coverage');
   for (const { name } of tools) if (!exercised.has(name)) failures.push('No successful call to ' + name);
 }
 
+const directory = source ?? await mkdtemp(resolve('src/connector-oracle-'));
 try {
+  if (!source) {
+    const archive = execFileSync('git', ['archive', '--format=zip', reference], { windowsHide: true });
+    for (const [file, bytes] of await unzip(archive)) {
+      assert.match(file, /^[a-z.-]+\.ts$/);
+      await writeFile(join(directory, file), bytes, { flag: 'wx' });
+    }
+  }
+  ({ grayOfPng } = await import(pathToFileURL(join(directory, 'gray.ts'))));
   const inbox = await receipts();
   for (const root of roots) {
     await save(root, demo);
@@ -307,7 +349,7 @@ try {
       await utimes(await putIn(root, name, bytes), date, date);
     }
   }
-  const servers = [start(process.execPath, ['src/mcp/server.ts', roots[0]]), start(program, [roots[1]])];
+  const servers = [start(process.execPath, [join(directory, 'server.ts'), roots[0]]), start(program, [roots[1]])];
   try {
     await exercise(servers, inbox);
   } finally {
@@ -319,5 +361,6 @@ try {
   for (const failure of failures) console.error(failure);
   if (failures.length) process.exitCode = 1;
 } finally {
+  if (!source) await rm(directory, { recursive: true, force: true });
   await Promise.all(roots.map(removeFolder));
 }

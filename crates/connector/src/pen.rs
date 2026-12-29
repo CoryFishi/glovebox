@@ -99,6 +99,7 @@ impl Pen<'_> {
         }
         Ok(after)
     }
+    /// Puts a file from the inbox away without making a paper from it.
     pub fn drop_file(&mut self, name: &str) -> Done<()> {
         let from = format!("{INBOX}/{name}");
         let to = move_file(self.root, &from, &aside_of(&from))?;

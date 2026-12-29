@@ -1,3 +1,4 @@
+//! The tool for papers that need no entry or are with the wrong car.
 use crate::inputs::{Effect::*, *};
 use serde_json::{Value, json};
 
@@ -9,10 +10,10 @@ pub fn tools() -> Vec<Value> {
         Changes,
         &["paper"],
         json!({
-        "paper": described(words(1000), "The key of the paper, or the name of a file in the inbox"),
-        "car": described(json!({"type":"string"}), "The car it is about, by its name or a part of it. If the paper is with another car, it moves."),
-        "kept": described(json!({"type":"boolean"}), "true: it needs no entry. false: it waits for one again."),
-        "owner_confirmed": owner_confirmed()
+            "paper": described(words(1000), "The key of the paper, or the name of a file in the inbox"),
+            "car": described(json!({"type": "string"}), "The car it is about, by its name or a part of it. If the paper is with another car, it moves."),
+            "kept": described(json!({"type": "boolean"}), "true: it needs no entry. false: it waits for one again."),
+            "owner_confirmed": owner_confirmed()
         }),
     )]
 }
@@ -26,7 +27,6 @@ use crate::{
     garage::{Found, Tell, say},
     papers::{Meant, Taken, about_in, key_of_page, keys_at, known_by, meant_by, open_in, take},
     pen::Pen,
-    pending::{going_along, left_behind, open_there, work_lost},
     settling::{reopen, settled_text},
 };
 use glovebox_core::{
@@ -35,6 +35,7 @@ use glovebox_core::{
     now::CarNow,
     papers::{
         file_paper::{all_places, open_again},
+        moving::{going_along, left_behind, open_there, work_lost},
         stack::stack_of,
         twins::{Read, twin_of},
     },
@@ -140,7 +141,7 @@ fn keep_page(p: &Same<Paper>, page: usize, kept: bool, now: &Found, pen: &mut Pe
 }
 fn move_paper(p: &Same<Paper>, kept: Option<bool>, confirmed: bool, now: &Found, pen: &mut Pen) -> Done<Tell> {
     let old = now.cars_now(&p.car)?;
-    let along = going_along(p, &old)?;
+    let along = going_along(p, &old.papers, &old.entries);
     expect_movable(&along.papers, &along.entries, &old, now)?;
     if !confirmed {
         for e in &along.entries {
@@ -174,9 +175,15 @@ fn move_paper(p: &Same<Paper>, kept: Option<bool>, confirmed: bool, now: &Found,
     moved.reverse();
     let mut others = old.entries.iter().filter(|e| !along.entries.contains(e) && !along.left.contains(e)).cloned().collect::<Vec<_>>();
     for stay in &stays {
-        others.push(pen.change(&stay.entry, stay.changes.clone())?);
+        // No papers left means the field goes away, as do the details only those papers supplied.
+        let mut changes = stay.changes.clone();
+        changes.entry("papers").or_insert(Value::Null);
+        for field in &stay.removed {
+            changes.insert((*field).to_owned(), Value::Null);
+        }
+        others.push(pen.change(&stay.entry, Value::Object(changes))?);
     }
-    let settled = reopen(&work_lost(&along, &stays)?, &others, &old, pen)?;
+    let settled = reopen(&work_lost(&along, &stays), &others, &old, pen)?;
     for one in &along.papers {
         pen.remove(one.clone().into())?;
     }

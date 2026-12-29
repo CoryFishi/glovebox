@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,9 +8,14 @@ import { filePath, INBOX, newPaper, type GloveboxRecord, type Paper } from '../s
 
 /** A Glovebox folder of its own, and the real server on it. The tests talk to it the way Claude does. */
 
-/** The published one-file server can be tested the same way as the source. */
-const server = process.env.GLOVEBOX_MCP ?? 'src/mcp/server.ts';
-const node = process.env.GLOVEBOX_NODE ?? process.execPath;
+/** Build once for all connections in this test file, unless it is testing a finished program. */
+let server = process.env.GLOVEBOX_MCP;
+function buildConnector(): string {
+  const hidden = { windowsHide: true, encoding: 'utf8' } as const;
+  execFileSync('cargo', ['build', '--quiet', '--jobs', '6', '-p', 'glovebox-connector'], { ...hidden, stdio: 'inherit' });
+  const target: string = JSON.parse(execFileSync('cargo', ['metadata', '--format-version=1', '--no-deps'], hidden)).target_directory;
+  return join(target, 'debug', process.platform === 'win32' ? 'glovebox-mcp.exe' : 'glovebox-mcp');
+}
 
 export interface Answer {
   text: string;
@@ -27,8 +33,8 @@ export interface Connector {
 /** `name` is what the program calls itself. */
 export async function connectTo(root: string, name = 'glovebox-test'): Promise<Connector> {
   const client = new Client({ name, version: '1.0.0' });
-  const start = /\.(mjs|ts)$/i.test(server) ? { command: node, args: [server, root] } : { command: server, args: [root] };
-  await client.connect(new StdioClientTransport({ ...start, stderr: 'inherit' }));
+  server ??= buildConnector();
+  await client.connect(new StdioClientTransport({ command: server, args: [root], stderr: 'inherit' }));
   return {
     client,
     async call(name, input = {}) {

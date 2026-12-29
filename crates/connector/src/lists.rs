@@ -1,3 +1,4 @@
+//! The tools for the to-do list and for notes.
 use crate::inputs::{Effect::*, *};
 use serde_json::{Value, json};
 
@@ -10,13 +11,13 @@ pub fn tools() -> Vec<Value> {
             Adds,
             &["text"],
             json!({
-            "car": car(),
-            "text": described(words(500), "What there is to do, short enough for a list"),
-            "job": described(job(), "If it is one of the known jobs"),
-            "due_on": described(day(), "By when, as 2026-12-27, 2026-12 or 2026"),
-            "due_miles": described(json!({"type":"number","minimum":0,"maximum":2000000}), "What the odometer will show when it is due, in miles. Not how many miles from now."),
-            "due_km": described(json!({"type":"number","minimum":0,"maximum":2000000}), "The same in kilometers, instead of miles"),
-            "papers": papers()
+                "car": car(),
+                "text": described(words(500), "What there is to do, short enough for a list"),
+                "job": described(job(), "If it is one of the known jobs"),
+                "due_on": described(day(), "By when, as 2026-12-27, 2026-12 or 2026"),
+                "due_miles": described(json!({"type": "number", "minimum": 0, "maximum": 2000000}), "What the odometer will show when it is due, in miles. Not how many miles from now."),
+                "due_km": described(json!({"type": "number", "minimum": 0, "maximum": 2000000}), "The same in kilometers, instead of miles"),
+                "papers": papers()
             }),
         ),
         tool(
@@ -26,9 +27,9 @@ pub fn tools() -> Vec<Value> {
             Changes,
             &["to_do"],
             json!({
-            "car": car(),
-            "to_do": described(words(500), "The to-do, by its key or a few of its words"),
-            "on": described(day(), "The day it was done, as 2026-12-27. Without it, today counts.")
+                "car": car(),
+                "to_do": described(words(500), "The to-do, by its key or a few of its words"),
+                "on": described(day(), "The day it was done, as 2026-12-27. Without it, today counts.")
             }),
         ),
         tool(
@@ -38,9 +39,9 @@ pub fn tools() -> Vec<Value> {
             Adds,
             &["text"],
             json!({
-            "car": car(),
-            "text": described(words(2000), "Clear enough to be understood in a year. Say how sure it is if it is a conclusion."),
-            "papers": papers()
+                "car": car(),
+                "text": described(words(2000), "Clear enough to be understood in a year. Say how sure it is if it is a conclusion."),
+                "papers": papers()
             }),
         ),
     ]
@@ -63,9 +64,9 @@ use glovebox_core::{
 };
 use glovebox_files::Done;
 pub fn add_note(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
-    let behind = papers_for(a, &json!({"kind":"note"}), now)?;
+    let behind = papers_for(a, &json!({"kind": "note"}), now)?;
     let papers = keep_all(&behind, pen)?;
-    let entry = pen.add(Kind::Note, json!({"text":a.s("text"),"papers":papers}))?;
+    let entry = pen.add(Kind::Note, json!({"text": a.s("text"), "papers": papers}))?;
     Ok(Box::new(move |_, after| Ok(saved_text(&entry, after, &behind))))
 }
 pub fn add_to_do(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
@@ -75,7 +76,7 @@ pub fn add_to_do(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
     let known = only::<Todo>(&now.entries)
         .into_iter()
         .find(|t| t.done.is_none() && [text::trim(&t.text), &first_line(Some(&t.text))].iter().any(|s| s.to_lowercase() == words.to_lowercase()));
-    let behind = papers_for(a, &json!({"kind":"to-do","text":words,"job":job}), now)?;
+    let behind = papers_for(a, &json!({"kind": "to-do", "text": words, "job": job}), now)?;
     if let Some(t) = known {
         return Ok(Box::new(move |_, after| {
             Ok(paragraphs!(
@@ -85,7 +86,7 @@ pub fn add_to_do(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
         }));
     }
     let papers = keep_all(&behind, pen)?;
-    let entry = pen.add(Kind::ToDo, json!({"text":words,"job":job,"due":due,"papers":papers}))?;
+    let entry = pen.add(Kind::ToDo, json!({"text": words, "job": job, "due": due, "papers": papers}))?;
     let planned = job
         .filter(|id| is_planned(id, now))
         .map(|id| format!("The care plan counts “{}” by itself too, so it can come up twice.", lower(job_of(id).map_or(words, |j| j.name))))
@@ -100,7 +101,7 @@ pub fn finish_to_do(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
     let todo = pick(a.s("to_do"), &todos, |one| in_one_line(one.text().unwrap_or_default()), "open to-do")?;
     let done = a.get("on").unwrap_or(&now.care.today).to_owned();
     check(now, Some(&done), None, &[], &[], false, None)?;
-    pen.change(&todo, json!({"done":done}))?;
+    pen.change(&todo, json!({"done": done}))?;
     Ok(Box::new(move |before, after| Ok(paragraphs!(changed_text(&todo, after), effect_text(before, after, after.units, &[]), unlogged(&todo, &done, after)))))
 }
 /// Ticking it off doesn't tell the plan that the job was done.

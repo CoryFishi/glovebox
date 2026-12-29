@@ -1,3 +1,4 @@
+//! The tools for what comes from the pump and from the odometer.
 use crate::inputs::{Effect::*, *};
 use serde_json::{Value, json};
 
@@ -10,17 +11,17 @@ pub fn tools() -> Vec<Value> {
             Adds,
             &["full"],
             json!({
-            "car": car(),
-            "on": described(day(), "The day, as 2026-12-27. Without it, today counts."),
-            "gallons": described(json!({"type":"number","exclusiveMinimum":0,"maximum":200}), "US gallons"),
-            "liters": described(json!({"type":"number","exclusiveMinimum":0,"maximum":700}), "The same in liters, instead of gallons"),
-            "full": described(json!({"type":"boolean"}), "Whether the tank was filled to the top. No receipt says that, so ask, once for all of them. false if nobody knows."),
-            "miles": miles(),
-            "km": km(),
-            "cost": described(cost(), "The total, not the price of one gallon or liter"),
-            "text": described(words(500), "Anything else, such as the station or the kind of fuel"),
-            "papers": papers(),
-            "owner_confirmed": owner_confirmed()
+                "car": car(),
+                "on": described(day(), "The day, as 2026-12-27. Without it, today counts."),
+                "gallons": described(json!({"type": "number", "exclusiveMinimum": 0, "maximum": 200}), "US gallons"),
+                "liters": described(json!({"type": "number", "exclusiveMinimum": 0, "maximum": 700}), "The same in liters, instead of gallons"),
+                "full": described(json!({"type": "boolean"}), "Whether the tank was filled to the top. No receipt says that, so ask, once for all of them. false if nobody knows."),
+                "miles": miles(),
+                "km": km(),
+                "cost": described(cost(), "The total, not the price of one gallon or liter"),
+                "text": described(words(500), "Anything else, such as the station or the kind of fuel"),
+                "papers": papers(),
+                "owner_confirmed": owner_confirmed()
             }),
         ),
         tool(
@@ -30,12 +31,12 @@ pub fn tools() -> Vec<Value> {
             Adds,
             &[],
             json!({
-            "car": car(),
-            "miles": miles(),
-            "km": km(),
-            "on": described(day(), "The day it was read, as 2026-12-27. Without it, today counts."),
-            "papers": papers(),
-            "owner_confirmed": owner_confirmed()
+                "car": car(),
+                "miles": miles(),
+                "km": km(),
+                "on": described(day(), "The day it was read, as 2026-12-27. Without it, today counts."),
+                "papers": papers(),
+                "owner_confirmed": owner_confirmed()
             }),
         ),
     ]
@@ -65,7 +66,7 @@ pub fn log_fuel(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
     let liters = a.liters_of()?.ok_or("Give how much fuel it was, in gallons or in liters.")?;
     let confirmed = a.yes("owner_confirmed");
     check(now, Some(on), km, &[], &[], confirmed, None)?;
-    let behind = papers_for(a, &json!({"kind":"fuel","on":on,"odometer":km,"cost":a.0["cost"]}), now)?;
+    let behind = papers_for(a, &json!({"kind": "fuel", "on": on, "odometer": km, "cost": a.0["cost"]}), now)?;
     if !confirmed {
         if let Some(e) = twin_from(&behind, on, now, Kind::Fuel) {
             return Err(same_paper(&e, now));
@@ -80,8 +81,10 @@ pub fn log_fuel(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
         }
     }
     let papers = keep_all(&behind, pen)?;
-    let entry =
-        pen.add(Kind::Fuel, json!({"on":on,"odometer":km,"liters":liters,"full":a.yes("full"),"cost":a.0["cost"],"text":a.get("text"),"papers":papers}))?;
+    let entry = pen.add(
+        Kind::Fuel,
+        json!({"on": on, "odometer": km, "liters": liters, "full": a.yes("full"), "cost": a.0["cost"], "text": a.get("text"), "papers": papers}),
+    )?;
     Ok(Box::new(move |before, after| {
         Ok(paragraphs!(saved_text(&entry, after, &behind), economy_text(before, &entry, after.units), effect_text(before, after, after.units, &[])))
     }))
@@ -120,11 +123,11 @@ pub fn log_mileage(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
     let on = a.get("on").unwrap_or(&now.care.today);
     let km = a.km_of("")?.ok_or("Give what the odometer shows, in miles or in km.")?;
     check(now, Some(on), Some(km), &[], &[], a.yes("owner_confirmed"), None)?;
-    let behind = papers_for(a, &json!({"kind":"mileage","on":on,"odometer":km}), now)?;
+    let behind = papers_for(a, &json!({"kind": "mileage", "on": on, "odometer": km}), now)?;
     if behind.is_empty() && now.care.mileage.stands.iter().any(|s| s.on == on && (s.km - km).abs() < 1.) {
         return say(format!("The log already has {} on {}, so nothing was saved.", format_distance(km, now.units), format_on(on)));
     }
     let papers = keep_all(&behind, pen)?;
-    let entry = pen.add(Kind::Mileage, json!({"on":on,"odometer":km,"papers":papers}))?;
+    let entry = pen.add(Kind::Mileage, json!({"on": on, "odometer": km, "papers": papers}))?;
     Ok(Box::new(move |before, after| Ok(paragraphs!(saved_text(&entry, after, &behind), effect_text(before, after, after.units, &[])))))
 }

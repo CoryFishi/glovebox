@@ -1,5 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { version } from '../../package.json';
+import about from '../../package.json' with { type: 'json' };
 import { CarError, type Link } from '../core/elm.ts';
 import type { Desktop, Device } from './desktop.ts';
 
@@ -60,7 +60,7 @@ export function desktopApp(): Desktop {
   }
 
   return Object.freeze<Desktop>({
-    version,
+    version: about.version,
     records: {
       load: () => ask('records.load'),
       save: (changes) => ask('records.save', changes),

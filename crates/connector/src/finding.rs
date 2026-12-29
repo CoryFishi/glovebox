@@ -14,10 +14,12 @@ pub fn with_some<T: Clone>(typed: &str, items: &[T], name: impl Fn(&T) -> String
     let words = items.iter().map(name).enumerate().collect::<Vec<_>>();
     rank(typed, &words, |(_, s)| vec![(s.as_str(), 1.)]).into_iter().map(|(i, _)| items[i].clone()).collect()
 }
+/// Only the items with all of these words.
 pub fn with_every<T: Clone>(typed: &str, items: &[T], name: impl Fn(&T) -> String) -> Vec<T> {
     let words = re!(r"\s+").split(typed);
     items.iter().filter(|item| words.iter().all(|word| !with_some(word, std::slice::from_ref(*item), &name).is_empty())).cloned().collect()
 }
+/// The items that a few words stand for.
 pub fn meant<T: Clone>(typed: &str, items: &[T], name: impl Fn(&T) -> String) -> Vec<T> {
     let same: Vec<_> = items.iter().filter(|one| name(one).to_lowercase() == text::trim(typed).to_lowercase()).cloned().collect();
     if !same.is_empty() {
@@ -27,9 +29,11 @@ pub fn meant<T: Clone>(typed: &str, items: &[T], name: impl Fn(&T) -> String) ->
     let all = with_every(typed, items, &name);
     if all.is_empty() { with_some(typed, items, name) } else { all }
 }
+/// What the tools call an entry: its id without the car.
 pub fn key_of(id: &str) -> &str {
     id.split_once('/').map_or(id, |(_, key)| key)
 }
+/// The one entry that a key or words from its name stand for. `what` is what the list holds: 'open problem'.
 pub fn pick(wanted: &str, entries: &[Entry], name: impl Fn(&Entry) -> String, what: &str) -> Done<Entry> {
     let list = |entries: &[Entry]| entries.iter().map(|e| format!("“{}” (key {})", name(e), key_of(e.id()))).collect::<Vec<_>>().join(", ");
     if let Some(e) = entries.iter().find(|e| [key_of(e.id()), e.id()].contains(&text::trim(wanted))) {
@@ -51,6 +55,7 @@ pub fn empty_text(root: &Path) -> String {
         root.display()
     )
 }
+/// `wanted` may be missing if there is only one car.
 pub fn car_named(wanted: Option<&str>, cars: &[Same<CarRecord>], root: &Path) -> Done<Same<CarRecord>> {
     let names = |cars: &[Same<CarRecord>]| {
         cars.iter()

@@ -192,7 +192,7 @@ pub struct Stays {
     pub entry: Entry,
     pub changes: serde_json::Map<String, Value>,
     #[serde(skip)]
-    removed: Vec<&'static str>,
+    pub removed: Vec<&'static str>,
 }
 impl Stays {
     fn changed(&self) -> Answer<Entry> {

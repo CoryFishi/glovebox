@@ -1,3 +1,4 @@
+//! The tools that only look things up.
 use crate::inputs::{Effect::*, *};
 use serde_json::{Value, json};
 
@@ -18,7 +19,7 @@ pub fn tools() -> Vec<Value> {
             Looks,
             &[],
             json!({
-            "car": car()
+                "car": car()
             }),
         ),
         tool(
@@ -28,11 +29,11 @@ pub fn tools() -> Vec<Value> {
             Looks,
             &[],
             json!({
-            "car": car(),
-            "kind": described(json!({"type":"string","enum":["work","problem","service_message","fuel","mileage","to_do","note","check_up"]}), "Only this kind. work: service and repairs. problem: what the owner noticed. service_message: the car’s own display asked for service. to_do: reminders, open and done."),
-            "search": described(words(200), "One or a few words that the entry has to have, such as a part, a job, a shop or a noise. Endings and small typos don’t matter."),
-            "since": described(day(), "Only from this day on, as 2026-12-27, 2026-12 or 2026."),
-            "limit": json!({"default":30,"type":"integer","minimum":1,"maximum":200})
+                "car": car(),
+                "kind": described(json!({"type": "string", "enum": ["work", "problem", "service_message", "fuel", "mileage", "to_do", "note", "check_up"]}), "Only this kind. work: service and repairs. problem: what the owner noticed. service_message: the car’s own display asked for service. to_do: reminders, open and done."),
+                "search": described(words(200), "One or a few words that the entry has to have, such as a part, a job, a shop or a noise. Endings and small typos don’t matter."),
+                "since": described(day(), "Only from this day on, as 2026-12-27, 2026-12 or 2026."),
+                "limit": json!({"default": 30, "type": "integer", "minimum": 1, "maximum": 200})
             }),
         ),
         tool(
@@ -42,8 +43,8 @@ pub fn tools() -> Vec<Value> {
             Looks,
             &[],
             json!({
-            "car": car(),
-            "job": described(job(), "Only this job, in full")
+                "car": car(),
+                "job": described(job(), "Only this job, in full")
             }),
         ),
         tool(
@@ -53,8 +54,8 @@ pub fn tools() -> Vec<Value> {
             Looks,
             &["words"],
             json!({
-            "car": car(),
-            "words": described(words(300), "What the owner hears, sees, smells or feels, in a few of their own words. Or the id of a symptom, for that one in full.")
+                "car": car(),
+                "words": described(words(300), "What the owner hears, sees, smells or feels, in a few of their own words. Or the id of a symptom, for that one in full.")
             }),
         ),
         tool(
@@ -64,9 +65,9 @@ pub fn tools() -> Vec<Value> {
             Looks,
             &[],
             json!({
-            "car": car(),
-            "number": described(json!({"default":1,"type":"integer","minimum":1,"maximum":9007199254740991_i64}), "1 is the newest, 2 the one before it, and so on, as numbered in the table of get_car"),
-            "include_raw": described(json!({"default":false,"type":"boolean"}), "Adds the raw conversation with the car")
+                "car": car(),
+                "number": described(json!({"default": 1, "type": "integer", "minimum": 1, "maximum": 9007199254740991_i64}), "1 is the newest, 2 the one before it, and so on, as numbered in the table of get_car"),
+                "include_raw": described(json!({"default": false, "type": "boolean"}), "Adds the raw conversation with the car")
             }),
         ),
         tool(
@@ -76,9 +77,9 @@ pub fn tools() -> Vec<Value> {
             Looks,
             &["newer", "older"],
             json!({
-            "car": car(),
-            "newer": described(json!({"type":"integer","minimum":1,"maximum":9007199254740991_i64}), "Its number, with 1 for the newest"),
-            "older": described(json!({"type":"integer","minimum":1,"maximum":9007199254740991_i64}), "The number of the one to compare it with")
+                "car": car(),
+                "newer": described(json!({"type": "integer", "minimum": 1, "maximum": 9007199254740991_i64}), "Its number, with 1 for the newest"),
+                "older": described(json!({"type": "integer", "minimum": 1, "maximum": 9007199254740991_i64}), "The number of the one to compare it with")
             }),
         ),
     ]
@@ -231,6 +232,7 @@ fn car_line(now: &CarNow, units: Units) -> String {
         ". ",
     )
 }
+/// What the tools that change something ask for. Everything else has its key in get_log.
 fn keys_text(entries: &[Entry]) -> String {
     let problems = bullets("Open problems:", open_noticed(entries).iter().map(|e| format!("“{}”: {}", name_of(e), key_of(&e.id))));
     let todos = bullets("Open to-dos:", only::<Todo>(entries).iter().filter(|e| e.done.is_none()).map(|e| format!("{}: {}", quoted(&e.text), key_of(&e.id))));
@@ -241,6 +243,7 @@ fn log_text(now: &Found, args: &Args) -> Done<String> {
     if !search.is_empty() && says_nothing(search) {
         return Err(format!("“{search}” has no word in it that tells entries apart. Search for a part, a job, a shop or a noise.").into());
     }
+    // Record kinds have the names of the first version. These say to Claude what they are.
     let kind = match args.s("kind") {
         "problem" => "noticed",
         "service_message" => "asked",

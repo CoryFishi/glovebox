@@ -32,6 +32,7 @@ pub fn symptom_text(s: &Symptom, now: &Found, entry: Option<&Same<NoticedEntry>>
         "Done lately. If this is new, look first at what was touched then."
     };
     let near = near_to(&s.causes.iter().filter_map(|c| c.place.map(str::to_owned)).collect::<Vec<_>>(), &now.looks);
+    // The same thing noticed before, and work close to where it can come from. Newest first.
     let related = now
         .entries
         .iter()
@@ -72,6 +73,7 @@ pub fn first_steps_text(s: &Symptom, entry: &Same<NoticedEntry>, now: &Found) ->
 fn driving_text(s: &Symptom) -> String {
     s.driving.map(|d| format!("Driving: {}", d.text)).unwrap_or_default()
 }
+/// What it can still be, and how to find out.
 pub fn causes_left_text(s: &Symptom, ruled: &[String], now: &Found) -> String {
     let causes = causes_left(s, ruled, &now.looks);
     if causes.is_empty() {
@@ -86,6 +88,7 @@ pub fn causes_left_text(s: &Symptom, ruled: &[String], now: &Found) -> String {
     };
     format!("{title}:\n{}", causes_text(&causes, &now.looks))
 }
+/// Where it can come from.
 fn places_for(s: &Symptom, now: &Found, e: Option<&Same<NoticedEntry>>) -> Vec<String> {
     let mut places = e.map(|n| places_in(&n.clone().into())).unwrap_or_default();
     places.extend(causes_for(s, &now.looks).into_iter().filter_map(|c| c.place));

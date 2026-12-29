@@ -1,3 +1,4 @@
+//! The tools for parts: which one fits, where to get it, and the shopping list.
 use crate::inputs::{Effect::*, *};
 use serde_json::{Value, json};
 
@@ -10,8 +11,8 @@ pub fn tools() -> Vec<Value> {
             Looks,
             &[],
             json!({
-            "car": car(),
-            "part": described(words(200), "Only this part: its name, its number or whatever the owner calls it, such as “oil filter”")
+                "car": car(),
+                "part": described(words(200), "Only this part: its name, its number or whatever the owner calls it, such as “oil filter”")
             }),
         ),
         tool(
@@ -21,10 +22,10 @@ pub fn tools() -> Vec<Value> {
             Adds,
             &["part"],
             json!({
-            "car": car(),
-            "part": described(words(100), "Its name as in get_parts, or what the owner calls it"),
-            "fits": described(words(200), "What the store has to be asked for, such as “WIX 51040”, instead of what Glovebox would add. Only if the owner wants this one, or if get_parts doesn’t know what fits and you found it in a source you can name to them."),
-            "job": described(job(), "The job it is for, if there is one")
+                "car": car(),
+                "part": described(words(100), "Its name as in get_parts, or what the owner calls it"),
+                "fits": described(words(200), "What the store has to be asked for, such as “WIX 51040”, instead of what Glovebox would add. Only if the owner wants this one, or if get_parts doesn’t know what fits and you found it in a source you can name to them."),
+                "job": described(job(), "The job it is for, if there is one")
             }),
         ),
     ]
@@ -79,7 +80,7 @@ pub fn add_part(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
     } else {
         item.text.clone()
     };
-    let entry = pen.add(Kind::ToDo, json!({"text":text,"job":item.job,"buy":buy}))?;
+    let entry = pen.add(Kind::ToDo, json!({"text": text, "job": item.job, "buy": buy}))?;
     Ok(Box::new(move |before, after| Ok(paragraphs!(saved_text(&entry, after, &[]), effect_text(before, after, after.units, &[])))))
 }
 /// One of the parts Glovebox knows, if the words can only mean that one. Otherwise they stand on the list as they are.
@@ -116,6 +117,7 @@ fn meant_by(words: &str, now: &Found) -> Done<Wanted> {
     }
     Ok(Wanted::Supply(s))
 }
+/// 'Ticked off on the shopping list: oil filter and engine oil.'
 pub fn bought_text(items: &[Same<Todo>], now: &Found) -> String {
     let care = Known::from(&now.care);
     when!(

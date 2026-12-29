@@ -27,8 +27,7 @@ pub fn without_vins(value: &mut Value) {
 }
 #[test]
 fn words_and_not_keys() {
-    let mut v =
-        serde_json::json!({"over":{"text":"1FAKE234567890123"},"id":"1FAKE234567890123","buy":{"fits":"1FAKE234567890123"},"codes":["B","1FAKE234567890123"]});
+    let mut v = serde_json::json!({"over": {"text": "1FAKE234567890123"}, "id": "1FAKE234567890123", "buy": {"fits": "1FAKE234567890123"}, "codes": ["B", "1FAKE234567890123"]});
     without_vins(&mut v);
     assert_eq!(v["id"], "1FAKE234567890123");
     assert_ne!(v["over"]["text"], v["id"]);

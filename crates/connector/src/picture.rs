@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 pub struct Picture {
     pub image: Value,
+    /// Whether it was drawn again for this, in shades of gray.
     pub is_gray: bool,
 }
 
@@ -25,7 +26,7 @@ pub fn picture_of(file: &[u8], kind: &str, most: usize, turned: usize) -> Option
     let by = (turned % 360 + head.turned) % 360;
     // Nothing here can redraw a WebP, and one that is a bit long or lies on its side is better than none.
     let fine = if kind == "image/webp" { longest <= LONGEST } else { longest <= most && by == 0 };
-    let picture = |bytes: &[u8], mime: &str, is_gray| Picture { image: json!({"type":"image","data":STANDARD.encode(bytes),"mimeType":mime}), is_gray };
+    let picture = |bytes: &[u8], mime: &str, is_gray| Picture { image: json!({"type": "image", "data": STANDARD.encode(bytes), "mimeType": mime}), is_gray };
     if head.whole && fine && file.len() <= LARGEST {
         return Some(picture(file, kind, false));
     }
@@ -65,16 +66,19 @@ pub fn scans_in(mut file: &[u8]) -> Vec<&[u8]> {
     }
     scans
 }
+/// What a picture says about itself before it begins.
 struct Head {
     width: usize,
     height: usize,
     turned: usize,
     /// A conversation with half a picture in it can come to a stop.
+    /// Whether the file goes on to its end. A conversation with half a picture in it can come to a stop.
     whole: bool,
 }
 fn bytes<const N: usize>(file: &[u8], at: usize) -> Option<[u8; N]> {
     file.get(at..)?.get(..N)?.try_into().ok()
 }
+/// `None` if it is damaged, or of a kind that Claude can't see. One of those in a conversation can stop all of it.
 fn head_of(file: &[u8], kind: &str) -> Option<Head> {
     match kind {
         "image/png" => Some(Head {

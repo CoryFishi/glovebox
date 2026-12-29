@@ -15,7 +15,6 @@ mod moving;
 mod papers;
 mod parts;
 mod pen;
-mod pending;
 mod picture;
 mod plan;
 mod problems;
@@ -59,7 +58,7 @@ fn params(method: &str, p: Option<&Value>) -> Result<(), String> {
         let actual = inputs::kind(value);
         if actual != if expected == "record" { "object" } else { expected } {
             issues.push(
-                json!({"expected":expected,"code":"invalid_type","path":path,"message":format!("Invalid input: expected {expected}, received {actual}")}),
+                json!({"expected": expected, "code": "invalid_type", "path": path, "message": format!("Invalid input: expected {expected}, received {actual}")}),
             );
         }
     };
@@ -118,10 +117,10 @@ fn params(method: &str, p: Option<&Value>) -> Result<(), String> {
     if issues.is_empty() { Ok(()) } else { Err(serde_json::to_string_pretty(&issues).unwrap_or_default()) }
 }
 fn failed(text: String) -> Value {
-    json!({"content":[{"type":"text","text":text}],"isError":true})
+    json!({"content": [{"type": "text", "text": text}], "isError": true})
 }
 fn reply(id: &Value, result: Value) -> Value {
-    json!({"jsonrpc":"2.0","id":id,"result":result})
+    json!({"jsonrpc": "2.0", "id": id, "result": result})
 }
 fn valid_id(id: &Value) -> bool {
     id.is_string() || id.as_f64().is_some_and(|n| n.fract() == 0. && n.abs() <= 9007199254740991.)
@@ -142,7 +141,7 @@ fn request(line: &[u8], client: &mut String, workers: &mut Workers) -> Option<Va
     {
         return None;
     }
-    let error = |code: i32, message: &str| Some(json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}}));
+    let error = |code: i32, message: &str| Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}));
     let p = &message["params"];
     if matches!(method, "initialize" | "ping" | "tools/call" | "tools/list" | "prompts/get" | "prompts/list")
         && p["task"].is_object()
@@ -160,11 +159,11 @@ fn request(line: &[u8], client: &mut String, workers: &mut Workers) -> Option<Va
         "initialize" => {
             *client = p["clientInfo"]["name"].as_str().unwrap_or_default().into();
             let version = p["protocolVersion"].as_str().filter(|v| VERSIONS.contains(v)).unwrap_or(VERSIONS[0]);
-            json!({"protocolVersion":version,"capabilities":{"tools":{"listChanged":true},"prompts":{"listChanged":true}},"serverInfo":{"name":"glovebox","version":env!("CARGO_PKG_VERSION")},"instructions":INSTRUCTIONS})
+            json!({"protocolVersion": version, "capabilities": {"tools": {"listChanged": true}, "prompts": {"listChanged": true}}, "serverInfo": {"name": "glovebox", "version": env!("CARGO_PKG_VERSION")}, "instructions": INSTRUCTIONS})
         }
         "ping" => empty,
-        "tools/list" => json!({"tools":*TOOLS}),
-        "prompts/list" => json!({"prompts":prompts::list()}),
+        "tools/list" => json!({"tools": *TOOLS}),
+        "prompts/list" => json!({"prompts": prompts::list()}),
         "prompts/get" => match prompts::get(name, args["car"].as_str()) {
             Some(prompt) => prompt,
             None => return error(-32602, &format!("MCP error -32602: Prompt {name} not found")),
@@ -345,7 +344,7 @@ mod tests {
         }
         assert!(workers.writer.is_none() && workers.readers.iter().all(Option::is_none));
         let ping = br#"{"jsonrpc":"2.0","id":"still here","method":"ping"}"#;
-        assert_eq!(request(ping, &mut client, &mut workers), Some(json!({"jsonrpc":"2.0","id":"still here","result":{}})));
+        assert_eq!(request(ping, &mut client, &mut workers), Some(json!({"jsonrpc": "2.0", "id": "still here", "result": {}})));
     }
 
     #[test]
