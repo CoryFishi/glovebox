@@ -22,12 +22,22 @@ pub enum Units {
 fn region_of(locale: &str) -> Option<String> {
     let mut parts = locale.split(['-', '_']);
     let language = parts.next()?.to_lowercase();
+    let script = parts.clone().next().filter(|part| part.len() == 4);
     let named = parts.take_while(|part| part.len() > 1).find(|part| {
         (part.len() == 2 && part.bytes().all(|sign| sign.is_ascii_alphabetic())) || (part.len() == 3 && part.bytes().all(|sign| sign.is_ascii_digit()))
     });
     // Where most people live who speak it. Only for the countries that count below.
     let usual = || LANGUAGES.iter().find(|(_, languages)| languages.split(' ').any(|one| one == language)).map(|(region, _)| (*region).to_owned());
-    named.map(str::to_uppercase).or_else(usual)
+    match named {
+        Some("840") => Some("US".into()),
+        Some(region) => Some(region.to_uppercase()),
+        None if language == "und" && script.is_some() => match script.unwrap_or_default().to_lowercase().as_str() {
+            "latn" | "cher" => Some("US".into()),
+            "deva" => Some("IN".into()),
+            _ => None,
+        },
+        None => usual(),
+    }
 }
 const LANGUAGES: &[(&str, &str)] = &[
     ("ZA", "af nr ss st tn ts ve xh zu"),
@@ -41,7 +51,7 @@ const LANGUAGES: &[(&str, &str)] = &[
     ("DK", "da"),
     ("DE", "de"),
     ("GR", "el"),
-    ("US", "en ik nv und"),
+    ("US", "chr en haw ik nv und"),
     ("EE", "et ie"),
     ("FI", "fi"),
     ("NL", "fy li nl"),
@@ -181,6 +191,7 @@ pub fn format_day(at: &str) -> String {
         || "Invalid Date".into(),
         |at| {
             let (year, month, day) = at.local_day();
+            let year = if year > 0 { year } else { 1 - year };
             format!("{} {day}, {year}", month_name(month))
         },
     )
@@ -311,6 +322,8 @@ pub fn format_money(money: &Money) -> String {
         0
     } else if THREE_CENTS.contains(&code.as_str()) {
         3
+    } else if matches!(code.as_str(), "CLF" | "UYW") {
+        4
     } else {
         2
     };
@@ -335,7 +348,7 @@ fn grouped_as_written(value: f64, digits: u8) -> String {
 }
 const NO_CENTS: &[&str] = &[
     "AFN", "ALL", "BIF", "CLP", "COP", "DJF", "GNF", "HUF", "IDR", "IQD", "IRR", "ISK", "JPY", "KMF", "KPW", "KRW", "LAK", "LBP", "MGA", "MMK", "PKR", "PYG",
-    "RWF", "SLL", "SOS", "SYP", "UGX", "VND", "VUV", "XAF", "XOF", "XPF", "YER",
+    "RWF", "SLL", "SOS", "SYP", "UGX", "UYI", "VND", "VUV", "XAF", "XOF", "XPF", "YER",
 ];
 const THREE_CENTS: &[&str] = &["BHD", "JOD", "KWD", "LYD", "OMR", "TND"];
 /// What stands for a currency, and whether there is a gap between it and the number
@@ -412,4 +425,38 @@ bridge! {
     "formatVolume" => |given| say(format_volume(given.get(0)?, given.get(1)?)),
     "formatEconomy" => |given| say(format_economy(given.get(0)?, given.get(1)?)),
     "formatMoney" => |given| say(format_money(&given.get(0)?)),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn money_keeps_the_currency_precision() {
+        assert_eq!(format_money(&Money::new(1.005, "CLF")), "CLF\u{a0}1.0050");
+        assert_eq!(format_money(&Money::new(17.555, "UYW")), "UYW\u{a0}17.5550");
+        assert_eq!(format_money(&Money::new(17.555, "UYI")), "UYI\u{a0}18");
+    }
+
+    #[test]
+    fn groups_the_written_number_even_when_it_is_large() {
+        assert_eq!(format_money(&Money::new(1e21, "USD")), "$1,000,000,000,000,000,000,000");
+        assert_eq!(format_reading("v", 1000000000000000100., "V", Units::Us), "1,000,000,000,000,000,100.0 V");
+        assert_eq!(format_money(&Money::new(1000000000000000.1, "USD")), "$1,000,000,000,000,000.10");
+    }
+
+    #[test]
+    fn no_gas_used() {
+        assert_eq!(format_economy(0., Units::Us), "∞ mpg");
+        assert_eq!(format_economy(f64::NEG_INFINITY, Units::Metric), "-∞ L/100 km");
+    }
+
+    #[test]
+    fn units_follow_the_region_and_script() {
+        for locale in ["haw", "chr", "en-840", "und-Latn"] {
+            assert_eq!(units_for(locale), Units::Us);
+        }
+        assert_eq!(units_for("und-Arab"), Units::Metric);
+        assert_eq!(currency_for("und-Deva"), "INR");
+    }
 }

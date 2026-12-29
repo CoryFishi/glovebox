@@ -59,7 +59,31 @@ pub fn parse_int(text: &str) -> f64 {
 
 /// `value.toLocaleString('en-US')` with exactly so many decimals: '118,900.0'
 pub fn grouped(value: f64, digits: u8) -> String {
-    let fixed = to_fixed(value, digits);
+    if value.is_infinite() {
+        return if value.is_sign_negative() { "-∞" } else { "∞" }.into();
+    }
+    if value.is_nan() {
+        return "NaN".into();
+    }
+    let written = Num(value).to_string();
+    let mut fixed = if let Some((mantissa, power)) = written.split_once("e+") {
+        // The exponent counts from the first digit, before the decimal point.
+        let mut whole = mantissa.replace('.', "");
+        let places = power.parse::<usize>().unwrap_or_default() + 1;
+        whole.extend(std::iter::repeat_n('0', places.saturating_sub(whole.trim_start_matches('-').len())));
+        whole
+    } else if written.contains("e-") || written.split_once('.').is_some_and(|(_, tail)| tail.len() > digits as usize) {
+        to_fixed(value, digits)
+    } else {
+        written
+    };
+    if digits > 0 {
+        if !fixed.contains('.') {
+            fixed.push('.');
+        }
+        let places = fixed.split_once('.').map_or(0, |(_, tail)| tail.len());
+        fixed.extend(std::iter::repeat_n('0', digits as usize - places));
+    }
     let (sign, rest) = fixed.strip_prefix('-').map_or(("", fixed.as_str()), |rest| ("-", rest));
     let (whole, decimals) = rest.split_once('.').map_or((rest, None), |(whole, decimals)| (whole, Some(decimals)));
     let mut out = String::from(sign);
