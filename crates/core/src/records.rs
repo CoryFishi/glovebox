@@ -1053,6 +1053,22 @@ fn changing_a_record_with_a_bad_time_fails() {
     assert_eq!(call("changed", &mut args), Some(Err("Invalid time value".into())));
 }
 
+#[test]
+fn inherited_names_do_not_count_as_new_fields() {
+    let car = serde_json::json!({"id":"blue","at":"2026-01-01T00:00:00.000Z","version":1,"kind":"car","name":"Blue","vinEnd":null,"constructor":1,"toString":2,"future":null});
+    assert_eq!(serde_json::to_value(parse_record(car.clone())).ok(), Some(car.clone()));
+    let mut args = crate::bridge::Given::new(vec![car]);
+    assert_eq!(call("unknownIn", &mut args), Some(Ok(serde_json::json!({"future":null}))));
+}
+
+#[test]
+fn a_number_on_its_own_can_also_be_a_date() {
+    assert_eq!(came_in("0"), Date::parse("2000-01-01T00:00"));
+    assert_eq!(came_in("1"), Date::parse("2001-01-01T00:00"));
+    assert_eq!(came_in("13"), None);
+    assert_eq!(came_in("99"), Date::parse("1999-01-01T00:00"));
+}
+
 /// `None` if it isn't a record. What a newer Glovebox has added to one stays in it, because the next change here would take it
 /// out of the file.
 pub fn parse_record(json: Value) -> Option<GloveboxRecord> {
@@ -1239,7 +1255,13 @@ bridge! {
     "besides" => |given| say(besides(&given.get::<String>(0)?, &given.get::<String>(1)?)),
     "isRecordFile" => |given| say(is_record_file(&given.get::<String>(0)?)),
     "parseRecord" => |given| say(parse_record(given.get(0)?)),
-    "unknownIn" => |given| say(unknown_in(&given.get(0)?)),
+    "unknownIn" => |given| {
+        // The page asks whether a name is known, including inherited names. The record itself keeps every field.
+        let mut fields = unknown_in(&given.get(0)?).clone();
+        fields.retain(|name, _| !matches!(name.as_str(), "constructor" | "toString" | "toLocaleString" | "valueOf" | "isPrototypeOf" |
+            "propertyIsEnumerable" | "hasOwnProperty" | "__proto__" | "__defineGetter__" | "__defineSetter__" | "__lookupGetter__" | "__lookupSetter__"));
+        say(fields)
+    },
     "merge" => |given| say(merge(given.get(0)?, given.get(1)?)),
     "isReal" => |given| say(is_real(&given.get(0)?)),
     "ownerOf" => |given| say(owner_of(given.get::<Option<String>>(0)?.as_deref(), &given.get(1)?, &given.get::<Vec<_>>(2)?)),

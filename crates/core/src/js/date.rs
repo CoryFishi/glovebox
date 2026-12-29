@@ -24,6 +24,18 @@ impl Date {
     /// `new Date(text)` for the forms Glovebox writes: '2026-12-27', '2026-12-27T10:30:00Z' and the same with parts of a
     /// second or another time zone. A time without a zone is local.
     pub fn parse(text: &str) -> Option<Self> {
+        // A short number alone is a month or a year, at local midnight.
+        if text.len() < 4 && text.bytes().all(|byte| byte.is_ascii_digit()) {
+            let (year, month) = match text.parse::<i32>().ok()? {
+                0 => (2000, 1),
+                m @ 1..=12 => (2001, m as u32),
+                13..=31 => return None,
+                y @ 32..=49 => (2000 + y, 1),
+                y @ 50..=99 => (1900 + y, 1),
+                y => (y, 1),
+            };
+            return host::from_local(NaiveDate::from_ymd_opt(year, month, 1)?.and_hms_opt(0, 0, 0)?).map(Self);
+        }
         if let Ok(moment) = DateTime::parse_from_rfc3339(text) {
             return (moment.nanosecond() < 1_000_000_000).then(|| Self(moment.timestamp_millis()));
         }
