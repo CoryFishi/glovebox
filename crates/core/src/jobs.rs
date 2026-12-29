@@ -97,11 +97,38 @@ pub fn job_of(id: &str) -> Option<&'static Job> {
 impl<'de> Deserialize<'de> for Job {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
+        struct GivenStep {
+            text: String,
+            place: Option<String>,
+        }
+        #[derive(Deserialize)]
         struct ById {
             id: String,
+            places: Option<Vec<String>>,
+            steps: Option<Vec<GivenStep>>,
+            careful: Option<Vec<String>>,
+            signs: Option<Vec<String>>,
         }
-        let id = ById::deserialize(d)?.id;
-        job_of(&id).cloned().ok_or_else(|| serde::de::Error::custom(format!("Unknown job {id}")))
+        let given = ById::deserialize(d)?;
+        let mut job = job_of(&given.id).cloned().ok_or_else(|| serde::de::Error::custom(format!("Unknown job {}", given.id)))?;
+        // A care plan already has the steps and warnings for this particular car.
+        if let Some(own) = given.places {
+            job.places.to_mut().retain(|p| own.iter().any(|v| v == p));
+        }
+        if let Some(own) = given.signs {
+            job.signs.to_mut().retain(|p| own.iter().any(|v| v == p));
+        }
+        if let Some(own) = given.careful {
+            job.careful = Cow::Owned(own.into_iter().map(Cow::Owned).collect());
+        }
+        if let Some(own) = given.steps {
+            job.steps = Cow::Owned(
+                own.into_iter()
+                    .map(|s| Step { text: Cow::Owned(s.text), place: job.steps.iter().filter_map(|s| s.place).find(|p| Some(*p) == s.place.as_deref()) })
+                    .collect(),
+            );
+        }
+        Ok(job)
     }
 }
 fn applies(job: &Job, car: &Kind) -> bool {
