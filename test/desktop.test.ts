@@ -33,8 +33,11 @@ const civic = newCar('2026 Honda Civic Hybrid', new Date('2026-12-02T12:00:00Z')
 /** Whoever is working on this computer can name a script here that keeps the windows off the screen. */
 const ASIDE = process.env.GLOVEBOX_ASIDE ? ['-r', process.env.GLOVEBOX_ASIDE] : [];
 
-/** Nothing here looks at the 3D cars, and without a graphics card they take longer to draw than everything else together. */
-const FLAT = SLOW > 1 ? ['--disable-3d-apis'] : [];
+/**
+ * Nothing here looks at the 3D cars, and without a graphics card they take longer to draw than everything else together.
+ * Only both of these keep the app from drawing them. It doesn't listen to `--disable-3d-apis`.
+ */
+const FLAT = SLOW > 1 ? ['--disable-gpu', '--disable-software-rasterizer'] : [];
 
 /** Nothing of a test belongs in somebody's Recycle Bin. It lands in the folder "Bin" next to the cars instead. */
 const BIN = `
@@ -616,10 +619,12 @@ describe('the desktop app', () => {
       await page.getByRole('link', { name: /^Oil and filter changed/ }).click();
       await isDrawn(page);
     };
+    const move = async () => {
+      await press(page, 'It’s for the Torrent');
+      await says(page, 'Moved to the Torrent.');
+    };
     await look();
-    await press(page, 'It’s for the Torrent');
-    await says(page, 'Moved to the Torrent.');
-    await look();
+    await move();
     const original = await readFile('test/papers/dealer-civic.pdf');
     const whose = async () => Object.entries(await contentOf(cars)).filter(([, content]) => content.equals(original)).map(([path]) => timeless(path));
     await soon(async () => assert.deepEqual(await whose(), [`.removed/${civic.id}/paper.pdf`, `${torrent.id}/paper.pdf`]));
@@ -627,6 +632,8 @@ describe('the desktop app', () => {
     await soon(async () => assert.deepEqual(await whose(), [`.removed/${torrent.id}/paper.pdf`, `${civic.id}/paper.pdf`]));
     assert.deepEqual(namesIn(await contentOf(cars)).filter((path) => !path.startsWith('.removed')), namesIn(before));
     await goTo(page, '#/papers');
+    await look();
+    await move();
     await look();
   });
 
@@ -682,13 +689,7 @@ describe('the desktop app', () => {
     await here.app.evaluate(({ session }, copy) => void session.defaultSession.on('will-download', (_, item) => item.setSavePath(copy)), copy);
     await goTo(here.page, '#/data');
     await press(here.page, 'Save a copy');
-    const content = await here.app.evaluate(async ({ session }, copy) => {
-      void session;
-      const { existsSync } = process.getBuiltinModule('node:fs');
-      for (let tries = 0; !existsSync(copy) && tries < 200; tries += 1) await new Promise((next) => setTimeout(next, 25));
-      return existsSync(copy);
-    }, copy);
-    assert.ok(content, 'The copy never got to the disk.');
+    await soon(async () => void (await readFile(copy)));
 
     await using there = await open();
     await goTo(there.page, '#/data');

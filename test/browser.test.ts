@@ -60,6 +60,7 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
     const page = await visit();
     await addCar(page, TORRENT);
     await checkUp(page);
+    await carIs(page, TORRENT, '1 thing needs a look');
     await follow(page, 'Add a car');
     await addCar(page, CIVIC);
     await checkUp(page, { car: someCar() });
@@ -268,6 +269,7 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
     const page = await visit({ picture: true });
     await addCar(page, TORRENT);
     await checkUp(page);
+    await carIs(page, TORRENT, '1 thing needs a look');
     await follow(page, 'Add a car');
     await addCar(page, CIVIC);
     await follow(page, 'Glovebox');
