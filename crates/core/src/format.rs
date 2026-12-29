@@ -20,14 +20,24 @@ pub enum Units {
 
 /// The country a language setting such as 'en-US' or 'de' is for.
 fn region_of(locale: &str) -> Option<String> {
-    let mut parts = locale.split(['-', '_']);
+    let mut parts = locale.split(['-', '_']).peekable();
     let language = parts.next()?.to_lowercase();
+    let script = parts.next_if(|part| part.len() == 4).map(str::to_lowercase);
     let named = parts.take_while(|part| part.len() > 1).find(|part| {
         (part.len() == 2 && part.bytes().all(|sign| sign.is_ascii_alphabetic())) || (part.len() == 3 && part.bytes().all(|sign| sign.is_ascii_digit()))
     });
     // Where most people live who speak it. Only for the countries that count below.
     let usual = || LANGUAGES.iter().find(|(_, languages)| languages.split(' ').any(|one| one == language)).map(|(region, _)| (*region).to_owned());
-    named.map(str::to_uppercase).or_else(usual)
+    // The letters say it for some that are written in several.
+    let lettered = || match (language.as_str(), script.as_deref()?) {
+        ("pa", "arab") => Some("PK".to_owned()),
+        ("pi" | "sd", "deva") => Some("IN".to_owned()),
+        ("pi", "mymr") => Some("MM".to_owned()),
+        ("pi", "sinh") => Some("LK".to_owned()),
+        ("pi", "thai") => Some("TH".to_owned()),
+        _ => None,
+    };
+    named.map(str::to_uppercase).or_else(lettered).or_else(usual)
 }
 const LANGUAGES: &[(&str, &str)] = &[
     ("ZA", "af nr ss st tn ts ve xh zu"),

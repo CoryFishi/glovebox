@@ -10,8 +10,8 @@ import { placesOf } from '../core/places.ts';
 import { READINGS } from '../core/readings.ts';
 import { changed, ownerOf, recordId, type CarRecord, type CheckUp } from '../core/records.ts';
 import { scroller, topOfWords } from './Bay.tsx';
-import { chooseAdapter, connect, hasBluetooth } from './bluetooth.ts';
-import { desktop } from './desktop.ts';
+import { chooseAdapter, connect, hasBluetooth, type Adapter } from './bluetooth.ts';
+import { desktop, type Device } from './desktop.ts';
 import { NEW_ISSUE } from './links.ts';
 import { Check, CopyButton, type Say } from './parts.tsx';
 import { goInstead } from './route.ts';
@@ -57,7 +57,7 @@ interface Props {
 export function CheckUpRun({ now: { car, looks }, cars, demo, shelf, say, onDone }: Props) {
   const [phase, setPhase] = useState<Phase>({ is: 'ready' });
   const [asked, setAsked] = useState<Asked | null>(null);
-  const adapter = useRef<BluetoothDevice | null>(null);
+  const adapter = useRef<Adapter | null>(null);
   const abort = useRef<AbortController | null>(null);
   const search = useRef<Promise<unknown>>(Promise.resolve());
   const stop = () => {
@@ -351,7 +351,7 @@ function Running({ title, car, stage, asked, onCancel }: { title: Title; car: Ca
 
 /** The desktop app has no list of its own for Bluetooth devices, so this is it. */
 function Adapters({ title, everything, onEverything }: { title: Title; everything: boolean; onEverything: () => void }) {
-  const [devices, setDevices] = useState<{ id: string; name: string }[]>([]);
+  const [devices, setDevices] = useState<Device[]>([]);
   useEffect(() => desktop?.bluetooth.onDevices(setDevices), []);
   return (
     <section className="page">

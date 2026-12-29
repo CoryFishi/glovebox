@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Send receipts to Glovebox</title>
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#dfe0de" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#16181b" media="(prefers-color-scheme: dark)" />
+    <!-- A mileage or an invoice number is not a phone number. -->
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="page.css" />
+    <script type="module" src="page.js"></script>
+  </head>
+  <body>
+    <main>
+      <p class="name">Glovebox</p>
+      <h1>Send receipts</h1>
+      <div id="summary" role="status">
+        <p id="verdict"></p>
+        <p id="advice" class="soft"></p>
+      </div>
+      <!-- How a photo has to look: the whole page, and nothing cut off. -->
+      <svg id="example" viewBox="0 0 160 200" aria-hidden="true">
+        <path class="corner" d="M4 28V4h24M132 4h24v24M156 172v24h-24M28 196H4v-24" />
+        <path class="sheet" d="M36 26h88v138l-11 8-11-8-11 8-11-8-11 8-11-8-11 8-11-8z" />
+        <path class="line" d="M50 46h34M50 66h60M50 80h60M50 94h42M50 118h28M94 118h16M50 136h28M94 136h16" />
+      </svg>
+      <ul id="papers"></ul>
+      <noscript>This page needs JavaScript. Turn it on in your browser’s settings.</noscript>
+    </main>
+    <footer id="buttons">
+      <button type="button" id="photo" class="button main">Take a photo</button>
+      <button type="button" id="files" class="button">Choose files</button>
+    </footer>
+    <!-- With these types an iPhone sends its photos as JPEG and not as HEIC. -->
+    <input type="file" id="camera" accept="image/jpeg,image/png" capture="environment" hidden />
+    <input type="file" id="chooser" accept="image/jpeg,image/png,application/pdf" multiple hidden />
+    <template id="paper">
+      <li>
+        <div class="picture">
+          <svg viewBox="0 0 56 72" aria-hidden="true"><path d="M6 5h30l14 14v48H6zM36 5v14h14M15 34h26M15 43h26M15 52h16" /></svg>
+          <canvas width="168" height="216" aria-hidden="true" hidden></canvas>
+        </div>
+        <div>
+          <p class="text" aria-live="polite"></p>
+          <p class="soft"></p>
+          <button type="button" class="quiet" hidden>Send again</button>
+        </div>
+      </li>
+    </template>
+  </body>
+</html>

@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { chmod, copyFile, cp, mkdir, mkdtemp, readdir, readFile, rename, rm, truncate, writeFile } from 'node:fs/promises';
 import { request, type IncomingMessage } from 'node:http';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -12,14 +11,15 @@ import { promisify } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { _electron, type ElectronApplication, type JSHandle, type Page } from 'playwright-core';
+import { chromium, type JSHandle, type Page } from 'playwright-core';
 import { build } from 'vite';
-import { buildApp } from '../desktop/build.ts';
 import { changed, newCar, newEntry, newNote, newPaper, only, type GloveboxRecord, type Paper } from '../src/core/records.ts';
+import { isReadOnly } from '../src/core/guard.ts';
 import type { Change } from '../src/core/versions.ts';
 import { addNote } from '../src/mcp/folder.ts';
 import type { DesktopShelf } from '../src/web/desktop-shelf.ts';
-import { give, goTo, heading, isDrawn, openFirst, press, says, SLOW, soon } from './in-chrome.ts';
+import type { Desktop } from '../src/web/desktop.ts';
+import { follow, give, goTo, heading, isDrawn, openFirst, press, says, SLOW, soon } from './in-chrome.ts';
 
 /**
  * The finished desktop app, always with a data folder of its own. Most of it
@@ -30,43 +30,51 @@ import { give, goTo, heading, isDrawn, openFirst, press, says, SLOW, soon } from
 const torrent = newCar('2008 Pontiac Torrent', new Date('2026-12-01T12:00:00Z'));
 const civic = newCar('2026 Honda Civic Hybrid', new Date('2026-12-02T12:00:00Z'));
 
-/** Whoever is working on this computer can name a script here that keeps the windows off the screen. */
-const ASIDE = process.env.GLOVEBOX_ASIDE ? ['-r', process.env.GLOVEBOX_ASIDE] : [];
+declare global {
+  interface Window {
+    /** On the empty page: what the page gets from the app. */
+    glovebox: Desktop;
+    __TAURI_INTERNALS__: { invoke: (command: string, given: unknown, how?: unknown) => Promise<unknown> };
+  }
+}
 
-/**
- * Nothing here looks at the 3D cars, and without a graphics card they take longer to draw than everything else together.
- * Only both of these keep the app from drawing them. It doesn't listen to `--disable-3d-apis`.
- */
-const FLAT = SLOW > 1 ? ['--disable-gpu', '--disable-software-rasterizer'] : [];
+const PAGE = 'http://tauri.localhost/';
+const BUILT = join('target', 'debug');
 
-/** Nothing of a test belongs in somebody's Recycle Bin. It lands in the folder "Bin" next to the cars instead. */
-const BIN = `
-  const { app, shell } = require('electron');
-  const { mkdirSync, renameSync } = require('node:fs');
-  const { basename, join } = require('node:path');
-  shell.trashItem = async (path) => {
-    const bin = join(app.getPath('userData'), 'Bin');
-    mkdirSync(bin, { recursive: true });
-    renameSync(path, join(bin, basename(path)));
-  };
-`;
+/** Whoever is working on this computer can name a program here that starts another one where nobody sees its windows. */
+const ASIDE = process.env.GLOVEBOX_ASIDE;
 
-describe('the desktop app', () => {
+const SWITCHES = [
+  // The tests look into the page through this. The system picks the port.
+  '--remote-debugging-port=0',
+  // What the app has without a test. The switches of a test take the place of its own.
+  '--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection',
+  // Nobody sees this window, and it still has to go on at full speed.
+  '--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows',
+  // Nothing here looks at the 3D cars, and without a graphics card they take longer to draw than everything else together.
+  ...(SLOW > 1 ? ['--disable-gpu --disable-software-rasterizer'] : []),
+].join(' ');
+
+const run = promisify(execFile);
+
+/** The folder with the page as the app gets it, made before the first test. */
+let pages = '';
+
+describe('the desktop app', { skip: process.platform !== 'win32' && 'the app is for Windows' }, () => {
   let made = '';
-  let program = '';
 
   before(async () => {
     made = await mkdtemp(join(tmpdir(), 'glovebox-app-'));
-    program = await buildApp(made);
-    // The parts of the page that use the bridge, so that a test can call them inside the page.
-    await build({
-      configFile: false,
-      publicDir: false,
-      logLevel: 'error',
-      build: { outDir: join(program, 'page', 'parts'), lib: { entry: ['src/web/desktop-shelf.ts', 'src/web/bluetooth.ts'], formats: ['es'] } },
-    });
-    await writeFile(join(program, 'page', 'parts', 'empty.html'), '<!doctype html><title>Test</title>');
-    await writeFile(join(made, 'bin.cjs'), BIN);
+    pages = join(made, 'page');
+    // With files instead of the dialogs of Windows, the programs it opens and Bluetooth: crates/app/src/stand_in.rs
+    const app = run('cargo', ['build', '--quiet', '-p', 'glovebox', '-p', 'glovebox-connector', '--features', 'glovebox/stand-in'], { maxBuffer: 2 ** 26 });
+    await build({ mode: 'app', logLevel: 'error', build: { outDir: pages, emptyOutDir: true } });
+    // The parts of the page that use the app, so that a test can call them inside the page.
+    const entry = ['desktop', 'desktop-shelf', 'bluetooth'].map((part) => `src/web/${part}.ts`);
+    await build({ configFile: false, publicDir: false, logLevel: 'error', build: { outDir: join(pages, 'parts'), lib: { entry, formats: ['es'] } } });
+    await writeFile(join(pages, 'parts', 'test.js'), "import { desktop } from './desktop.js';\nwindow.glovebox = desktop;\n");
+    await writeFile(join(pages, 'parts', 'empty.html'), '<!doctype html><title>Test</title><script type="module" src="test.js"></script>');
+    await app;
   });
 
   after(() => rm(made, { recursive: true, force: true }));
@@ -74,9 +82,9 @@ describe('the desktop app', () => {
   test('the page and the 3D cars load without a web server', async () => {
     await using glovebox = await start();
     const { page } = glovebox;
-    await page.goto('app://glovebox/');
+    await page.goto(PAGE);
     await page.waitForFunction(() => document.getElementById('root')?.hasChildNodes());
-    const cars = join(program, 'page', 'cars');
+    const cars = join(pages, 'cars');
     const name = (await readdir(cars)).find((name) => name.endsWith('.bin')) ?? '';
     const size = await page.evaluate(async (address) => {
       const { body } = await fetch(address);
@@ -114,11 +122,11 @@ describe('the desktop app', () => {
     await write(theirs, older, newer, there);
     await writeFile(join(theirs, civic.id, 'plan.txt'), 'Not from Glovebox.');
 
-    await choose(app, null);
+    await choose(data, null);
     await shelf.evaluate((shelf) => shelf.chooseFolder());
     assert.equal((await shelf.evaluate((shelf) => shelf.state())).folder?.path, mine);
 
-    await choose(app, theirs);
+    await choose(data, theirs);
     await shelf.evaluate((shelf) => shelf.chooseFolder());
     const { records, folder } = await shelf.evaluate((shelf) => shelf.state());
     const all = [before, newer, there, torrent].sort(byId);
@@ -136,10 +144,10 @@ describe('the desktop app', () => {
 
   test('the page tells what becomes of the old folder', async () => {
     await using glovebox = await start();
-    const { app, data, page } = glovebox;
+    const { data, page } = glovebox;
     await mkdir(join(data, 'Elsewhere'));
-    await choose(app, join(data, 'Elsewhere'));
-    await page.goto('app://glovebox/#/data');
+    await choose(data, join(data, 'Elsewhere'));
+    await page.goto(`${PAGE}#/data`);
     await page.getByRole('button', { name: 'Choose another folder' }).click();
     await page.getByText('The old one keeps its files.').waitFor();
     assert.match((await page.locator('.path').textContent()) ?? '', /Elsewhere$/);
@@ -147,10 +155,10 @@ describe('the desktop app', () => {
 
   test('says when something can’t be saved, and makes up for it later', async () => {
     await using glovebox = await start();
-    const { app, data, shelf } = glovebox;
+    const { data, shelf } = glovebox;
     const stick = join(data, 'Stick');
     await mkdir(stick);
-    await choose(app, stick);
+    await choose(data, stick);
     await shelf.evaluate((shelf) => shelf.chooseFolder());
     await shelf.evaluate((shelf, records) => shelf.save(...records), [torrent, civic]);
 
@@ -200,7 +208,7 @@ describe('the desktop app', () => {
     await using glovebox = await start();
     const { data, page } = glovebox;
     const cars = join(data, 'Cars');
-    const save = (...changes: Change[]) => page.evaluate((changes) => window.glovebox?.records.save(changes), changes);
+    const save = (...changes: Change[]) => page.evaluate((changes) => window.glovebox.records.save(changes), changes);
     const work = newEntry('work', torrent.id, { by: 'owner', on: '2026-12-03', jobs: ['oil'] }, new Date('2026-12-03T12:00:00Z'));
     await save({ before: null, after: work });
     await writeFile(join(cars, `${work.id}.json`), JSON.stringify(changed(work, { parts: 'Added by Claude' })));
@@ -241,7 +249,7 @@ describe('the desktop app', () => {
     await using glovebox = await start();
     const { page, data } = glovebox;
     const [address = ''] = await page.evaluate(() => {
-      const { phone, inbox } = window.glovebox!;
+      const { phone, inbox } = window.glovebox;
       const heard: string[] = [];
       Object.assign(window, { heard });
       phone.onVisit(() => heard.push('visit'));
@@ -259,58 +267,60 @@ describe('the desktop app', () => {
     assert.ok(photo.equals(await readFile(join(data, 'Cars', 'Inbox', 'Photo 1.jpg'))));
     await hears('inbox');
 
-    await page.evaluate(() => window.glovebox!.phone.say('Photo 1.jpg', 'Oil and filter changed, March 14.'));
+    await page.evaluate(() => window.glovebox.phone.say('Photo 1.jpg', 'Oil and filter changed, March 14.'));
     const { papers } = (await (await fetch(`${address}news/visit-of-a-phone/`)).json()) as { papers: { text: string }[] };
     assert.deepEqual(papers.map(({ text }) => text), ['Oil and filter changed, March 14.']);
 
-    await page.evaluate(() => window.glovebox!.phone.close());
+    await page.evaluate(() => window.glovebox.phone.close());
     await assert.rejects(fetch(address));
-    const [another = ''] = await page.evaluate(() => window.glovebox!.phone.open());
+    const [another = ''] = await page.evaluate(() => window.glovebox.phone.open());
     await page.reload();
     await assert.rejects(fetch(another), 'the page that showed this code is gone');
     // What is on its way when the owner closes the window still arrives.
-    const [next = ''] = await page.evaluate(() => window.glovebox!.phone.open());
+    const [next = ''] = await page.evaluate(() => window.glovebox.phone.open());
     const upload = request(`${next}papers/visit-of-a-phone/next-of-a-phone?name=Photo%202.jpg`, { method: 'POST', headers: { origin: new URL(next).origin, 'content-length': photo.length } });
     upload.write(photo.subarray(0, 20));
     // Once this has its answer, the app also has the beginning.
     await fetch(`${next}news/visit-of-a-phone/`);
-    await glovebox.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+    const closed = glovebox.app.close();
     upload.end(photo.subarray(20));
     const [answer] = (await once(upload, 'response')) as [IncomingMessage];
     assert.equal(answer.statusCode, 200);
     assert.ok(photo.equals(await readFile(join(data, 'Cars', 'Inbox', 'Photo 2.jpg'))));
+    await closed;
   });
 
   test('the page has the bridge and no other way out', async () => {
     await using glovebox = await start();
-    const { app, page } = glovebox;
-    const known = await page.evaluate(() => ({
-      node: ['require', 'process', 'module', 'Buffer', 'global'].filter((name) => name in window),
-      bridge: Object.entries(window.glovebox ?? {}).map(([name, part]) => (typeof part === 'object' ? `${name}: ${Object.keys(part)}` : name)),
-      frozen: Object.isFrozen(window.glovebox),
-    }));
-    assert.deepEqual(known, {
-      node: [],
-      bridge: [
-        'version', 'records: load,save,remove,onChange', 'papers: file,keep,open', 'inbox: list,file,put,done,show,onChange', 'phone: open,close,say,firewall,onVisit,onClose',
-        'folder: path,show,choose', 'bluetooth: onDevices,pick,cancel', 'claude: isHere,isReady,ask', 'connector',
-      ],
-      frozen: true,
-    });
+    const { data, page } = glovebox;
+    const known = await page.evaluate(() => Object.entries(window.glovebox).map(([name, part]) => (typeof part === 'object' ? `${name}: ${Object.keys(part)}` : name)));
+    assert.deepEqual(known, [
+      'version', 'records: load,save,remove,onChange', 'papers: file,keep,open', 'inbox: list,file,put,done,show,onChange', 'phone: open,close,say,firewall,onVisit,onClose',
+      'folder: path,show,choose', 'saveCopy', 'bluetooth: search,onDevices,pick,cancel,connect', 'claude: isHere,isReady,ask', 'connector',
+      'window: minimize,maximize,close,isMaximized,onResize',
+    ]);
+    assert.equal(await page.evaluate(() => Object.isFrozen(window.glovebox)), true);
+    // Tauri itself has more to offer, but not to this page.
+    for (const command of ['plugin:window|set_title', 'plugin:webview|create_webview_window', 'plugin:path|resolve_directory', 'plugin:event|emit', 'plugin:resources|close', 'plugin:app|version', 'open']) {
+      await assert.rejects(page.evaluate((command) => window.__TAURI_INTERNALS__.invoke(command, {}), command), /not (allowed|found)/, command);
+    }
+    await assert.rejects(asked(page, 'files.read', 'C:\\Windows\\win.ini'), /doesn’t know this question/);
 
     const reach = (address: string) => page.evaluate((address) => fetch(address).then(({ status }) => status, () => 'no'), address);
     assert.equal(await reach('/icon.svg'), 200);
-    for (const address of ['/../main.js', '/%2e%2e/main.js', '/..%5Cmain.js', 'file:///', 'https://example.com/']) assert.equal(await reach(address), 'no', address);
+    for (const address of ['file:///', 'https://example.com/']) assert.equal(await reach(address), 'no', address);
+    // Whatever isn't among the files of the page is answered with the page itself.
+    await writeFile(join(made, 'outside.js'), 'outside');
+    for (const address of ['/../outside.js', '/%2e%2e/outside.js', '/..%5Coutside.js', '/parts/..%2F..%2Foutside.js', `/${encodeURIComponent(join(made, 'outside.js'))}`]) {
+      const text = await page.evaluate(async (address) => (await fetch(address)).text(), address);
+      assert.ok(text.includes('<div id="root">') || text === '', address);
+      assert.ok(!text.includes('outside'), address);
+    }
 
-    await assert.rejects(page.evaluate(() => window.glovebox?.records.save([{ kind: 'car', id: '../../outside' }] as never)), /isn’t what it should be/);
-    await assert.rejects(page.evaluate(() => window.glovebox?.records.remove([7] as never)), /isn’t what it should be/);
+    await assert.rejects(page.evaluate(() => window.glovebox.records.save([{ kind: 'car', id: '../../outside' }] as never)), /isn’t what it should be/);
+    await assert.rejects(page.evaluate(() => window.glovebox.records.remove([7] as never)), /isn’t what it should be/);
 
     // Links open in the owner's browser. Here they are only written down.
-    await app.evaluate(({ shell }) => {
-      const opened: string[] = [];
-      Object.assign(globalThis, { opened });
-      shell.openExternal = async (address) => void opened.push(address);
-    });
     for (const address of ['https://example.com/', 'http://example.com/', 'file:///C:/Windows', 'ms-settings:bluetooth']) {
       await page.evaluate((address) => void window.open(address), address);
       await page.evaluate((address) => {
@@ -321,9 +331,9 @@ describe('the desktop app', () => {
       }, address);
     }
     await page.waitForTimeout(300);
-    assert.deepEqual(await app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened), ['https://example.com/', 'https://example.com/']);
-    assert.match(page.url(), /^app:\/\/glovebox\//);
-    assert.equal(app.windows().length, 1);
+    assert.deepEqual(await opened(data, 2), ['https://example.com/', 'https://example.com/']);
+    assert.ok(page.url().startsWith(PAGE));
+    assert.equal(page.context().pages().length, 1);
   });
 
   test('names and papers that lead out of the folder are turned away', async () => {
@@ -335,7 +345,7 @@ describe('the desktop app', () => {
     const windows = process.platform === 'win32' ? ['..\\settings.json', 'C:\\Windows\\win.ini', 'C:win.ini', 'a\\b.pdf'] : [];
     for (const name of [...windows, '../settings.json', '/etc/hosts', join(data, 'settings.json'), 'a/b.pdf', '..', '.', '', 'paper.pdf:stream', 'paper\0.pdf', 7, null]) {
       for (const ask of ['file', 'done', 'put'] as const) {
-        const answer = page.evaluate(async ([ask, name]): Promise<unknown> => window.glovebox?.inbox[ask](name as string, new Uint8Array([1])), [ask, name] as const);
+        const answer = page.evaluate(async ([ask, name]): Promise<unknown> => window.glovebox.inbox[ask](name as string, new Uint8Array([1])), [ask, name] as const);
         await assert.rejects(answer, /The name of a file was expected/, `${ask} ${name}`);
       }
     }
@@ -343,38 +353,33 @@ describe('the desktop app', () => {
       await assert.rejects(keepIn(page, { ...paperOf('application/pdf'), id }, [1]), /A paper was expected/, id);
     }
     await assert.rejects(keepIn(page, torrent as never, [1]), /A paper was expected/);
-    await assert.rejects(page.evaluate((paper) => window.glovebox?.papers.keep(paper, 'text' as never), paperOf('application/pdf')), /The content of a file was expected/);
+    await assert.rejects(page.evaluate((paper) => window.glovebox.papers.keep(paper, 'text' as never), paperOf('application/pdf')), /The content of a file was expected/);
     assert.deepEqual(marksOf(await contentOf(data, /^(Cars|settings)/)), marksOf(before));
 
     // Windows keeps this name for itself.
-    assert.equal(await page.evaluate(() => window.glovebox?.inbox.file('CON')), null);
-    assert.equal(await page.evaluate(() => window.glovebox?.inbox.put('CON', new Uint8Array([1]))), 'CON paper');
+    assert.equal(await page.evaluate(() => window.glovebox.inbox.file('CON')), null);
+    assert.equal(await page.evaluate(() => window.glovebox.inbox.put('CON', new Uint8Array([1]))), 'CON paper');
   });
 
   test('an original opens in the program that is there for it, and never in Glovebox', async () => {
     await using glovebox = await start();
-    const { app, data, page } = glovebox;
-    await app.evaluate(({ shell }) => {
-      const opened: string[] = [];
-      Object.assign(globalThis, { opened });
-      shell.openPath = async (path) => (opened.push(path), path.endsWith('.bin') ? 'Nothing opens such a file.' : '');
-    });
+    const { data, page } = glovebox;
     const types = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/csv', 'text/plain', 'text/html', 'message/rfc822', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
-    for (const type of types) await page.evaluate((paper) => window.glovebox?.papers.open(paper), paperOf(type));
+    for (const type of types) await page.evaluate((paper) => window.glovebox.papers.open(paper), paperOf(type));
     // Whatever a paper says it is, a program is not among it.
-    for (const type of ['application/x-msdownload', '../../run.exe', 'exe']) await assert.rejects(page.evaluate((paper) => window.glovebox?.papers.open(paper), paperOf(type)), /Nothing opens such a file/);
-    const paths = await opened(app, types.length + 3);
+    for (const type of ['application/x-msdownload', '../../run.exe', 'exe']) await assert.rejects(page.evaluate((paper) => window.glovebox.papers.open(paper), paperOf(type)), /Nothing opens such a file/);
+    const paths = await opened(data, types.length + 3);
     const endings = ['jpg', 'png', 'webp', 'pdf', 'csv', 'txt', 'html', 'eml', 'xlsx', 'bin', 'bin', 'bin'];
     assert.deepEqual(paths.map((path) => relative(join(data, 'Cars', torrent.id), path)), endings.map((ending) => `20261228T080000Z-paper.${ending}`));
-    assert.equal(app.windows().length, 1);
-    assert.match(page.url(), /^app:\/\/glovebox\/parts\//);
+    assert.equal(page.context().pages().length, 1);
+    assert.ok(page.url().startsWith(`${PAGE}parts/`));
   });
 
   test('Claude’s connector runs with the app’s own program', async () => {
     await using glovebox = await start();
     const { page, shelf } = glovebox;
     await shelf.evaluate((shelf, car) => shelf.save(car), torrent);
-    const connector = await page.evaluate(() => window.glovebox?.connector());
+    const connector = await page.evaluate(() => window.glovebox.connector());
     assert.ok(connector);
     const client = new Client({ name: 'glovebox-test', version: '1.0.0' });
     await client.connect(new StdioClientTransport({ ...connector, stderr: 'inherit' }));
@@ -388,27 +393,27 @@ describe('the desktop app', () => {
 
   test('Claude Code opens in the folder, with the question typed in and the connector at hand', async () => {
     await using glovebox = await start();
-    const { app, data, page, shelf } = glovebox;
+    const { data, page, shelf } = glovebox;
     const folder = join(data, 'Cars');
     await shelf.evaluate((shelf, car) => shelf.save(car), torrent);
     await writeFile(join(folder, '.mcp.json'), JSON.stringify({ mcpServers: { other: { command: 'other' } }, more: 1 }));
     const openCar = async () => {
-      await page.goto('app://glovebox/parts/empty.html');
-      await page.goto(`app://glovebox/#/car/${torrent.id}`);
+      await page.goto(`${PAGE}parts/empty.html`);
+      await page.goto(`${PAGE}#/car/${torrent.id}`);
       await page.getByRole('button', { name: 'Copy for Claude' }).waitFor();
     };
 
-    await isInstalled(app, false);
+    await isInstalled(data, false);
     await openCar();
     assert.equal(await page.getByRole('button', { name: 'Ask Claude' }).count(), 0);
 
-    await isInstalled(app, true);
+    await isInstalled(data, true);
     await openCar();
     await page.getByRole('button', { name: 'Ask Claude' }).click();
     await page.getByText('Claude Code asks two questions').waitFor();
-    assert.deepEqual(await opened(app, 0), []);
+    assert.deepEqual(await opened(data, 0), []);
     await page.keyboard.press('Enter');
-    const [first, ...more] = await opened(app, 1);
+    const [first, ...more] = await opened(data, 1);
     assert.equal(more.length, 0);
     const address = new URL(first ?? '');
     assert.equal(address.protocol + address.host, 'claude-cli:open');
@@ -416,14 +421,14 @@ describe('the desktop app', () => {
 
     const { mcpServers, more: rest } = JSON.parse(await readFile(join(folder, '.mcp.json'), 'utf8'));
     assert.deepEqual([Object.keys(mcpServers), rest], [['other', 'glovebox'], 1]);
-    assert.deepEqual(mcpServers.glovebox, await page.evaluate(() => window.glovebox?.connector()));
+    assert.deepEqual(mcpServers.glovebox, await asked(page, 'connector'));
 
     // What Claude Code leaves there after a no to the connector. Then it wouldn't ask about it again.
     await assert.rejects(readdir(join(folder, '.claude')), /ENOENT/);
     await mkdir(join(folder, '.claude'));
     const answers = join(folder, '.claude', 'settings.local.json');
     await writeFile(answers, JSON.stringify({ disabledMcpjsonServers: ['glovebox', 'other'], more: 2 }));
-    await page.evaluate(() => window.glovebox?.claude.ask('What now?'));
+    await asked(page, 'claude.ask', 'What now?');
     assert.deepEqual(JSON.parse(await readFile(answers, 'utf8')), { disabledMcpjsonServers: ['other'], more: 2 });
 
     // And after a yes.
@@ -431,64 +436,81 @@ describe('the desktop app', () => {
     await page.getByRole('button', { name: 'Ask Claude' }).click();
     await page.getByText('Press Enter there to send your question.').waitFor();
     assert.equal(await page.getByText('Claude Code asks two questions').count(), 0);
-    assert.equal((await opened(app, 3)).length, 3);
+    assert.equal((await opened(data, 3)).length, 3);
 
-    await assert.rejects(page.evaluate(() => window.glovebox?.claude.ask('?'.repeat(500))), /short question/);
+    await assert.rejects(asked(page, 'claude.ask', '?'.repeat(500)), /short question/);
   });
 
   test('a second start brings back the window that is open', async () => {
     await using glovebox = await start();
-    const { app, data } = glovebox;
-    const noticed = app.evaluate(({ app }) => new Promise<void>((done) => app.once('second-instance', () => done())));
-    const electron: string = createRequire(import.meta.url)('electron');
-    await promisify(execFile)(electron, [`--user-data-dir=${data}`, program], { timeout: 10_000 });
-    await noticed;
-    assert.equal(app.windows().length, 1);
+    const { data, page } = glovebox;
+    const top = () => page.evaluate(() => window.screenY);
+    const before = await top();
+    await page.evaluate(() => window.glovebox.window.minimize());
+    await soon(async () => assert.notEqual(await top(), before));
+    const second = begin(data);
+    await once(second, 'exit', { signal: AbortSignal.timeout(10_000 * SLOW) });
+    assert.equal(second.exitCode, 0);
+    await soon(async () => assert.equal(await top(), before));
+    assert.equal(page.context().pages().length, 1);
   });
 
   test('finds adapters, takes a choice and notices missing Bluetooth', async () => {
     await using glovebox = await start();
-    const { page } = glovebox;
-    await using bluetooth = await simulateBluetooth(glovebox.data);
+    const { data, page } = glovebox;
     const { search, listed } = await searchIn(page);
 
-    await bluetooth('enable', { state: 'powered-off', leSupported: true });
+    await bluetooth(data, { on: false });
     assert.equal(await search(), 'no-bluetooth');
-    await bluetooth('disable');
 
-    await bluetooth('enable', { state: 'powered-on', leSupported: true });
-    await bluetooth('simulatePreconnectedPeripheral', adapter);
+    await bluetooth(data, { on: true, around: [adapter] });
     let answer = search();
-    assert.deepEqual(await listed(1), [adapter.address]);
-    await page.evaluate(() => window.glovebox?.bluetooth.cancel());
+    assert.deepEqual(await listed(1), [adapter.id]);
+    await page.evaluate(() => window.glovebox.bluetooth.cancel());
     assert.equal(await answer, null);
 
     answer = search();
     await listed(1);
     await page.evaluate((id) => {
-      window.glovebox?.bluetooth.pick('something else');
-      window.glovebox?.bluetooth.pick(id);
-    }, adapter.address);
+      window.glovebox.bluetooth.pick('something else');
+      window.glovebox.bluetooth.pick(id);
+    }, adapter.id);
     assert.equal(await answer, 'an adapter');
   });
 
-  test('looks on after its minute, for an adapter that is plugged in later', async () => {
+  test('looks on, for an adapter that is plugged in later', async () => {
     await using glovebox = await start();
-    const { page } = glovebox;
-    await using bluetooth = await simulateBluetooth(glovebox.data);
+    const { data, page } = glovebox;
     const { search, listed } = await searchIn(page);
-    await bluetooth('enable', { state: 'powered-on', leSupported: true });
-    // Its minute only takes six seconds here. Less wouldn't do, because the click that began the search counts for five.
-    await page.evaluate(() => {
-      const { setTimeout } = window;
-      Object.assign(window, { setTimeout: (run: () => void, time: number) => setTimeout(run, time > 60_000 ? time / 10 : time) });
-    });
+    await bluetooth(data, { on: true });
     const answer = search();
     await listed(0);
-    await bluetooth('simulatePreconnectedPeripheral', adapter);
-    assert.deepEqual(await listed(1), [adapter.address]);
-    await page.evaluate((id) => window.glovebox?.bluetooth.pick(id), adapter.address);
+    await bluetooth(data, { on: true, around: [adapter] });
+    assert.deepEqual(await listed(1), [adapter.id]);
+    await page.evaluate((id) => window.glovebox.bluetooth.pick(id), adapter.id);
     assert.equal(await answer, 'an adapter');
+  });
+
+  test('a check-up reads the car over Bluetooth, and sends it nothing but questions', async () => {
+    await using glovebox = await open();
+    const { data, page, cars } = glovebox;
+    await mkdir(join(cars, torrent.id), { recursive: true });
+    await writeFile(join(cars, torrent.id, 'car.json'), JSON.stringify(torrent));
+    await bluetooth(data, { on: true, around: [adapter, { id: 'lamp', name: 'Lamp' }] });
+    await goTo(page, `#/car/${torrent.id}`);
+    await follow(page, 'Run a check-up');
+    await press(page, 'Find the adapter');
+    await page.getByRole('button', { name: adapter.name }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Lamp' }).count(), 0);
+    await press(page, adapter.name);
+    await soon(async () => assert.equal(recordsIn(await contentOf(cars), 'check-up').length, 1));
+    await heading(page, torrent.name);
+    const [checkup] = recordsIn(await contentOf(cars), 'check-up');
+    assert.deepEqual(checkup?.codes.stored.length, 1, JSON.stringify(checkup));
+    // Nothing but questions went to the car.
+    const sent = (await opened(data, 1)).filter((line) => line.startsWith('> ')).map((line) => line.slice(2));
+    assert.ok(sent.length > 20);
+    assert.deepEqual(sent.filter((line) => !isReadOnly(line)), []);
   });
 
   test('a photo becomes an entry with its original beside it, and both come back after they were deleted', async () => {
@@ -501,7 +523,7 @@ describe('the desktop app', () => {
     const [paper] = recordsIn(before, 'paper');
     assert.ok(paper);
     assert.ok(hashOf(await readFile('test/papers/quick-lube-torrent.jpg')).startsWith(paper.hash));
-    const shown = await page.evaluate(async (paper) => [...((await window.glovebox?.papers.file(paper)) ?? [])], paper);
+    const shown = await asked<ArrayBuffer>(page, 'papers.file', paper);
     assert.ok(before[`${paper.id}.jpg`]?.equals(Buffer.from(shown)));
 
     await openFirst(page);
@@ -651,7 +673,7 @@ describe('the desktop app', () => {
     await says(page, 'Added the 2026 Honda Civic Hybrid. Filed: Oil and filter changed');
     assert.deepEqual(await readdir(inbox), ['scan 2.pdf']);
     // Somebody else has put it there, so it may be the only one.
-    assert.ok((await readFile(join(data, 'Bin', 'scan 1.pdf'))).equals(await readFile('test/papers/dealer-civic.pdf')));
+    assert.ok((await readFile(join(standIn(data), 'Bin', 'scan 1.pdf'))).equals(await readFile('test/papers/dealer-civic.pdf')));
 
     await held.letGo();
     await says(page, 'The estimate from Lopez & Daughter Auto Repair is for a 2008 Pontiac Torrent, which isn’t in your Glovebox yet.');
@@ -686,7 +708,7 @@ describe('the desktop app', () => {
     await give(here.page, 'two-receipts.pdf');
     await says(here.page, 'Filed 2 receipts.');
     const copy = join(here.data, 'copy.zip');
-    await here.app.evaluate(({ session }, copy) => void session.defaultSession.on('will-download', (_, item) => item.setSavePath(copy)), copy);
+    await answer(here.data, 'copy', copy);
     await goTo(here.page, '#/data');
     await press(here.page, 'Save a copy');
     await soon(async () => void (await readFile(copy)));
@@ -756,21 +778,21 @@ describe('the desktop app', () => {
 
   test('a deleted paper can still come back after everything has moved to another folder', async () => {
     await using glovebox = await start();
-    const { app, data, page, shelf } = glovebox;
+    const { data, page, shelf } = glovebox;
     const paper = paperOf('application/pdf');
     await keepIn(page, paper, [1, 2, 3]);
     await shelf.evaluate((shelf, records) => shelf.save(...records), [torrent, paper]);
     await shelf.evaluate((shelf, records) => shelf.remove(...records), [torrent, paper]);
     const chosen = join(data, 'Elsewhere');
     await mkdir(chosen);
-    await choose(app, chosen);
+    await choose(data, chosen);
     await shelf.evaluate((shelf) => shelf.chooseFolder());
     await shelf.evaluate((shelf, records) => shelf.save(...records), [torrent, paper]);
     assert.deepEqual([...((await contentOf(chosen))[`${paper.id}.pdf`] ?? [])], [1, 2, 3]);
   });
 
   interface Running extends AsyncDisposable {
-    app: ElectronApplication;
+    app: { close: () => Promise<void> };
     page: Page;
     data: string;
   }
@@ -780,7 +802,7 @@ describe('the desktop app', () => {
     const running = await launch(given);
     const { page } = running;
     page.setDefaultTimeout(10_000 * SLOW);
-    await page.goto('app://glovebox/parts/empty.html');
+    await page.goto(`${PAGE}parts/empty.html`);
     const shelf = await page.evaluateHandle(async (part) => {
       const { DesktopShelf } = await import(part);
       const shelf = new DesktopShelf(window.glovebox);
@@ -793,10 +815,9 @@ describe('the desktop app', () => {
   /** As its owner has it, with the page for receipts open. `cars` is the folder with everything. */
   async function open(given?: string): Promise<Running & { cars: string }> {
     const running = await launch(given);
-    const { app, data, page } = running;
+    const { data, page } = running;
     // Reading a photo takes a few seconds, and in a window that nobody sees even longer.
     page.setDefaultTimeout(30_000 * SLOW);
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.setBackgroundThrottling(false));
     await page.getByRole('heading', { level: 1 }).waitFor();
     await goTo(page, '#/papers');
     await heading(page, 'Receipts');
@@ -805,12 +826,20 @@ describe('the desktop app', () => {
 
   async function launch(given?: string): Promise<Running> {
     const data = given ?? (await mkdtemp(join(tmpdir(), 'glovebox-data-')));
-    // Chromium still hides Bluetooth on Linux.
-    const args = [...ASIDE, ...FLAT, '-r', join(made, 'bin.cjs'), `--user-data-dir=${data}`, '--enable-blink-features=WebBluetooth', '--phone-host=127.0.0.1', program];
-    const app = await _electron.launch({ args, chromiumSandbox: true, timeout: 20_000 * SLOW });
+    await mkdir(standIn(data), { recursive: true });
+    const program = begin(data);
+    const ended = once(program, 'exit');
+    const page = await firstPage(data, program);
+    const app = {
+      async close() {
+        if (program.exitCode !== null) return;
+        await asked(page, 'window.close').catch(() => {});
+        await ended;
+      },
+    };
     return {
       app,
-      page: await app.firstWindow(),
+      page,
       data,
       async [Symbol.asyncDispose]() {
         await app.close();
@@ -820,9 +849,48 @@ describe('the desktop app', () => {
   }
 });
 
+/** Where the test and its app leave files for each other. */
+const standIn = (data: string) => join(data, 'Stand-in');
+const answer = (data: string, question: string, answer: unknown) => writeFile(join(standIn(data), `${question}.json`), JSON.stringify(answer));
+
+/** Starts the app with this folder. */
+function begin(data: string): ChildProcess {
+  const program = join(BUILT, 'glovebox.exe');
+  const env = { ...process.env, GLOVEBOX_DATA: data, GLOVEBOX_STAND_IN: standIn(data), GLOVEBOX_PAGE: pages, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: SWITCHES };
+  return ASIDE ? spawn(ASIDE, [program], { env, stdio: 'inherit' }) : spawn(program, { env, stdio: 'inherit' });
+}
+
+/** Its page, once the window is there. */
+async function firstPage(data: string, program: ChildProcess): Promise<Page> {
+  const file = join(data, 'WebView', 'EBWebView', 'DevToolsActivePort');
+  for (let tries = 0; tries < 400 * SLOW && program.exitCode === null; tries += 1) {
+    const port = await readFile(file, 'utf8').then((text) => text.split('\n')[0], () => null);
+    const pages = port && (await fetch(`http://127.0.0.1:${port}/json/list`).then((answer) => answer.json() as Promise<{ url: string }[]>, () => []));
+    if (pages && pages.some(({ url }) => url.startsWith(PAGE))) {
+      const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+      const page = browser.contexts()[0]?.pages()[0];
+      if (page) {
+        await page.waitForURL(`${PAGE}**`);
+        return page;
+      }
+      await browser.close();
+    }
+    await new Promise((next) => setTimeout(next, 50));
+  }
+  program.kill();
+  throw new Error('The app did not start');
+}
+
+/** Asks the app past the page, which listens to it by itself. */
+const asked = <T>(page: Page, question: string, given: unknown = null): Promise<T> =>
+  page.evaluate(async ([question, given]) => {
+    const answer = await window.__TAURI_INTERNALS__.invoke('ask', { given }, { headers: { 'glovebox-question': question } });
+    return answer instanceof ArrayBuffer ? [...new Uint8Array(answer)] : answer;
+  }, [question, given] as const) as Promise<T>;
+
 /** A paper of the Torrent. All of them come in at the same second. */
 const paperOf = (type: string, hash = 'hash'): Paper => newPaper(torrent.id, { by: 'owner', type, hash }, new Date('2026-12-28T08:00:00Z'));
-const keepIn = (page: Page, paper: Paper, content: number[]) => page.evaluate(([paper, content]) => window.glovebox?.papers.keep(paper, new Uint8Array(content)), [paper, content] as const);
+const keepIn = (page: Page, paper: Paper, content: number[]) => page.evaluate(([paper, content]) => window.glovebox.papers.keep(paper, new Uint8Array(content)), [paper, content] as const);
 
 const hashOf = (content: Buffer) => createHash('sha256').update(content).digest('hex');
 
@@ -864,35 +932,30 @@ async function hold(path: string): Promise<AsyncDisposable & { letGo: () => Prom
 }
 
 /** What the owner does in the window of Windows. `null` closes it. */
-const choose = (app: ElectronApplication, path: string | null) =>
-  app.evaluate(({ dialog }, path) => {
-    dialog.showOpenDialog = async () => ({ canceled: path === null, filePaths: path === null ? [] : [path] });
-  }, path);
+const choose = (data: string, path: string | null) => answer(data, 'folder', path);
 
 /** Whether Claude Code is on this computer. It never really opens here: its address is only written down. */
-const isInstalled = (app: ElectronApplication, here: boolean) =>
-  app.evaluate(({ app, shell }, here) => {
-    const opened: string[] = [];
-    Object.assign(globalThis, { opened });
-    app.getApplicationNameForProtocol = () => (here ? 'Claude Code' : '');
-    shell.openExternal = async (address) => void opened.push(address);
-  }, here);
+const isInstalled = (data: string, here: boolean) => answer(data, 'claude', here);
 
-/** The addresses that were opened, as soon as there are so many, or after five seconds. */
-const opened = (app: ElectronApplication, count: number) =>
-  app.evaluate(async (_, count) => {
-    const { opened } = globalThis as unknown as { opened: string[] };
-    for (let tries = 0; opened.length < count && tries < 200; tries += 1) await new Promise((next) => setTimeout(next, 25));
-    return opened;
-  }, count);
+/** What there is around the computer. */
+const bluetooth = (data: string, around: { on: boolean; around?: { id: string; name: string }[] }) => answer(data, 'bluetooth', around);
 
-const adapter = { address: '09:09:09:09:09:09', name: 'VEEPEAK', manufacturerData: [], knownServiceUuids: [] };
+/** The files and addresses that were opened, as soon as there are so many, or after five seconds. */
+async function opened(data: string, count: number): Promise<string[]> {
+  for (let tries = 0; ; tries += 1) {
+    const lines = await readFile(join(standIn(data), 'opened.txt'), 'utf8').then((text) => text.split('\n').slice(0, -1), () => []);
+    if (lines.length >= count || tries === 200) return lines;
+    await new Promise((next) => setTimeout(next, 25));
+  }
+}
+
+const adapter = { id: '09:09:09:09:09:09', name: 'VEEPEAK' };
 
 /** Searches the way the page does, and tells what is in its list. */
 async function searchIn(page: Page) {
   const list = await page.evaluateHandle(() => {
     const list: { ids: string[] | null } = { ids: null };
-    window.glovebox?.bluetooth.onDevices((devices) => {
+    window.glovebox.bluetooth.onDevices((devices) => {
       list.ids = devices.map(({ id }) => id);
     });
     return list;
@@ -902,7 +965,7 @@ async function searchIn(page: Page) {
       page.evaluate(async (part) => {
         const { chooseAdapter } = await import(part);
         const answer: Promise<string | null> = chooseAdapter(true).then(
-          (device: BluetoothDevice | null) => device && 'an adapter',
+          (device: string | null) => device && 'an adapter',
           (error: { trouble?: string }) => error.trouble ?? String(error),
         );
         return Promise.race([answer, new Promise<string>((resolve) => setTimeout(resolve, 12_000, 'still searching'))]);
@@ -931,26 +994,4 @@ async function everythingIn(root: string): Promise<GloveboxRecord[]> {
   const files = (await readdir(root, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile() && !entry.name.endsWith('.txt'));
   const records = await Promise.all(files.map(async ({ parentPath, name }) => JSON.parse(await readFile(join(parentPath, name), 'utf8'))));
   return records.sort(byId);
-}
-
-/** Gives the app pretend Bluetooth instead of the computer's own. */
-async function simulateBluetooth(data: string) {
-  const [port, path] = (await readFile(join(data, 'DevToolsActivePort'), 'utf8')).split('\n');
-  const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`);
-  await new Promise((resolve, reject) => {
-    socket.onopen = resolve;
-    socket.onerror = reject;
-  });
-  let last = 0;
-  const waiting = new Map<number, (answer: { error?: { message: string } }) => void>();
-  socket.onmessage = ({ data }) => {
-    const answer = JSON.parse(data);
-    waiting.get(answer.id)?.(answer);
-  };
-  const ask = (method: string, params = {}) =>
-    new Promise<void>((resolve, reject) => {
-      waiting.set(++last, ({ error }) => (error ? reject(new Error(error.message)) : resolve()));
-      socket.send(JSON.stringify({ id: last, method: `BluetoothEmulation.${method}`, params }));
-    });
-  return Object.assign(ask, { [Symbol.asyncDispose]: async () => socket.close() });
 }

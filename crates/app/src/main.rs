@@ -1,51 +1,62 @@
+//! The desktop app: a window for the page, and what a page can't do by itself.
+
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::{fs, path::PathBuf};
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+mod answers;
+mod bluetooth;
+mod claude;
+mod frame;
+mod news;
+#[cfg(not(feature = "stand-in"))]
+mod radio;
+#[cfg_attr(feature = "stand-in", path = "stand_in.rs")]
+mod system;
+mod window;
 
-struct Cars(PathBuf);
-
-#[derive(serde::Serialize)]
-struct Contents {
-    records: Vec<serde_json::Value>,
-    unreadable: Vec<String>,
-}
-
-#[tauri::command]
-async fn records_load(cars: tauri::State<'_, Cars>) -> Result<Contents, String> {
-    let (mut records, mut unreadable) = (vec![], vec![]);
-    for car in fs::read_dir(&cars.0).map_err(|e| e.to_string())?.flatten().filter(|e| e.path().is_dir()) {
-        for file in fs::read_dir(car.path()).map_err(|e| e.to_string())?.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "json")) {
-            match fs::read(file.path()).ok().and_then(|text| serde_json::from_slice(&text).ok()) {
-                Some(record) => records.push(record),
-                None => unreadable.push(file.path().display().to_string()),
-            }
-        }
-    }
-    Ok(Contents { records, unreadable })
-}
-
-#[tauri::command]
-fn folder_path(cars: tauri::State<'_, Cars>) -> String {
-    cars.0.display().to_string()
-}
+use answers::App;
+use glovebox_files::folder::RecordFolder;
+use std::{env, fs, path::PathBuf, sync::Arc, thread};
+use tauri::{Manager, RunEvent};
 
 fn main() {
-    tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![records_load, folder_path])
-        .setup(|app| {
-            let data = std::env::var_os("GLOVEBOX_DATA").map(PathBuf::from).unwrap_or(app.path().app_data_dir()?);
-            fs::create_dir_all(data.join("Cars"))?;
-            app.manage(Cars(data.join("Cars")));
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Glovebox")
-                .inner_size(1280.0, 820.0)
-                .min_inner_size(880.0, 600.0)
-                .data_directory(data.join("WebView"))
-                .initialization_script(include_str!("bridge.js"))
-                .build()?;
+    let mut context = tauri::generate_context!();
+    // Whoever tries something out can have a folder and a window of its own for that.
+    let own = env::var_os("GLOVEBOX_DATA").map(PathBuf::from);
+    if let Some(own) = &own {
+        let name: String = own.to_string_lossy().chars().filter(char::is_ascii_alphanumeric).collect();
+        context.config_mut().identifier += &format!(".{name}");
+    }
+    #[cfg(feature = "stand-in")]
+    if let Some(page) = env::var_os("GLOVEBOX_PAGE") {
+        context.set_assets(Box::new(system::Page(page.into())));
+    }
+
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| window::bring_back(app)))
+        .invoke_handler(tauri::generate_handler![answers::ask, news::listen])
+        .setup(move |app| {
+            let data = own.map_or_else(|| app.path().data_dir().map(|all| all.join("Glovebox")), Ok)?;
+            fs::create_dir_all(&data)?;
+            let news = news::Teller::default();
+            let folder = {
+                let news = news.clone();
+                Arc::new(RecordFolder::open(&data, move |place| news.tell(&format!("{}.changed", place.name()), ())))
+            };
+            app.manage(App::new(folder, news));
+            window::open(app.handle(), &data)?;
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(context)
         .expect("Glovebox could not start");
+    app.run(|app, event| {
+        // Something may still be on its way to its file.
+        if let RunEvent::ExitRequested { api, code: None, .. } = event {
+            api.prevent_exit();
+            let app = app.clone();
+            thread::spawn(move || {
+                app.state::<App>().close();
+                app.exit(0);
+            });
+        }
+    });
 }

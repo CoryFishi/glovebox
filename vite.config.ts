@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { licensesOf } from './tools/licenses.ts';
 
 const here = (path: string) => new URL(path, import.meta.url);
 const textIn = (file: string) => readFileSync(here(file), 'utf8').trim();
@@ -101,7 +102,7 @@ const CREDITS: [what: string, license: string, file: string][] = [
 ];
 
 /** Vite lists the licenses of the code that comes along. It misses other files, and the code that runs in workers. */
-const credits: Plugin = {
+const credits = (isApp: boolean): Plugin => ({
   name: 'credits',
   apply: 'build',
   generateBundle: {
@@ -109,10 +110,10 @@ const credits: Plugin = {
     handler(_, bundle) {
       const list = bundle['licenses.txt'];
       if (list?.type !== 'asset') return this.error('Vite made no licenses.txt to add to');
-      list.source += [...CREDITS.map(([what, license, file]) => `\n## ${what} (${license})\n\n${textIn(file)}\n`), `\n${textIn('tools/reading/LICENSES.txt')}\n`].join('');
+      list.source += [...CREDITS.map(([what, license, file]) => `\n## ${what} (${license})\n\n${textIn(file)}\n`), `\n${textIn('tools/reading/LICENSES.txt')}\n`, isApp ? licensesOf('glovebox', 'x86_64-pc-windows-msvc') : ''].join('');
     },
   },
-};
+});
 
 /** Keeps the promise that nothing leaves the browser: the page can't connect to anything but its own files. */
 const POLICY = [
@@ -133,10 +134,11 @@ const sealed: Plugin = {
 
 const inFolder = (reads: boolean, end: string) => `${reads ? 'scan' : 'assets'}/[name]-[hash]${end}`;
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // Relative, so the page works in any folder of any server.
   base: './',
-  plugins: [react(), pdfFiles, heicFiles, offline, credits, sealed],
+  // The desktop app has its files at hand, and says itself what the page may do.
+  plugins: [react(), pdfFiles, heicFiles, credits(mode === 'app'), ...(mode === 'app' ? [] : [offline, sealed])],
   // They find their own files next to them, and packed into one they would not.
   optimizeDeps: { exclude: ['onnxruntime-web', 'pdfjs-dist'] },
   build: {
@@ -161,4 +163,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));
