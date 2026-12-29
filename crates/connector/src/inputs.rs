@@ -147,7 +147,8 @@ fn checked(schema: &Value, input: Option<&Value>, path: &str, errors: &mut Vec<S
             Value::String(s) => {
                 if schema["minLength"] == 1 {
                     let s = text::trim(s);
-                    length(schema, path, errors, text::len(s), "string", "Length", "characters");
+                    // The schema counts Unicode code points, even where the log counts UTF-16 units.
+                    length(schema, path, errors, s.chars().count(), "string", "Length", "characters");
                     return s.into();
                 }
                 if schema["pattern"] == DAY && !re!(DAY).test(s) {
