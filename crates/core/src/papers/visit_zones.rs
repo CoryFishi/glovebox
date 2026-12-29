@@ -12,6 +12,7 @@ use crate::js::{
     Re,
     text::{slice, trim},
 };
+use crate::sort::InOrder;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
@@ -169,7 +170,7 @@ pub fn headings_of(items: &[Item], amounts: &[Amount], estimate: bool) -> Vec<He
         // 'CAUSE  MAINTENANCE DUE' is no heading for what stands below it.
         let pair = beside.len() == 1 && {
             let mut two = [item, beside[0]];
-            two.sort_by(|a, b| a.left.total_cmp(&b.left));
+            two.order_by(|a, b| a.left.total_cmp(&b.left));
             two.map(|one| zone_of(&one.text, estimate)) == [Some(Zone::Said), Some(Zone::Advice)]
         };
         if pair && zone == Zone::Advice {

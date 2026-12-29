@@ -1,4 +1,5 @@
 //! What a file is, told from its content. A name can be wrong, and photos from a phone often have none.
+use crate::sort::InOrder;
 use crate::{js::text, zip::paths_in};
 /// Whoever wants to keep a larger one has something else than a paper.
 pub const LARGEST: usize = 50 * 1024 * 1024;
@@ -122,7 +123,7 @@ fn is_table(text: &str) -> bool {
             return false;
         }
         let mut counts: Vec<_> = lines.iter().map(|line| line.split(mark).count()).collect();
-        counts.sort();
+        counts.order();
         let usual = counts[counts.len() >> 1];
         usual >= least && counts.iter().filter(|&&n| n == usual).count() as f64 >= counts.len() as f64 * 0.8
     })

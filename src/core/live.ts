@@ -9,12 +9,12 @@ import type { Part } from './rust.ts';
 /** What the core wants to have done or tells about a run. */
 type Told = [run: number, what: string, number: number, value: unknown];
 
-export function liveOf(core: Part) {
-  const begin = core.of<(options: object) => number>('live', 'begin');
-  const told = core.of<(run: number, what: string, number: number, value: string | null) => void>('live', 'told');
-  const saidTo = core.of<(adapter: number, text: string) => string[]>('live', 'saidTo');
+export function liveOf(more: Part) {
+  const begin = more.of<(options: object) => number>('live', 'begin');
+  const told = more.of<(run: number, what: string, number: number, value: string | null) => void>('live', 'told');
+  const saidTo = more.of<(adapter: number, text: string) => string[]>('live', 'saidTo');
   const runs = new Map<number, (what: string, number: number, value: unknown) => void>();
-  core.onTell((text) => {
+  more.onTell((text) => {
     const [run, what, number, value] = JSON.parse(text) as Told;
     // The core is in the middle of a call here. The first words of a run also come before anybody knows its number.
     queueMicrotask(() => runs.get(run)?.(what, number, value));
@@ -22,6 +22,7 @@ export function liveOf(core: Part) {
 
   /** Reads everything once and gives back the record to keep. Sends nothing that changes the car. */
   async function runCheckUp(link: Link, { onProgress, signal, ...options }: CheckUpOptions): Promise<CheckUp> {
+    await more.load();
     let run = 0;
     const waits = new Map<number, ReturnType<typeof setTimeout>>();
     const tell = (what: string, number = 0, value: string | null = null) => runs.has(run) && told(run, what, number, value);
@@ -80,8 +81,8 @@ export function liveOf(core: Part) {
       },
     };
   }
-  const pretend = core.of<(car: PretendCar) => number>('live', 'pretend');
-  const demo = core.of<(id: string) => number>('live', 'demo');
+  const pretend = more.of<(car: PretendCar) => number>('live', 'pretend');
+  const demo = more.of<(id: string) => number>('live', 'demo');
   return {
     runCheckUp,
     /** An adapter with a car on the other end, which exists only in memory. */

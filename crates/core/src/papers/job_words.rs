@@ -1,6 +1,7 @@
 //! Which jobs the words of a line stand for. Shops name a thing and what they did with it, in either order and mostly in
 //! short: 'R&R FRT BRK PADS', 'Air filter checked'. So things and deeds are looked up on their own and then brought together.
 use super::visit_words::{Cache, Plain, plain_of, respaced};
+use crate::sort::InOrder;
 use crate::{
     js::{
         Re,
@@ -1659,7 +1660,7 @@ fn items_of(text: &str) -> Same<Vec<Item>> {
             take(text, &mut items, &mut taken, &word.rule, Verb, |i, _| i.deed = *deed)
         }
         take(text, &mut items, &mut taken, &STOP_RULE, Stop, |i, _| i.mark = i.words(text).into());
-        items.sort_by_key(|i| i.from);
+        items.order_by_key(|i| i.from);
         items.into()
     })
 }

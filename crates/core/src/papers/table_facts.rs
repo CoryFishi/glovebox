@@ -8,6 +8,7 @@ use super::{
     table_items::cell_of,
     table_numbers::{Distance, Distance::*, Volume as Measure, Volume::*, amount_of, distance_in, volume_in},
 };
+use crate::sort::InOrder;
 use crate::{format::Units, name::name_from};
 use indexmap::{IndexMap, IndexSet};
 use serde::{Serialize, Serializer};
@@ -262,7 +263,7 @@ fn by_price(sheets: &[Sheet], currency: &str) -> Option<Measure> {
             })
         })
         .collect();
-    prices.sort_by(f64::total_cmp);
+    prices.order_by(f64::total_cmp);
     let m = *prices.get(prices.len() >> 1)?;
     if m > 2.6 && m < 12. { Some(Gal) } else { (m < 0.95 && m > 0.3).then_some(L) }
 }

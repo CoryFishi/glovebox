@@ -13,6 +13,7 @@ use super::{
     visit_day::days_in,
     visit_lines::{Line, Place, place, says, x_of},
 };
+use crate::sort::InOrder;
 use crate::{
     days::days_between,
     js::{
@@ -274,7 +275,7 @@ fn periods_in(lines: &[Line]) -> Vec<Period> {
         lines.iter().filter_map(|l| day_below(&l.cells.first()?.text, period_above(l, &months))).filter(|d| d.is_number).map(|d| d.value).collect::<Vec<_>>();
     if days.iter().map(|d| slice(d, 0, Some(7))).collect::<HashSet<_>>().len() > 1 && is_steady(&days, false) {
         years.extend(months);
-        years.sort_by_key(|p| p.line.at)
+        years.order_by_key(|p| p.line.at)
     }
     years
 }
@@ -331,7 +332,7 @@ fn spots_of(lines: &[Line], periods: &[Period], about: &About) -> Vec<Spot> {
             }
         }
     }
-    spots.sort_by_key(|s| (s.line.at, s.from));
+    spots.order_by_key(|s| (s.line.at, s.from));
     spots
 }
 /// The rank of a day without any words next to it.
@@ -577,7 +578,7 @@ fn vague_day(line: &Line, text: &str, periods: &[Period]) -> Option<Spot> {
 }
 fn percentile(values: impl Iterator<Item = f64>, share: f64) -> f64 {
     let mut values = values.collect::<Vec<_>>();
-    values.sort_by(f64::total_cmp);
+    values.order_by(f64::total_cmp);
     values.get((values.len() as f64 * share).floor() as usize).copied().unwrap_or(f64::INFINITY)
 }
 fn position(page: &[Line], line: &Line) -> usize {
@@ -590,7 +591,7 @@ fn list_of(page: &[Line], spots: &[Spot], lead: usize, periods: &[Period]) -> Op
     let own = page.iter().filter(|l| !is_period(l, periods)).cloned().collect::<Vec<_>>();
     let cut_with = |lost: &[Line]| {
         let mut starts = days.iter().map(|s| (&s.line, Some(s))).chain(lost.iter().map(|l| (l, None))).collect::<Vec<_>>();
-        starts.sort_by_key(|(line, _)| line.at);
+        starts.order_by_key(|(line, _)| line.at);
         cut_at(&own, &starts, lead)
     };
     // The first visit can be among them, so they are also looked for as many lines above as a visit has.
@@ -615,7 +616,7 @@ fn columns_of(blocks: &[Block]) -> Option<(Vec<Column>, Vec<f64>)> {
         return None;
     }
     let mut cells = blocks.iter().flat_map(|b| &b.lines[0].cells).collect::<Vec<_>>();
-    cells.sort_by(|a, b| a.left.total_cmp(&b.left));
+    cells.order_by(|a, b| a.left.total_cmp(&b.left));
     let mut columns: Vec<(f64, f64, Vec<&str>)> = vec![];
     for c in cells {
         if let Some((_, right, texts)) = columns.last_mut()
@@ -910,7 +911,7 @@ fn is_list(sections: &[Section], lines: &[Line], spots: &[Spot]) -> bool {
         if n.numbers.len() <= 2 {
             return false;
         }
-        n.numbers.sort_by(|a, b| locale_compare(a.0, b.0));
+        n.numbers.order_by(|a, b| locale_compare(a.0, b.0));
         is_steady(&n.values(), true)
     });
     if !(is_in_order(&visits, days.len()) || rising && days.len() > 3) {
@@ -984,7 +985,7 @@ fn is_in_order(visits: &[Visit], days: usize) -> bool {
         return true;
     }
     let mut ordered = visits.to_vec();
-    ordered.sort_by(|a, b| {
+    ordered.order_by(|a, b| {
         let (a, b) = (&a.day.line, &b.day.line);
         a.page.floor().total_cmp(&b.page.floor()).then_with(|| if a.page == b.page { std::cmp::Ordering::Equal } else { a.middle.total_cmp(&b.middle) })
     });

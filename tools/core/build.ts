@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 
 const ROOT = new URL('../../', import.meta.url);
 const OUT = new URL('src/core/wasm/', ROOT);
-const PARTS = ['core', 'papers', 'files'] as const;
+const PARTS = ['core', 'more', 'papers', 'files'] as const;
 
 const sourcesIn = (folder: string) =>
   readdirSync(new URL(folder, ROOT), { recursive: true, encoding: 'utf8' })
@@ -30,9 +30,9 @@ export function askedOf(): Record<(typeof PARTS)[number], string> {
   for (const { name, text } of ours) {
     for (const [, names = '', file = ''] of text.matchAll(/import\s+(?!type)\{([^}]*)\}\s+from\s+'([^']*)'/g)) note(new URL(file, `file:///${name}`).pathname.slice(1), names);
   }
-  const asked = { core: '', papers: '', files: '' };
+  const asked = { core: '', more: '', papers: '', files: '' };
   for (const { name, text } of ours) {
-    for (const found of text.matchAll(/\b(core|papers|files)\.(?:of|later|constant)(?:<.*?>)?\('([^']+)', '([^']+)'\)/g)) {
+    for (const found of text.matchAll(/\b(core|more|papers|files)\.(?:of|later|constant)(?:<.*?>)?\('([^']+)', '([^']+)'\)/g)) {
       const [, part, module, its] = found as unknown as [string, keyof typeof asked, string, string];
       const [, isExport, called = ''] = [...text.slice(0, found.index).matchAll(/^(export )?const (\w+)/gm)].at(-1) ?? [];
       // One that isn't exported belongs to something that is.

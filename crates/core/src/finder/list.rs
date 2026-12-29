@@ -3,6 +3,7 @@ use super::{
     fits::{Fit, Known, Said, amount_in, amount_of, clear_fit, fit_text, fits_of, others_text, said_as, said_of, together, values_of},
     supplies::{ALL_SUPPLIES, Supply, supply_of},
 };
+use crate::sort::InOrder;
 use crate::{
     days::day_of_text,
     find::rank,
@@ -39,7 +40,7 @@ pub fn listed_on(id: &str) -> String {
 }
 fn items_of(entries: &[Entry], done: bool) -> Vec<Same<Todo>> {
     let mut all: Vec<_> = only::<Todo>(entries).into_iter().filter(|t| is_shopping(t) && t.done.as_deref().is_some_and(|s| !s.is_empty()) == done).collect();
-    all.sort_by(|a, b| locale_compare(&a.id, &b.id));
+    all.order_by(|a, b| locale_compare(&a.id, &b.id));
     all
 }
 /// What still has to be bought, in the order it was put on the list.

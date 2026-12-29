@@ -4,6 +4,7 @@ use super::{
     visit_lines::{Cell, Line},
     visit_words::{Speller, alike, speller},
 };
+use crate::sort::InOrder;
 use crate::{
     js::text::{len, slice, trim},
     records::Piece,
@@ -221,7 +222,7 @@ pub fn headings_at(page: &[Line], index: usize) -> Option<Headings> {
         columns = more
     }
     columns.extend(between);
-    columns.sort_by(|a, b| a.left.total_cmp(&b.left));
+    columns.order_by(|a, b| a.left.total_cmp(&b.left));
     Some(Headings { columns, from, to })
 }
 /// Where one column ends and the next one begins. Between two headings, that is where the fewest texts cross, and wider than the space between two words.

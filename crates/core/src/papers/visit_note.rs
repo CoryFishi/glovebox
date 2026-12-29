@@ -15,6 +15,7 @@ use super::{
     visit_told::{Meaning, Told},
     visit_zones::Heading,
 };
+use crate::sort::InOrder;
 use crate::{
     format::{Units, from_km, to_km},
     js::{
@@ -169,7 +170,7 @@ fn spans_of(text: &str, lines: &[usize]) -> Vec<Span> {
     let mut cuts = vec![0, len(text)];
     cuts.extend(lines.iter().copied().filter(|&at| !goes_on_behind(slice(text, 0, Some(at as isize)))));
     cuts.extend(re!(r#":(?=\s)"#, "g").all(text).map(|m| len(&text[..m.start()]) + 1));
-    cuts.sort();
+    cuts.order();
     cuts.dedup();
     let mut spans: Vec<Span> = vec![];
     for pair in cuts.windows(2) {

@@ -17,6 +17,7 @@ use super::{
     visit_shop::shop_of,
     visit_text::{name_of, sentence_of},
 };
+use crate::sort::InOrder;
 use crate::{
     js::{
         Re,
@@ -211,7 +212,7 @@ pub fn blurred_in(lines: &[Line]) -> Vec<f64> {
     pages
         .into_iter()
         .filter_map(|(page, mut pieces)| {
-            pieces.sort_by(|a, b| a.1.total_cmp(&b.1));
+            pieces.order_by(|a, b| a.1.total_cmp(&b.1));
             (pieces[pieces.len() / 2].1 < 0.85).then(|| f64::from_bits(page))
         })
         .collect()

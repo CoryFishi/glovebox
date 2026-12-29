@@ -1,3 +1,4 @@
+use crate::sort::InOrder;
 use crate::{
     js::text::{locale_compare, slice},
     records::{Entry, happened_on},
@@ -28,7 +29,7 @@ pub fn costs_of(entries: &[Entry]) -> Vec<Costs> {
         if matches!(entry, Entry::Work(_)) { costs.work += cost.amount } else { costs.fuel += cost.amount }
     }
     let mut all: Vec<_> = all.into_values().collect();
-    all.sort_by(|a, b| locale_compare(&b.year, &a.year).then_with(|| locale_compare(&a.currency, &b.currency)));
+    all.order_by(|a, b| locale_compare(&b.year, &a.year).then_with(|| locale_compare(&a.currency, &b.currency)));
     all
 }
 bridge! {"costsOf"=>|g|say(costs_of(&g.get::<Vec<_>>(0)?)),}

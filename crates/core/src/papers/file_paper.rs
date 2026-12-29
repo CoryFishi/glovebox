@@ -8,6 +8,7 @@ use super::{
     reminders::settled_by,
     stack::{read_in, stack_of},
 };
+use crate::sort::InOrder;
 use crate::{
     days::day_of_text,
     fixes::noticed_after,
@@ -111,7 +112,7 @@ pub fn file_paper(matters: &[Matter], papers: &Papers, now: &CarNow, about: &Abo
         Ok(outcome)
     };
     let mut ordered = matters.to_vec();
-    ordered.sort_by(|a, b| locale_compare(day_in(a), day_in(b)));
+    ordered.order_by(|a, b| locale_compare(day_in(a), day_in(b)));
     let mut outcomes = ordered.iter().map(&mut file).collect::<Answer<Vec<_>>>()?;
     // An estimate is older than its work, so only now it can find it.
     for outcome in &mut outcomes {
@@ -257,7 +258,7 @@ pub fn file_apart(stack: &Papers, now: &CarNow, about: &About) -> Answer<Anew> {
     }
     let mut made = IndexMap::new();
     // What is there already comes first, so that the other photos find it.
-    photos.sort_by_key(|p| !photo_of.values().any(|one| one == p));
+    photos.order_by_key(|p| !photo_of.values().any(|one| one == p));
     let mut result = Filing::default();
     for photo in &photos {
         let filing = filed(photo, &log)?;
@@ -626,7 +627,7 @@ fn matched(those: &[Entry], others: &[Entry], are_one: bool) -> Vec<(Entry, Entr
             }
         }
     }
-    pairs.sort_by(|a, b| b.2.total_cmp(&a.2));
+    pairs.order_by(|a, b| b.2.total_cmp(&a.2));
     let mut found = vec![];
     for (one, other, _) in pairs {
         if !found.iter().any(|(a, b)| a == one || b == other) {
@@ -801,7 +802,7 @@ fn file_matter(matter: &Matter, ids: &[String], now: &CarNow, at: Date, answers:
 /// Reminders that the lines of a list take care of, by the first of several.
 fn ticked_by(entries: &[Entry], now: &CarNow) -> Vec<Entry> {
     let mut works = only::<Work>(entries);
-    works.sort_by(|a, b| locale_compare(&a.on, &b.on));
+    works.order_by(|a, b| locale_compare(&a.on, &b.on));
     let mut ticked = IndexMap::new();
     for w in works {
         let before = now.entries.iter().find(|one| one.id() == w.id);
@@ -836,7 +837,7 @@ fn behind(matter: &Matter, papers: &Papers) -> Vec<String> {
 /// Each of these places once, in the order in which they come on the paper.
 pub fn all_places(places: impl IntoIterator<Item = f64>) -> Vec<f64> {
     let mut places = places.into_iter().collect::<Vec<_>>();
-    places.sort_by(f64::total_cmp);
+    places.order_by(f64::total_cmp);
     places.dedup();
     places
 }

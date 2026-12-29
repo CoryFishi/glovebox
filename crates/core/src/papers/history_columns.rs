@@ -9,6 +9,7 @@ use super::{
     visit_lines::{Cell, Line},
 };
 use crate::js::text::len;
+use crate::sort::InOrder;
 use serde::{Deserialize, Serialize};
 use std::ops::Deref;
 
@@ -209,7 +210,7 @@ fn layout_below(lines: &[Line]) -> Option<Layout> {
 pub static WITH_DAY: std::sync::LazyLock<crate::js::Re> = std::sync::LazyLock::new(|| crate::js::Re::new(r"^\W*\d{1,2}\D\d{1,2}\D(?:19|20)\d\d\b", ""));
 static IS_STAND: std::sync::LazyLock<crate::js::Re> = std::sync::LazyLock::new(|| crate::js::Re::new(r"^\W*\d[\d,.]*(?: ?(?:miles|mi|km))?\W*$", "i"));
 fn middle(mut values: Vec<f64>) -> Option<f64> {
-    values.sort_by(f64::total_cmp);
+    values.order_by(f64::total_cmp);
     values.get(values.len() / 2).copied()
 }
 fn span_of<'a>(cells: impl IntoIterator<Item = &'a Cell>) -> Option<(f64, f64)> {
@@ -219,7 +220,7 @@ fn span_of<'a>(cells: impl IntoIterator<Item = &'a Cell>) -> Option<(f64, f64)> 
 
 /// What begins at the same place, from left to right.
 fn in_columns(mut cells: Vec<&Cell>) -> Vec<Vec<&Cell>> {
-    cells.sort_by(|a, b| a.left.total_cmp(&b.left));
+    cells.order_by(|a, b| a.left.total_cmp(&b.left));
     let mut columns: Vec<Vec<&Cell>> = vec![];
     for cell in cells {
         if let Some(last) = columns.last_mut()

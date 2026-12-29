@@ -6,6 +6,7 @@ use super::{
     visit_items::Item,
     visit_moods::{COMING, PAST},
 };
+use crate::sort::InOrder;
 use crate::{
     days::days_between,
     format::{Units, to_km},
@@ -54,7 +55,7 @@ pub fn without_past(item: &Item, stay: &Stay) -> String {
     };
     if let Some(on) = &stay.on {
         let mut its: Vec<_> = std::iter::once(on.value.as_str()).chain(stay.days.iter().filter(|d| d.rank >= CREATED).map(|d| d.value.as_str())).collect();
-        its.sort();
+        its.order();
         let came = its[0];
         let left = its[its.len() - 1];
         if !came.is_empty() && !left.is_empty() {

@@ -1,4 +1,5 @@
 use super::{paper::Row, rows::rows_of, table_groups::group_by};
+use crate::sort::InOrder;
 use crate::{js::num::round, records::Piece};
 use serde::{Deserialize, Serialize};
 
@@ -68,7 +69,7 @@ fn straight(rows: &[Row]) -> Option<Moved> {
     if pieces.iter().any(|(p, _)| p.sure.is_some()) {
         return None;
     }
-    pieces.sort_by(|a, b| middle_of(a.0).total_cmp(&middle_of(b.0)));
+    pieces.order_by(|a, b| middle_of(a.0).total_cmp(&middle_of(b.0)));
     let mut lines: Vec<Vec<(&Piece, usize)>> = vec![];
     for one in pieces {
         if let Some(line) = lines.last_mut() {
@@ -114,7 +115,7 @@ fn level(rows: &[Row]) -> Vec<Row> {
         .enumerate()
         .map(|(index, row)| {
             let mut near: Vec<_> = [0, 1, -1, 2, -2, 3, -3, 4, -4].into_iter().filter_map(|off| *steep.get(index.checked_add_signed(off)?)?).take(3).collect();
-            near.sort_by(f64::total_cmp);
+            near.order_by(f64::total_cmp);
             let slope = near.get(near.len() / 2).copied().unwrap_or(0.);
             let points = &middles[index];
             let middle = points.iter().fold(0., |sum, &(x, y)| sum + y - slope * (x - 0.5)) / points.len() as f64;

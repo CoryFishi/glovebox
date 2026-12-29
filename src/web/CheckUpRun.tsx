@@ -3,6 +3,7 @@ import { runCheckUp, type Stage } from '../core/checkup.ts';
 import { demoLink } from '../core/demo.ts';
 import { CarError, type Link, type Trouble } from '../core/elm.ts';
 import type { Looks } from '../core/looks.ts';
+import { more } from '../core/more.ts';
 import { theCar, titleOf } from '../core/name.ts';
 import type { CarNow } from '../core/now.ts';
 import type { Part } from '../core/parts.ts';
@@ -85,8 +86,11 @@ export function CheckUpRun({ now: { car, looks }, cars, demo, shelf, say, onDone
     let lock: WakeLockSentinel | undefined;
     try {
       let link: Link;
-      if (demo) link = demoLink(car.id);
-      else {
+      if (demo) {
+        await more.load();
+        if (signal.aborted) return;
+        link = demoLink(car.id);
+      } else {
         if (which !== 'same adapter' || !adapter.current) {
           const everything = which === 'choose from everything';
           if (desktop) setPhase({ is: 'choosing', everything });

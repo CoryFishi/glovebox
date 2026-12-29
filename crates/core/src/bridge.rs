@@ -17,14 +17,17 @@ impl Given {
     }
     /// Argument `at`. One that is missing or `undefined` counts as `null`, so an `Option` takes it.
     pub fn get<T: DeserializeOwned + 'static>(&mut self, at: usize) -> Result<T, String> {
-        let value = self.0.get_mut(at).map(Value::take).filter(|value| value.get("$undef").is_none()).unwrap_or(Value::Null);
+        let value = self.taken(at);
         if std::any::TypeId::of::<T>() == std::any::TypeId::of::<f64>()
             && let Some(name @ ("NaN" | "Infinity" | "-Infinity")) = value.get("$num").and_then(Value::as_str)
         {
             let number = serde::de::value::F64Deserializer::<serde_json::Error>::new(crate::js::num::number(name));
-            return T::deserialize(number).map_err(|error| format!("argument {at}: {error}"));
+            return T::deserialize(number).map_err(|error| wrong(at, &error));
         }
-        read(value).map_err(|error| format!("argument {at}: {error}"))
+        read(value).map_err(|error| wrong(at, &error))
+    }
+    fn taken(&mut self, at: usize) -> Value {
+        self.0.get_mut(at).map(Value::take).filter(|value| value.get("$undef").is_none()).unwrap_or(Value::Null)
     }
     /// The same where `undefined` and `null` are two different things: `None` is `undefined`.
     pub fn maybe<T: DeserializeOwned + 'static>(&mut self, at: usize) -> Result<Option<T>, String> {
@@ -32,9 +35,9 @@ impl Given {
     }
     /// A `Set`, or the keys and values of a `Map` as pairs.
     pub fn all<T: DeserializeOwned + 'static>(&mut self, at: usize) -> Result<Vec<T>, String> {
-        let mut value = self.0.get_mut(at).map(Value::take).unwrap_or(Value::Null);
+        let mut value = self.raw(at);
         let inside = ["$set", "$map"].iter().find_map(|name| value.get_mut(*name).map(Value::take)).unwrap_or(value);
-        read(inside).map_err(|error| format!("argument {at}: {error}"))
+        read(inside).map_err(|error| wrong(at, &error))
     }
     pub fn bytes(&mut self, at: usize) -> Result<Vec<u8>, String> {
         let bytes = self.0.get(at).and_then(|value| value.get("$bytes"));
@@ -59,17 +62,23 @@ impl Given {
 
 /// Numbers of kept records go to types that share them. A type that doesn't gets everything written out.
 fn read<T: DeserializeOwned + 'static>(value: Value) -> Result<T, serde_json::Error> {
-    let numbers = if kept::in_use() { numbers_in(&value) } else { 0 };
-    // Always from a reference, because every other way would be all of this code once more.
-    if numbers == 0 {
-        return T::deserialize(&value);
+    let mut numbers = if kept::in_use() { numbers_in(&value) } else { 0 };
+    let mut value = value;
+    loop {
+        let before = kept::looked_up();
+        // Always from a reference, because every other way would be all of this code once more.
+        let read = T::deserialize(&value);
+        // One that nobody looked up was taken for an object with nothing in it, or for a plain value.
+        if numbers == 0 || read.is_ok() && kept::looked_up() - before >= numbers {
+            return read;
+        }
+        numbers = 0;
+        value = kept::written_out(value);
     }
-    // One that nobody looked up was taken for an object with nothing in it, or for a plain value.
-    let before = kept::looked_up();
-    match T::deserialize(&value) {
-        Ok(read) if kept::looked_up() - before >= numbers => Ok(read),
-        _ => T::deserialize(&kept::written_out(value)),
-    }
+}
+#[cold]
+fn wrong(at: usize, error: &serde_json::Error) -> String {
+    format!("argument {at}: {error}")
 }
 fn numbers_in(value: &Value) -> usize {
     match value {
@@ -100,11 +109,20 @@ fn numbers_can_be_outside_json() {
 
 /// What a function gives back, `null` for `None`.
 pub fn say(value: impl Serialize) -> Answer {
-    kept::answering(|| serde_json::to_value(value)).map_err(|error| error.to_string())
+    let before = kept::answers(true);
+    let value = serde_json::to_value(value);
+    kept::answers(before);
+    said(value)
+}
+fn said(value: Result<Value, serde_json::Error>) -> Answer {
+    value.map_err(|error| error.to_string())
 }
 /// The same for a function that gives back `undefined` where it has nothing.
 pub fn or_undefined(value: Option<impl Serialize>) -> Answer {
-    value.map_or_else(|| Ok(json!({ "$undef": true })), say)
+    match value {
+        Some(value) => say(value),
+        None => Ok(json!({ "$undef": true })),
+    }
 }
 /// A number that can be NaN or endless.
 pub fn say_number(value: f64) -> Answer {

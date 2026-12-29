@@ -4,6 +4,7 @@ use super::{
     paper::{About, Said},
     visit_lines::*,
 };
+use crate::sort::InOrder;
 use crate::{
     days::days_between,
     format::Units,
@@ -517,7 +518,7 @@ pub fn day_of(days: &[Day], about: &About, from: Option<f64>) -> Option<Said<Str
         .map(|d| if d.rank >= from.unwrap_or(f64::INFINITY) && d.rank < 2. { d.with(|d| d.rank = 4.) } else { d.clone() })
         .filter(|d| d.rank > 0.)
         .collect();
-    possible.sort_by(|a, b| {
+    possible.order_by(|a, b| {
         let order = if bare(a) && bare(b) || a.rank == TOLD && b.rank == TOLD {
             readable(b).cmp(&readable(a)).then_with(|| b.value.cmp(&a.value))
         } else {

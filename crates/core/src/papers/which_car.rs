@@ -6,6 +6,7 @@ use super::{
     visit_lines::lines_of,
     visit_vin::vin_end_of,
 };
+use crate::sort::InOrder;
 use crate::{
     days::{days_between, may_be_same},
     js::{
@@ -202,7 +203,7 @@ fn asking(judged: &[Judged]) -> WhichCar {
     if possible.is_empty() {
         possible.extend(judged)
     }
-    possible.sort_by_key(|j| {
+    possible.order_by_key(|j| {
         std::cmp::Reverse(i32::from(j.name == Fit::Yes) * 8 + i32::from(j.miles == Fit::Yes) * 4 + i32::from(j.here) * 2 - i32::from(j.miles == Fit::No))
     });
     WhichCar { ask: "car", choices: possible.iter().map(|j| j.now.car.id.clone()).collect(), other: None }
@@ -383,7 +384,7 @@ fn subjects_of<'a>(told: &IndexMap<usize, Which<'a>>, all: &[Traces]) -> Vec<Sub
     groups
         .into_iter()
         .map(|(which, mut stands)| {
-            stands.sort_by(|a, b| b.on.cmp(&a.on).then_with(|| b.km.total_cmp(&a.km)));
+            stands.order_by(|a, b| b.on.cmp(&a.on).then_with(|| b.km.total_cmp(&a.km)));
             Subject { which, driving: Some(driving_of(&stands)) }
         })
         .collect()

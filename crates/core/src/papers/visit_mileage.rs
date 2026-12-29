@@ -4,6 +4,7 @@ use super::{
     paper::{About, Said},
     visit_lines::{CLEAR, LEGIBLE, Line, Place, Where, above, before, clearness, has_words, is_split, pieces_at, says, says_last, says_only},
 };
+use crate::sort::InOrder;
 use crate::{
     format::{Units, to_km},
     js::{
@@ -423,7 +424,7 @@ fn has_point(place: &Place) -> bool {
 pub fn mileage_on(lines: &[Line], about: &About, car: Option<&Line>) -> Option<Said<f64>> {
     let distances = distances_in(lines, car);
     let mut possible: Vec<_> = distances.iter().filter(|d| rank(d.is) > 0. && !(d.is == Kind::Loose && d.value < 100.)).collect();
-    possible.sort_by(|a, b| {
+    possible.order_by(|a, b| {
         rank(b.is)
             .total_cmp(&rank(a.is))
             .then_with(|| (b.value > 1000.).cmp(&(a.value > 1000.)))

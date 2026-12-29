@@ -7,6 +7,7 @@ use super::{
     table_numbers::{amount_of, is_amount},
 };
 use crate::js::text::len;
+use crate::sort::InOrder;
 use indexmap::{IndexMap, IndexSet};
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
@@ -262,7 +263,7 @@ fn says_below(cells: &[&str]) -> Option<&'static str> {
         return Some("Work");
     }
     let mut values: Vec<_> = cells.iter().filter_map(|c| amount_of(c, false).map(|a| a.value)).collect();
-    values.sort_by(f64::total_cmp);
+    values.order_by(f64::total_cmp);
     Some(if *values.get(cells.len() >> 1)? >= 1500. && !cells.iter().any(|c| re!(r"\p{Sc}|[.,]\d\d$", "u").test(c)) { "Mileage" } else { "Cost" })
 }
 /// What was only paid or read once, even if a line is about two cars.

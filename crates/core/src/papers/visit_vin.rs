@@ -8,6 +8,7 @@ use crate::js::{
     Re,
     text::{len, slice},
 };
+use crate::sort::InOrder;
 use std::sync::LazyLock;
 
 /// Where the rows have a VIN, up to its last four characters, so that whoever keeps the words of a paper can leave it out.
@@ -71,7 +72,7 @@ pub fn vin_end_of(lines: &[Line]) -> Option<Said<String>> {
             (place, vin, named, right, clear)
         })
         .collect();
-    whole.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| b.4.total_cmp(&a.4)));
+    whole.order_by(|a, b| b.3.cmp(&a.3).then_with(|| b.4.total_cmp(&a.4)));
     let Some((place, vin, named, right, clear)) = whole.first() else { return lines.iter().find_map(|line| ends_in(lines, line)) };
     let end = &vin[13..];
     let rivaled = whole.iter().any(|(_, other, _, valid, _)| &other[13..] != end && valid == right);
@@ -182,7 +183,7 @@ fn like_vins(lines: &[Line], line: &Line) -> Vec<Place> {
             (strength > 0).then_some((strength, run))
         })
         .collect();
-    runs.sort_by_key(|(strength, run)| (std::cmp::Reverse(*strength), run.text.len().abs_diff(17)));
+    runs.order_by_key(|(strength, run)| (std::cmp::Reverse(*strength), run.text.len().abs_diff(17)));
     let mut found: Vec<Run> = vec![];
     for (_, run) in runs {
         if !found.iter().any(|other| run.from < other.to && other.from < run.to) {

@@ -1,4 +1,5 @@
 use super::paper::{Row, RowOnPaper};
+use crate::sort::InOrder;
 use crate::{
     js::{
         num::round,
@@ -27,7 +28,7 @@ fn cmp(a: f64, b: f64) -> Ordering {
 /// and a receipt curls, so the right end of a line can be as high as the left end of the one before.
 pub fn rows_of(pieces: &[Piece]) -> Vec<Row> {
     let mut pages: Vec<_> = pieces.iter().filter(|p| !trim(&p.text).is_empty()).cloned().collect();
-    pages.sort_by(|a, b| cmp(a.page, b.page));
+    pages.order_by(|a, b| cmp(a.page, b.page));
     pages.chunk_by(|a, b| a.page == b.page).flat_map(rows_on).collect()
 }
 /// Cameras are never sure of every letter on a page. Words from a file have no sure, or 1 once they were saved.
@@ -55,10 +56,10 @@ fn rows_on(pieces: &[Piece]) -> Vec<Row> {
         flatten(&mut spots)
     }
     let (mut rows, _) = together(&spots);
-    rows.sort_by(|a, b| cmp(level_of(a), level_of(b)));
+    rows.order_by(|a, b| cmp(level_of(a), level_of(b)));
     rows.into_iter()
         .map(|mut row| {
-            row.sort_by(|a, b| cmp(a.left, b.left));
+            row.order_by(|a, b| cmp(a.left, b.left));
             RowOnPaper { page: pieces[0].page, text: text_of(&row), pieces: row.into_iter().map(|s| s.piece.clone()).collect() }.into()
         })
         .collect()
@@ -67,7 +68,7 @@ fn level_of(row: &[&Spot]) -> f64 {
     row.iter().map(|s| s.level).sum::<f64>() / row.len() as f64
 }
 fn middle(mut numbers: Vec<f64>) -> f64 {
-    numbers.sort_by(|a, b| cmp(*a, *b));
+    numbers.order_by(|a, b| cmp(*a, *b));
     numbers.get(numbers.len() / 2).copied().unwrap_or_default()
 }
 /// Two pieces that would be in one line at a certain slope.
@@ -164,7 +165,7 @@ fn flatten(spots: &mut [Spot]) {
     for bend in CURLED {
         bent_by(bend, 1.5, &mut tries)
     }
-    tries.sort_by(|a, b| cmp(a.value, b.value));
+    tries.order_by(|a, b| cmp(a.value, b.value));
     let Some(first) = tries.first() else { return };
     if first.bend != 0. || tries.get(1).is_some_and(|s| s.value < first.value + CLEARLY) {
         bent_by(0., 1.5, &mut tries);
@@ -172,7 +173,7 @@ fn flatten(spots: &mut [Spot]) {
             bent_by(bend, 1.5, &mut tries)
         }
     }
-    tries.sort_by(|a, b| cmp(a.value, b.value));
+    tries.order_by(|a, b| cmp(a.value, b.value));
     for (spot, level) in spots.iter_mut().zip(&tries[0].levels) {
         spot.level = *level
     }
@@ -221,7 +222,7 @@ struct Link {
 }
 fn by_level(spots: &[Spot]) -> Vec<usize> {
     let mut indices: Vec<_> = (0..spots.len()).collect();
-    indices.sort_by(|&a, &b| cmp(spots[a].level, spots[b].level));
+    indices.order_by(|&a, &b| cmp(spots[a].level, spots[b].level));
     indices
 }
 /// All pieces beside each other that aren't further apart than this.
@@ -363,7 +364,7 @@ fn fans_of(pairs: &[Pair], bands: &Bands) -> Vec<Fan> {
         .filter(|(i, f)| f.value >= best / 2. && fans[i.saturating_sub(4)..(i + 5).min(fans.len())].iter().all(|o| o.value <= f.value))
         .map(|(_, f)| *f)
         .collect();
-    out.sort_by(|a, b| cmp(b.value, a.value));
+    out.order_by(|a, b| cmp(b.value, a.value));
     out
 }
 fn band(y: f64) -> f64 {
@@ -484,7 +485,7 @@ fn together(spots: &[Spot]) -> (Vec<Vec<&Spot>>, f64) {
     let doubt = |l: &Link| l.off + 0.3 * (spots[l.other].left - spots[l.one].right);
     let mut loose = 0.;
     let mut links = links_of(spots, 0.6);
-    links.sort_by(|a, b| cmp(doubt(a), doubt(b)));
+    links.order_by(|a, b| cmp(doubt(a), doubt(b)));
     let get = |indices: &[usize]| indices.iter().map(|&i| &spots[i]).collect::<Vec<_>>();
     for Link { one, other, off } in links {
         let (row, more) = (row_of[one], row_of[other]);

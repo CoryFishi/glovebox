@@ -5,6 +5,7 @@ use super::{
     visit_day::{Day, days_in},
     visit_lines::{Line, x_of},
 };
+use crate::sort::InOrder;
 
 /// The boxes of a service booklet stand side by side. This gives the left half of each page, and then its right half as a page of its own. `null` if the days don't stand in two columns next to each other.
 pub fn sides_of(lines: &[Line], about: &About) -> Option<Moved> {
@@ -36,7 +37,7 @@ fn border_of<'a>(lines: &[&Line], days: impl Iterator<Item = &'a Day>) -> Option
         let begin = day.line.cells.iter().find(|cell| cell.from <= day.from && cell.to > day.from)?.left;
         all.push((begin, x_of(&day.line, day.to)))
     }
-    all.sort_by(|a, b| a.0.total_cmp(&b.0));
+    all.order_by(|a, b| a.0.total_cmp(&b.0));
     let (mut widest, mut gap) = (0, 0.);
     for i in 1..all.len() {
         let distance = all[i].0 - all[i - 1].0;

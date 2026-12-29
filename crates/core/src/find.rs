@@ -1,6 +1,7 @@
 //! Finds what an owner means in a long list, such as the symptoms or the jobs, whatever words and endings they use.
 
 use crate::js::{num, text::len};
+use crate::sort::InOrder;
 use std::{collections::HashSet, sync::LazyLock};
 /// They are in every other question and tell nothing apart.
 static FILLERS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
@@ -101,7 +102,7 @@ pub fn rank<'a, T: Clone>(text: &str, items: &'a [T], texts_of: impl Fn(&'a T) -
     let best = entries.iter().map(|(_, s)| *s).fold(0., f64::max);
     // Not 'best / 3', which rounds: a hit that counts exactly a third would come and go with the length of the list.
     entries.retain(|(_, s)| *s > 0. && *s * 3. >= best);
-    entries.sort_by(|a, b| b.1.total_cmp(&a.1));
+    entries.order_by(|a, b| b.1.total_cmp(&a.1));
     entries.into_iter().map(|(item, _)| item.clone()).collect()
 }
 

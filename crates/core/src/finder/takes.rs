@@ -2,6 +2,7 @@ use super::{
     fits::{Fit, Known, common_needs, fits_of, is_none},
     supplies::{Supply, supplies_for},
 };
+use crate::sort::InOrder;
 use crate::{
     care::{Care, CareItem, services_of},
     jobs::Effort,
@@ -43,7 +44,7 @@ pub fn takes_of(job: &str, looks: &Looks, care: &Known) -> Vec<Take> {
             Some(Take { supply: s, fits, when })
         })
         .collect();
-    takes.sort_by_key(|t| t.when.is_some());
+    takes.order_by_key(|t| t.when.is_some());
     takes
 }
 /// What this car has none of, and the job is about nothing else: fluid for electric steering.

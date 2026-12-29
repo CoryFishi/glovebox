@@ -1,3 +1,4 @@
+use crate::sort::InOrder;
 use crate::{
     care::{Care, Service},
     clues::Clues,
@@ -204,7 +205,7 @@ pub fn suggestions_of(k: &Known) -> Result<Vec<Suggestion>, String> {
     said.extend(about_fuel(k));
     said.extend(about_age(k));
     said.extend(about_recalls(k));
-    said.sort_by_key(|s| s.0);
+    said.order_by_key(|s| s.0);
     Ok(said.into_iter().map(|s| s.1).collect())
 }
 fn about_problems(told: &[Told]) -> Vec<Said> {
@@ -402,7 +403,7 @@ fn and_more(mut names: Vec<String>) -> Vec<String> {
 /// The oil first, because everybody knows what it is and why it matters.
 fn short_names(items: &[CareItem]) -> Vec<String> {
     let mut items = items.to_vec();
-    items.sort_by_key(|i| i.job.id != "oil");
+    items.order_by_key(|i| i.job.id != "oil");
     items.iter().map(|i| lower(i.job.short)).collect()
 }
 fn about_services(k: &Known, services: &[Advised]) -> Result<Vec<Said>, String> {

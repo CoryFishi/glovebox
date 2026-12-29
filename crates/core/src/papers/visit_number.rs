@@ -8,6 +8,7 @@ use crate::js::{
     Re,
     text::{len, slice},
 };
+use crate::sort::InOrder;
 use std::sync::LazyLock;
 
 struct Numbered {
@@ -132,7 +133,7 @@ pub fn number_of(lines: &[Line]) -> Option<Said<String>> {
             }
         }
     }
-    found.sort_by(|a, b| b.rank.cmp(&a.rank).then_with(|| a.place.line.at.cmp(&b.place.line.at)));
+    found.order_by(|a, b| b.rank.cmp(&a.rank).then_with(|| a.place.line.at.cmp(&b.place.line.at)));
     let (best, rest) = found.split_first()?;
     let mut rivals = vec![];
     for one in rest {

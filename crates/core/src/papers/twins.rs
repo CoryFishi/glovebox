@@ -11,6 +11,7 @@ use super::{
     visit_lines::lines_of,
     visit_number::number_of,
 };
+use crate::sort::InOrder;
 use crate::{
     days::{add_days, day_of, days_between, may_be_same},
     js::{num::round, text::len},
@@ -77,7 +78,7 @@ pub fn twin_of(read: &Read, number: Option<&InvoiceNumber>, entries: &[Entry], p
     let (first, last) = (add_days(&read.on, -NUMBERED), add_days(&read.on, NUMBERED));
     let near = works.iter().filter(|w| (w.on >= first && w.on <= last) || may_be_same(&w.on, &read.on));
     let mut alike = near.clone().map(|w| (w, likeness(w, read, papers))).filter(|(_, like)| *like > 0).collect::<Vec<_>>();
-    alike.sort_by_key(|(_, like)| std::cmp::Reverse(*like));
+    alike.order_by_key(|(_, like)| std::cmp::Reverse(*like));
     let alike = alike.into_iter().map(|(w, _)| w);
     let Some(number) = number.filter(|n| len(&n.value) > 3) else { return alike.into_iter().next().cloned() };
     let n = numbered(Some(number), &works, papers);

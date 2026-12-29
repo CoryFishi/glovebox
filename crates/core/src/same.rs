@@ -75,7 +75,8 @@ impl<T: Serialize + 'static> Serialize for Same<T> {
 }
 impl<'de, T: DeserializeOwned + 'static> Deserialize<'de> for Same<T> {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        if !kept::in_use() {
+        // The page can do without the speed, but not with all of this code once more for every way to read something.
+        if !cfg!(target_arch = "wasm32") && !kept::in_use() {
             return T::deserialize(from).map(Self::new);
         }
         let value = Value::deserialize(from)?;
@@ -155,11 +156,9 @@ pub mod kept {
     pub(super) fn number_of(place: *const ()) -> Option<u32> {
         if ANSWERING.get() { SHELF.with_borrow(|shelf| shelf.numbers.get(&place).copied()) } else { None }
     }
-    pub(crate) fn answering<T>(write: impl FnOnce() -> T) -> T {
-        ANSWERING.set(IN_USE.get());
-        let written = write();
-        ANSWERING.set(false);
-        written
+    /// Whether an answer is being written from now on. Gives back what it was before.
+    pub(crate) fn answers(yes: bool) -> bool {
+        ANSWERING.replace(yes && IN_USE.get())
     }
     pub(super) fn find<T: DeserializeOwned + 'static>(number: u32) -> Result<Arc<T>, String> {
         LOOKED_UP.set(LOOKED_UP.get() + 1);

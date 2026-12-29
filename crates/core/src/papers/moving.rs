@@ -10,6 +10,7 @@ use super::{
     stack::{in_one_row, read_in, stack_of},
     twins::is_list,
 };
+use crate::sort::InOrder;
 use crate::{
     js::{Date, text::locale_compare},
     now::CarNow,
@@ -153,7 +154,7 @@ fn filed_there(along: &Along, entries: &[Entry], moving: &Move) -> Answer<Vec<Gl
     let mut now = now_with(to, made.values().cloned().collect(), about)?;
     // The others find the entry that the clearest one has made.
     let mut stacks = stacks_of(&there, &now.papers);
-    stacks.sort_by(|a, b| clearness(b).total_cmp(&clearness(a)));
+    stacks.order_by(|a, b| clearness(b).total_cmp(&clearness(a)));
     for stack in stacks {
         let stays = was_in(&stack, &along.left).into_iter().filter(is_main).collect::<Vec<_>>();
         let matters = if stays.is_empty() { vec![] } else { read_stack(&stack, about, to) };
@@ -325,7 +326,7 @@ pub fn open_without_its(entry: &Entry, now: &CarNow, about: &About) -> Answer<In
 /// What its owner had to say about a receipt before stands in the entry that stays.
 fn told_by(left: &[Entry], matters: &[Matter], from: &CarNow) -> Answer<Vec<(Matter, Answers)>> {
     let mut works = left.iter().filter(|e| is_main(e)).collect::<Vec<_>>();
-    works.sort_by_key(|e| e.kind() == Kind::Work);
+    works.order_by_key(|e| e.kind() == Kind::Work);
     let mut told = vec![];
     for e in works {
         if let Some(m) = mostly_of(e, matters, from)? {
@@ -431,7 +432,7 @@ fn entries_for(to: &CarNow, entries: &[Entry], papers: &HashMap<String, Same<Pap
 fn copies_for(to: &CarNow, entries: &[Entry], papers: &HashMap<String, Same<Paper>>) -> Vec<(Entry, Entry)> {
     let mut made: Vec<(Entry, Entry)> = vec![];
     let mut sorted = entries.to_vec();
-    sorted.sort_by(|a, b| locale_compare(a.id(), b.id()));
+    sorted.order_by(|a, b| locale_compare(a.id(), b.id()));
     for entry in sorted {
         let ids = papers_in(&entry).iter().map(|id| papers.get(id).map_or_else(|| id.clone(), |p| p.id.clone())).collect();
         let filled = match &entry {

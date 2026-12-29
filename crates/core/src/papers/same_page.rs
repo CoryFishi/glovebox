@@ -5,6 +5,7 @@ use crate::js::{
     num::{hypot, number},
     text::len,
 };
+use crate::sort::InOrder;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -187,7 +188,7 @@ fn overlaid(one: &[Placed], other: &[Placed], few: &HashMap<&str, usize>, many: 
             hypot(x - to.0, 2. * (y - to.1))
         };
         inside.clone_from(&pairs);
-        inside.sort_by(|a, b| off(a).total_cmp(&off(b)));
+        inside.order_by(|a, b| off(a).total_cmp(&off(b)));
         inside.truncate(4.max((keep * pairs.len() as f64).ceil() as usize));
         map = fitted(&inside, false)?;
     }

@@ -1,3 +1,4 @@
+use crate::sort::InOrder;
 use crate::{
     car::{Car, Standard},
     codes::to_code,
@@ -346,7 +347,7 @@ fn texts_of(standard: Standard, answers: Vec<Answer>) -> IndexMap<String, String
         .into_iter()
         .map(|(computer, mut parts)| {
             if counter != 0 {
-                parts.sort_by_key(|a| a.first().copied().unwrap_or_default())
+                parts.order_by_key(|a| a.first().copied().unwrap_or_default())
             }
             (computer, parts.into_iter().flat_map(|data| data.into_iter().skip(counter)).map(char::from).collect())
         })

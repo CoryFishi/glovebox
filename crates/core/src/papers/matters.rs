@@ -10,6 +10,7 @@ use super::{
     which_car::{Fit, Traces, Which, can_be_about, car_named_in, cars_for, miles_fit, named_as, names_car, traces_in, traces_of},
     workbook::Sheet,
 };
+use crate::sort::InOrder;
 use crate::{
     format::{Units, currency_for},
     js::text::{locale_compare, trim},
@@ -54,7 +55,7 @@ pub fn about_for(records: &[GloveboxRecord], units: Units, today: &str, language
     let fills = only::<Fuel>(records);
     let mut paid =
         works.iter().filter_map(|w| Some((&w.at, w.cost.as_ref()?))).chain(fills.iter().filter_map(|f| Some((&f.at, f.cost.as_ref()?)))).collect::<Vec<_>>();
-    paid.sort_by(|a, b| locale_compare(b.0, a.0));
+    paid.order_by(|a, b| locale_compare(b.0, a.0));
     let currency = paid.first().map_or_else(|| currency_for(language).to_string(), |(_, money)| money.currency.clone());
     let shops = works.iter().filter_map(|w| w.shop.clone()).collect::<IndexSet<_>>().into_iter().collect();
     About { today: today.into(), units, currency, day_first: Some(day_first(language)), shops: Some(shops) }

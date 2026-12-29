@@ -3,6 +3,7 @@
 
 mod schema;
 
+use crate::sort::InOrder;
 use crate::{
     days::day_of_text,
     js::{Date, text},
@@ -549,32 +550,31 @@ pub enum GloveboxRecord {
 impl<'de> Deserialize<'de> for Entry {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
         use serde::de::Error;
-        let value = Value::deserialize(from)?;
-        fn read<T: serde::de::DeserializeOwned + 'static, E: Error>(value: Value, make: fn(Same<T>) -> Entry) -> Result<Entry, E> {
-            serde_json::from_value(value).map(make).map_err(E::custom)
+        // Always from a reference, as in `bridge.rs`.
+        let value = &Value::deserialize(from)?;
+        match of_kind(value)? {
+            Kind::CheckUp => Same::deserialize(value).map(Self::CheckUp),
+            Kind::Note => Same::deserialize(value).map(Self::Note),
+            Kind::Work => Same::deserialize(value).map(Self::Work),
+            Kind::Noticed => Same::deserialize(value).map(Self::Noticed),
+            Kind::Asked => Same::deserialize(value).map(Self::Asked),
+            Kind::Fuel => Same::deserialize(value).map(Self::Fuel),
+            Kind::Mileage => Same::deserialize(value).map(Self::Mileage),
+            Kind::ToDo => Same::deserialize(value).map(Self::Todo),
+            Kind::Plan => Same::deserialize(value).map(Self::Plan),
+            Kind::Car | Kind::Paper => return Err(D::Error::custom("this is no entry")),
         }
-        match of_kind(&value)? {
-            Kind::CheckUp => read(value, Self::CheckUp),
-            Kind::Note => read(value, Self::Note),
-            Kind::Work => read(value, Self::Work),
-            Kind::Noticed => read(value, Self::Noticed),
-            Kind::Asked => read(value, Self::Asked),
-            Kind::Fuel => read(value, Self::Fuel),
-            Kind::Mileage => read(value, Self::Mileage),
-            Kind::ToDo => read(value, Self::Todo),
-            Kind::Plan => read(value, Self::Plan),
-            Kind::Car | Kind::Paper => Err(D::Error::custom("this is no entry")),
-        }
+        .map_err(D::Error::custom)
     }
 }
 impl<'de> Deserialize<'de> for GloveboxRecord {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
         use serde::de::Error;
-        let value = Value::deserialize(from)?;
-        match of_kind(&value)? {
-            Kind::Car => serde_json::from_value(value).map(Self::Car),
-            Kind::Paper => serde_json::from_value(value).map(Self::Paper),
-            _ => serde_json::from_value(value).map(Self::Entry),
+        let value = &Value::deserialize(from)?;
+        match of_kind(value)? {
+            Kind::Car => Same::deserialize(value).map(Self::Car),
+            Kind::Paper => Same::deserialize(value).map(Self::Paper),
+            _ => Entry::deserialize(value).map(Self::Entry),
         }
         .map_err(D::Error::custom)
     }
@@ -1072,7 +1072,7 @@ fn a_number_on_its_own_can_also_be_a_date() {
 /// `None` if it isn't a record. What a newer Glovebox has added to one stays in it, because the next change here would take it
 /// out of the file.
 pub fn parse_record(json: Value) -> Option<GloveboxRecord> {
-    if schema::is_record(&json) { serde_json::from_value(json).ok() } else { None }
+    if schema::is_record(&json) { GloveboxRecord::deserialize(&json).ok() } else { None }
 }
 
 /// What a newer Glovebox has added to a record. Whoever puts the record together anew has to take it along.
@@ -1132,20 +1132,20 @@ fn newest_first((day, a): &(String, Entry), (other, b): &(String, Entry)) -> Ord
 
 pub fn cars_in(records: &[GloveboxRecord]) -> Vec<Same<CarRecord>> {
     let mut cars = only::<CarRecord>(records);
-    cars.sort_by(|a, b| text::locale_compare(&a.name, &b.name));
+    cars.order_by(|a, b| text::locale_compare(&a.name, &b.name));
     cars
 }
 /// Everything about one car, newest first.
 pub fn entries_of(records: &[GloveboxRecord], car: &str) -> Vec<Entry> {
     let mut entries: Vec<(String, Entry)> =
         records.iter().filter_map(GloveboxRecord::entry).filter(|entry| entry.car() == car).map(|entry| (happened_on(entry), entry.clone())).collect();
-    entries.sort_by(newest_first);
+    entries.order_by(newest_first);
     entries.into_iter().map(|(_, entry)| entry).collect()
 }
 /// The papers of one car, the last one that came in first.
 pub fn papers_of(records: &[GloveboxRecord], car: &str) -> Vec<Same<Paper>> {
     let mut papers: Vec<_> = only::<Paper>(records).into_iter().filter(|paper| paper.car == car).collect();
-    papers.sort_by(|a, b| text::locale_compare(&b.id, &a.id));
+    papers.order_by(|a, b| text::locale_compare(&b.id, &a.id));
     papers
 }
 /// Ids of the papers an entry came from.
@@ -1199,7 +1199,7 @@ pub fn from_filled(kind: Kind, filled: Value) -> Result<Entry, serde_json::Error
             fields.insert("by".into(), "owner".into());
         }
     }
-    serde_json::from_value(value)
+    Entry::deserialize(&value)
 }
 
 /// Only what has an id counts for these.
@@ -1226,7 +1226,7 @@ bridge! {
         filled.insert("id".into(), "".into());
         filled.insert("at".into(), "".into());
         filled.insert("car".into(), "".into());
-        let paper: Paper = serde_json::from_value(Value::Object(filled)).map_err(|error| error.to_string())?;
+        let paper = Paper::deserialize(&Value::Object(filled)).map_err(|error| error.to_string())?;
         say(new_entry(&car, paper, given.get(2)?))
     },
     "freeMoment" => |given| {

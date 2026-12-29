@@ -12,6 +12,7 @@ use crate::js::{
     num::number,
     text::{len, slice, trim},
 };
+use crate::sort::InOrder;
 use serde::Serialize;
 
 const FIELDS: [Field; 7] = [Day, Odometer, What, Shop, Volume, Price, Cost];
@@ -340,7 +341,7 @@ static SHOP_WORDS: std::sync::LazyLock<crate::js::Re> = std::sync::LazyLock::new
 pub fn shop_in(line: &str, shops: &[String]) -> Option<Found> {
     let lower = line.to_lowercase();
     let mut known: Vec<_> = shops.iter().filter(|s| len(s) > 2).collect();
-    known.sort_by_key(|s| std::cmp::Reverse(len(s)));
+    known.order_by_key(|s| std::cmp::Reverse(len(s)));
     for name in known {
         let key = name.to_lowercase();
         let word = |b: &u8| b.is_ascii_alphanumeric() || *b == b'_';

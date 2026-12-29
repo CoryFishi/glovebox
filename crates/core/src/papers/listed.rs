@@ -4,6 +4,7 @@ use super::{
     paper::Listed,
     twins::{Read, number_in, number_on, twin_of},
 };
+use crate::sort::InOrder;
 use crate::{
     days::{days_between, is_day},
     js::{
@@ -62,7 +63,7 @@ pub fn file_listed(listed: &[Listed], papers: &[String], now: &CarNow, at: Date)
     let mut result = FiledList { left: left.into_iter().map(|i| listed[i].clone()).collect(), ..Default::default() };
     let mut changes = IndexMap::new();
     possible.reverse();
-    possible.sort_by(|&a, &b| locale_compare(day_in(&listed[b]).unwrap_or("9"), day_in(&listed[a]).unwrap_or("9")));
+    possible.order_by(|&a, &b| locale_compare(day_in(&listed[b]).unwrap_or("9"), day_in(&listed[a]).unwrap_or("9")));
     for i in possible {
         let one = &listed[i];
         let is_wrong = wrong.contains(&i);
@@ -105,7 +106,7 @@ pub fn file_listed(listed: &[Listed], papers: &[String], now: &CarNow, at: Date)
         result.entries.push(entry);
     }
     result.entries.extend(changes.into_values());
-    result.left.sort_by(|a, b| a.line.zip(b.line).map_or(std::cmp::Ordering::Equal, |(a, b)| a.total_cmp(&b)));
+    result.left.order_by(|a, b| a.line.zip(b.line).map_or(std::cmp::Ordering::Equal, |(a, b)| a.total_cmp(&b)));
     Ok(result)
 }
 /// A list only goes to the entries that it adds something to.
@@ -173,7 +174,7 @@ fn outliers<'a>(listed: impl Iterator<Item = (usize, &'a Listed)>, stands: &[Sta
         .collect::<Vec<_>>();
     let read = all.iter().filter_map(|r| r.one).collect::<Vec<_>>();
     all.extend(stands.iter().filter(|s| len(&s.on) == 10).map(|s| Reading { day: day(&s.on), km: s.km, one: None, weight: LOGGED }));
-    all.sort_by(|a, b| a.day.total_cmp(&b.day).then_with(|| a.km.total_cmp(&b.km)));
+    all.order_by(|a, b| a.day.total_cmp(&b.day).then_with(|| a.km.total_cmp(&b.km)));
     // For each reading, the best row of readings that ends with it and never goes down.
     let mut best = all.iter().map(|r| (r.weight, None)).collect::<Vec<_>>();
     let mut top = None;

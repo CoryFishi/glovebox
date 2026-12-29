@@ -7,6 +7,7 @@ use super::{
     pieces::{clearness_of, pieces_of},
     workbook::Sheet,
 };
+use crate::sort::InOrder;
 use crate::{
     js::text::locale_compare,
     records::{Extra, Paper, Piece},
@@ -44,7 +45,7 @@ pub fn stack_of(paper: &Same<Paper>, papers: &[Same<Paper>]) -> Vec<Same<Paper>>
     let first = papers.iter().find(|p| paper.with.as_ref() == Some(&p.id)).unwrap_or(paper);
     let mut stack = vec![first.clone()];
     stack.extend(papers.iter().filter(|p| p.with.as_ref() == Some(&first.id)).cloned());
-    stack[1..].sort_by(|a, b| locale_compare(&a.id, &b.id));
+    stack[1..].order_by(|a, b| locale_compare(&a.id, &b.id));
     stack
 }
 /// All pieces, with their pages counted through all of the files.
@@ -111,7 +112,7 @@ pub fn only_once(files: &[Same<ReadIn>], about: &About) -> Once {
     }
     let mut again = vec![];
     let mut best = pages.iter().collect::<Vec<_>>();
-    best.sort_by(|a, b| b.1.total_cmp(&a.1));
+    best.order_by(|a, b| b.1.total_cmp(&a.1));
     for (i, &&(number, _, ref page)) in best.iter().enumerate() {
         // A poor photo often only looks like the second best.
         let mut better = None;
@@ -131,7 +132,7 @@ pub fn only_once(files: &[Same<ReadIn>], about: &About) -> Once {
         }
     }
     pages.retain(|(n, _, _)| !again.iter().any(|(a, _)| a == n));
-    pages.sort_by(|a, b| a.0.total_cmp(&b.0));
+    pages.order_by(|a, b| a.0.total_cmp(&b.0));
     let mut pieces = vec![];
     for (i, (n, _, page)) in pages.iter().enumerate() {
         let twice = if i == 0 { 0 } else { strip_of(pages[i - 1].2.rows(), page.rows()) };

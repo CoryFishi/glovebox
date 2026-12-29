@@ -4,6 +4,7 @@ use super::{
     visit_lines::*,
     visit_moods::is_work_beside,
 };
+use crate::sort::InOrder;
 use crate::{
     js::{
         Re,
@@ -842,7 +843,7 @@ fn total_of(amounts: &[Amount], bill: &Bill) -> Option<Found> {
             + a.line.at as f64 / 1e4;
         candidates.push(Candidate { amount: a, value, parts, agreeing, rank, points, other })
     }
-    candidates.sort_by(|a, b| b.points.total_cmp(&a.points));
+    candidates.order_by(|a, b| b.points.total_cmp(&a.points));
     let first = candidates.first()?;
     // The offer for more work can have a total as well, but only one of them was paid.
     let as_paid = |v| payments.iter().any(|p| same(p.value, v)) || same(payments.iter().map(|p| p.value).sum(), v);

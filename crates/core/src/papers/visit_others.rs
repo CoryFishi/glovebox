@@ -19,6 +19,7 @@ use crate::js::{
     Re,
     text::{len, slice},
 };
+use crate::sort::InOrder;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, sync::LazyLock};
 
@@ -543,7 +544,7 @@ pub fn others_of(work: Work) -> Vec<Said<String>> {
             return main_of(goods, told);
         }
     }
-    titles.sort_by_key(|(at, _)| *at);
+    titles.order_by_key(|(at, _)| *at);
     titles
         .into_iter()
         .map(|(_, mut said)| {
@@ -973,7 +974,7 @@ fn main_of(goods: &[Good], told: &[Told]) -> Vec<Said<String>> {
     let price = |g: &Good| g.item.price.unwrap_or_default();
     let least = goods.iter().map(|g| price(g) / 4.).fold(WORTH_IT, f64::max);
     let mut main: Vec<_> = goods.iter().filter(|g| price(g) >= least && is_clear(&g.item, None, None)).collect();
-    main.sort_by(|a, b| price(b).total_cmp(&price(a)));
+    main.order_by(|a, b| price(b).total_cmp(&price(a)));
     main.truncate(3);
     told.iter()
         .enumerate()

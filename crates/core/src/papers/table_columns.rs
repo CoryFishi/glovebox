@@ -9,6 +9,7 @@ use super::{
     table_work::{is_bare_deed, is_work, work_in},
 };
 use crate::js::{Num, num::number};
+use crate::sort::InOrder;
 use serde::{Deserialize, Serialize};
 use std::ops::{Deref, DerefMut};
 #[serde_with::skip_serializing_none]
@@ -104,7 +105,7 @@ pub fn content_of(lines: &[Line], column: usize, comma: bool) -> Content {
     }
     let steps = known.windows(2).filter(|p| p[0] != p[1]).count();
     let up = known.windows(2).filter(|p| p[1] > p[0]).count();
-    known.sort_by(f64::total_cmp);
+    known.order_by(f64::total_cmp);
     Content {
         filled: filled.len() as f64 / cells.len().max(1) as f64,
         days: share(|c| day_of(c).is_some()),
@@ -232,7 +233,7 @@ pub fn sheet_of(table: Table, comma: bool) -> Sheet {
     }
     let mut fields = vec![Nothing; heads.len()];
     let mut taken = vec![false; heads.len()];
-    wishes.sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
+    wishes.order_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
     for (i, f, _) in wishes {
         if taken[i] || (fields.contains(&f) && !SHARED.contains(&f)) {
             continue;

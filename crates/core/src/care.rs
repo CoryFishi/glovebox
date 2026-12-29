@@ -1,4 +1,5 @@
 //! What a car needs and when, from its manual, its log and what the owner decided.
+use crate::sort::InOrder;
 use crate::{
     days::{add_days, add_months, days_between, format_on},
     format::{Units, distance_unit, format_about, format_distance, from_km},
@@ -273,7 +274,7 @@ pub fn care_of(car: &CarRecord, entries: &[Entry], today: &str) -> Care {
             }
         })
         .collect();
-    items.sort_by(|a, b| {
+    items.order_by(|a, b| {
         a.state
             .cmp(&b.state)
             .then(a.unknown.cmp(&b.unknown))

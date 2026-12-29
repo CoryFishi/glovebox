@@ -7,6 +7,7 @@ use super::{
     visit_moods::{Mood, Moods, Refusal, is_greeting, moods_of, refusal_in},
     visit_past::{Stay, without_past},
 };
+use crate::sort::InOrder;
 use crate::{
     js::{
         Re,
@@ -406,7 +407,7 @@ fn sentences_of(item: &Item, text: &str) -> Vec<Span> {
 }
 fn spans(text: &str, mut ends: Vec<usize>, base: usize) -> Vec<Span> {
     ends.extend([0, len(text)]);
-    ends.sort();
+    ends.order();
     ends.dedup();
     ends.windows(2)
         .filter_map(|w| {

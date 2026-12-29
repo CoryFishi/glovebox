@@ -27,7 +27,7 @@ fn json(record: &GloveboxRecord) -> Value {
     serde_json::to_value(record).unwrap_or_default()
 }
 fn record(json: Value) -> GloveboxRecord {
-    serde_json::from_value(json).expect("two records of one kind make a third one")
+    GloveboxRecord::deserialize(&json).expect("two records of one kind make a third one")
 }
 fn at(json: &Value) -> &str {
     json["at"].as_str().unwrap_or_default()

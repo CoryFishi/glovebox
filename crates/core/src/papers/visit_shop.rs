@@ -11,6 +11,7 @@ use crate::js::{
     Re,
     text::{len, slice, trim},
 };
+use crate::sort::InOrder;
 use std::{collections::HashSet, ops::Deref, sync::LazyLock};
 struct Part {
     place: Place,
@@ -545,7 +546,7 @@ pub fn shop_of(all: &[Line], about: &About) -> Option<Said<String>> {
     let page = all.first()?.page;
     let lines: Vec<_> = all.iter().filter(|l| l.page == page).cloned().collect();
     let mut heights: Vec<_> = lines.iter().map(|l| l.height).collect();
-    heights.sort_by(f64::total_cmp);
+    heights.order_by(f64::total_cmp);
     let sheet = Sheet {
         lines: &lines,
         squashed: lines.iter().map(|l| squash(&l.text)).collect(),
@@ -567,7 +568,7 @@ pub fn shop_of(all: &[Line], about: &About) -> Option<Said<String>> {
         }
     }
     let mut named: Vec<_> = parts.iter().map(|p| (p, points_of(p, &sheet))).filter(|(_, v)| *v > 0.).collect();
-    named.sort_by(|a, b| b.1.total_cmp(&a.1));
+    named.order_by(|a, b| b.1.total_cmp(&a.1));
     // 'GMC' in large letters is only what a dealer sells. His own name has a word for his trade as well.
     let mut best = *named.first()?;
     if word(best.0) && with_rest(best.0, &parts, &sheet).len() == 1 {

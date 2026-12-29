@@ -8,6 +8,7 @@ use crate::js::{
     Re,
     text::{byte_at, len, slice, trim, trim_start},
 };
+use crate::sort::InOrder;
 use indexmap::IndexSet;
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
@@ -476,7 +477,7 @@ fn found_in(words: &str) -> Vec<Found> {
         }
     }
     listed.extend(others);
-    listed.sort_by_key(|f| f.from);
+    listed.order_by_key(|f| f.from);
     listed
 }
 /// What stands in a list all by itself, as the oil does in 'Oil, battery tested ok' and 'Oil + rotation'.

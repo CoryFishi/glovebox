@@ -10,6 +10,7 @@ use super::{
     visit_number::number_of,
     visit_shop::shop_of,
 };
+use crate::sort::InOrder;
 use crate::{
     js::{Re, num::number, text::len},
     records::Piece,
@@ -143,7 +144,7 @@ fn pile_for(page: &Page, piles: &[Vec<Page>]) -> Option<usize> {
 /// Somebody may have put the second page first.
 fn in_order(pile: &mut [Page]) {
     if pile.iter().all(|p| p.mark.is_some()) {
-        pile.sort_by(|a, b| a.mark.map_or(0., |m| m.at).total_cmp(&b.mark.map_or(0., |m| m.at)))
+        pile.order_by(|a, b| a.mark.map_or(0., |m| m.at).total_cmp(&b.mark.map_or(0., |m| m.at)))
     }
 }
 static GOES_ON: LazyLock<Re> = LazyLock::new(|| {
@@ -206,7 +207,7 @@ fn page_of(rows: Vec<Row>, about: &About) -> Page {
     let amounts = amounts_in(&lines);
     let has_amount = |those: &[Line]| amounts.iter().any(|a| those.contains(&a.line));
     let mut days: Vec<_> = all.iter().filter(|d| d.line.at < HEAD).map(|d| d.value.clone()).collect();
-    days.sort();
+    days.order();
     days.dedup();
     Page {
         head: rows.iter().take(HEAD).map(|r| plain(&r.text)).filter(|t| len(t) > 3).collect(),

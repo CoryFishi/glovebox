@@ -686,6 +686,7 @@ fn electric(p: &mut Place) {
         _ => {}
     }
 }
+use crate::sort::InOrder;
 use crate::{
     checks::CHECKS,
     codes::{bank_in, cylinder_in, names_coil},
@@ -858,13 +859,13 @@ fn find(check_up: &CheckUp, earlier: &[Same<CheckUp>], units: Units, looks: &Loo
         .map(|code| Clue { story: story_of(&code.code), code: Some(code), noticed: None })
         .chain(rules_of_thumb(check_up, units).into_iter().map(|n| Clue { story: story_of_rule(n.rule), code: None, noticed: Some(n) }))
         .collect();
-    clues.sort_by_cached_key(|c| STORIES.iter().position(|s| std::ptr::eq(s, c.story)));
+    clues.order_by_key(|c| STORIES.iter().position(|s| std::ptr::eq(s, c.story)));
     let mut groups = IndexMap::new();
     for clue in clues {
         groups.entry(clue.story.group.unwrap_or(clue.story.title)).or_insert_with(Vec::new).push(clue)
     }
     let mut found: Vec<_> = groups.values().filter_map(|group| tell(group, check_up, looks)).collect();
-    found.sort_by_key(|f| f.rank);
+    found.order_by_key(|f| f.rank);
     found
 }
 /// Turns the clues of one group into one problem, in the words of the story that comes first in STORIES.
@@ -902,7 +903,7 @@ fn tell(clues: &[Clue], check_up: &CheckUp, looks: &Looks) -> Option<Found> {
     let mut suspects = IndexMap::new();
     // The easiest of every story first, then the second easiest and so on.
     let mut usual: Vec<_> = stories.iter().flat_map(|s| s.suspects.unwrap_or_default().iter().enumerate()).collect();
-    usual.sort_by_key(|(position, _)| *position);
+    usual.order_by_key(|(position, _)| *position);
     for (_, &(text, id)) in usual {
         if suspects.len() >= MOST_SUSPECTS {
             break;
@@ -969,7 +970,7 @@ fn tell(clues: &[Clue], check_up: &CheckUp, looks: &Looks) -> Option<Found> {
 /// Every number once.
 fn ascending(numbers: impl Iterator<Item = f64>) -> Vec<f64> {
     let mut v: Vec<_> = numbers.collect();
-    v.sort_by(f64::total_cmp);
+    v.order_by(f64::total_cmp);
     v.dedup();
     v
 }

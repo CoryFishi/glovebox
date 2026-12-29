@@ -3,6 +3,7 @@ use super::{
     numbers::{NUMBERS, PartNumber},
     supplies::Supply,
 };
+use crate::sort::InOrder;
 use crate::{
     care::Care,
     find::rank,
@@ -124,7 +125,7 @@ pub fn fits_of(supply: &Supply, care: &Known, job: Option<&str>) -> Vec<Fit> {
             own.push(fit)
         }
     }
-    own.sort_by_key(|f| f.tells.is_some());
+    own.order_by_key(|f| f.tells.is_some());
     own
 }
 fn from_catalog(n: &PartNumber) -> Fit {

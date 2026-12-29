@@ -45,6 +45,7 @@ pub mod readings;
 pub mod records;
 pub mod report;
 pub mod same;
+pub mod sort;
 pub mod stories;
 pub mod suggestions;
 pub mod symptom_list;

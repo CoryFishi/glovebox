@@ -1,4 +1,5 @@
 use crate::models::model::OneOrMany;
+use crate::sort::InOrder;
 /// What codes and rules of thumb mean for an owner, and the usual suspects.
 ///
 /// To correct or add something: a code belongs to the story with the narrowest
@@ -2209,7 +2210,7 @@ static RANGES: LazyLock<Vec<Range>> = LazyLock::new(|| {
             })
         })
         .collect();
-    ranges.sort_by_key(|r| r.to - r.from);
+    ranges.order_by_key(|r| r.to - r.from);
     ranges
 });
 static UNKNOWN: LazyLock<&Story> = LazyLock::new(|| STORIES.iter().find(|s| s.codes == "P0000-P3FFF").expect("the widest range"));

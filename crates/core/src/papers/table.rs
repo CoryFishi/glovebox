@@ -19,6 +19,7 @@ use super::{
     table_turned::{by_car, by_kind},
     table_work::work_in,
 };
+use crate::sort::InOrder;
 use crate::{
     days::days_between,
     js::{
@@ -172,7 +173,7 @@ pub fn table_in(cells: &[Vec<String>], about: &About) -> Option<Listing> {
     if order.is_open {
         open.push(OpenQuestion::Days)
     }
-    left.sort();
+    left.order();
     Some(Listing {
         from: from.map(str::to_owned),
         entries: settled(entries, &about.today),

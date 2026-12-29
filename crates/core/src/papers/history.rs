@@ -10,6 +10,7 @@ use super::{
     visit_lines::{Line, lines_of},
 };
 use crate::records::Entry;
+use crate::sort::InOrder;
 use indexmap::IndexSet;
 
 /// The entries of a printed service history. `null` if the paper is about a single visit, or about something else. A photo that nobody could read has no entries, only lines in `left`.
@@ -31,7 +32,7 @@ fn with_lines(mut listing: Listing, from: &[usize]) -> Listing {
         entry.line = entry.line.and_then(|n| from.get(n as usize)).map(|&i| i as f64);
     }
     listing.left = listing.left.iter().filter_map(|&n| from.get(n as usize).map(|&i| i as f64)).collect();
-    listing.left.sort_by(f64::total_cmp);
+    listing.left.order_by(f64::total_cmp);
     listing.left.dedup();
     listing
 }
@@ -61,7 +62,7 @@ fn listing_of(lines: &[Line], about: &About) -> Option<Listing> {
         entry.unsure = (!all.is_empty()).then(|| all.into_iter().collect());
     }
     listing.left = listing.left.iter().filter_map(|&i| grid.from.get(i as usize).map(|r| r.at as f64)).chain(grid.left.iter().map(|&i| i as f64)).collect();
-    listing.left.sort_by(f64::total_cmp);
+    listing.left.order_by(f64::total_cmp);
     listing.left.dedup();
     Some(listing)
 }
