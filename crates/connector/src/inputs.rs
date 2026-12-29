@@ -243,7 +243,10 @@ fn length(schema: &Value, path: &str, errors: &mut Vec<String>, value: &Value) {
 #[test]
 fn wrong_types_can_have_length_errors_too() {
     let error = validate(&crate::lists::tools()[2], &json!({"text": [], "papers": "x".repeat(21)})).unwrap_err();
-    assert_eq!(error, "MCP error -32602: Input validation error: Invalid arguments for tool add_note: Invalid input: expected string, received array at text\nToo small: expected array to have >=1 items at text\nInvalid input: expected array, received string at papers\nToo big: expected string to have <=20 characters at papers");
+    assert_eq!(
+        error,
+        "MCP error -32602: Input validation error: Invalid arguments for tool add_note: Invalid input: expected string, received array at text\nToo small: expected array to have >=1 items at text\nInvalid input: expected array, received string at papers\nToo big: expected string to have <=20 characters at papers"
+    );
 }
 
 use crate::garage::Found;

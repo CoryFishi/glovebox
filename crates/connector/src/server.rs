@@ -52,15 +52,103 @@ static TOOLS: LazyLock<Vec<Value>> = LazyLock::new(|| {
     .concat()
 });
 
+fn check_type(issues: &mut Vec<Value>, value: Option<&Value>, expected: &str, path: Value) {
+    let actual = inputs::kind(value);
+    if actual != if expected == "record" { "object" } else { expected } {
+        issues.push(
+            json!({"expected": expected, "code": "invalid_type", "path": path, "message": format!("Invalid input: expected {expected}, received {actual}")}),
+        );
+    }
+}
+
+fn capabilities(caps: &Value, issues: &mut Vec<Value>) {
+    // The SDK checks these in declaration order. A capability marker accepts any JS object, including an array.
+    let marker = |issues: &mut Vec<Value>, value: &Value, path: Value| {
+        if !value.is_object() && !value.is_array() {
+            issues.push(json!({"code":"custom", "path":path, "message":"Invalid input"}));
+        }
+    };
+    for (path, expected) in [
+        ("experimental", "record"),
+        ("sampling", "object"),
+        ("sampling.context", "marker"),
+        ("sampling.tools", "marker"),
+        ("elicitation", "object"),
+        ("elicitation", "record"),
+        ("elicitation.form", "object"),
+        ("elicitation.form", "record"),
+        ("elicitation.form.applyDefaults", "boolean"),
+        ("elicitation.url", "marker"),
+        ("roots", "object"),
+        ("roots.listChanged", "boolean"),
+        ("tasks", "object"),
+        ("tasks.list", "marker"),
+        ("tasks.cancel", "marker"),
+        ("tasks.requests", "object"),
+        ("tasks.requests.sampling", "object"),
+        ("tasks.requests.sampling.createMessage", "marker"),
+        ("tasks.requests.elicitation", "object"),
+        ("tasks.requests.elicitation.create", "marker"),
+        ("extensions", "record"),
+    ] {
+        let Some(v) = path.split('.').try_fold(caps, |one, field| one.get(field)) else { continue };
+        let names = ["params", "capabilities"].into_iter().chain(path.split('.')).collect::<Vec<_>>();
+        if expected == "marker" {
+            marker(issues, v, json!(names));
+        } else {
+            check_type(issues, Some(v), expected, json!(names));
+        }
+        if matches!(path, "experimental" | "extensions") {
+            for (name, item) in v.as_object().into_iter().flatten() {
+                marker(issues, item, json!(["params", "capabilities", path, name]));
+            }
+        }
+    }
+}
+
+fn client_info(info: &Value, issues: &mut Vec<Value>) {
+    if !info.is_object() {
+        return;
+    }
+    for name in ["name", "title", "icons", "version", "websiteUrl", "description"] {
+        if info.get(name).is_none() && !matches!(name, "name" | "version") {
+            continue;
+        }
+        if name != "icons" {
+            check_type(issues, info.get(name), "string", json!(["params", "clientInfo", name]));
+            continue;
+        }
+        check_type(issues, info.get(name), "array", json!(["params", "clientInfo", name]));
+        for (i, icon) in info[name].as_array().into_iter().flatten().enumerate() {
+            check_type(issues, Some(icon), "object", json!(["params", "clientInfo", name, i]));
+            if !icon.is_object() {
+                continue;
+            }
+            let path = |key: &str| json!(["params", "clientInfo", "icons", i, key]);
+            check_type(issues, icon.get("src"), "string", path("src"));
+            if let Some(mime) = icon.get("mimeType") {
+                check_type(issues, Some(mime), "string", path("mimeType"));
+            }
+            if let Some(sizes) = icon.get("sizes") {
+                check_type(issues, Some(sizes), "array", path("sizes"));
+                for (j, size) in sizes.as_array().into_iter().flatten().enumerate() {
+                    check_type(issues, Some(size), "string", json!(["params", "clientInfo", "icons", i, "sizes", j]));
+                }
+            }
+            if let Some(theme) = icon.get("theme")
+                && theme != "light"
+                && theme != "dark"
+            {
+                issues.push(json!({"code":"invalid_value", "values":["light","dark"], "path":path("theme"), "message":"Invalid option: expected one of \"light\"|\"dark\""}));
+            }
+        }
+    }
+}
+
 fn params(method: &str, p: Option<&Value>) -> Result<(), String> {
     let mut issues = vec![];
     let mut expect = |value: Option<&Value>, expected: &str, path: &[&str]| {
-        let actual = inputs::kind(value);
-        if actual != if expected == "record" { "object" } else { expected } {
-            issues.push(
-                json!({"expected": expected, "code": "invalid_type", "path": path, "message": format!("Invalid input: expected {expected}, received {actual}")}),
-            );
-        }
+        check_type(&mut issues, value, expected, json!(path));
     };
     if p.is_none() && matches!(method, "initialize" | "tools/call" | "prompts/get") {
         expect(p, "object", &["params"]);
@@ -69,23 +157,9 @@ fn params(method: &str, p: Option<&Value>) -> Result<(), String> {
             "initialize" => {
                 expect(p.get("protocolVersion"), "string", &["params", "protocolVersion"]);
                 expect(p.get("capabilities"), "object", &["params", "capabilities"]);
-                let caps = &p["capabilities"];
-                for name in ["experimental", "sampling", "elicitation", "roots", "tasks"] {
-                    if let Some(cap) = caps.get(name) {
-                        expect(Some(cap), if name == "experimental" { "record" } else { "object" }, &["params", "capabilities", name]);
-                    }
-                }
-                if let Some(flag) = caps["roots"].get("listChanged") {
-                    expect(Some(flag), "boolean", &["params", "capabilities", "roots", "listChanged"]);
-                }
-                expect(p.get("clientInfo"), "object", &["params", "clientInfo"]);
-                if let Some(c) = p["clientInfo"].as_object() {
-                    for name in ["name", "title", "icons", "version", "websiteUrl", "description"] {
-                        if c.contains_key(name) || matches!(name, "name" | "version") {
-                            expect(c.get(name), if name == "icons" { "array" } else { "string" }, &["params", "clientInfo", name]);
-                        }
-                    }
-                }
+                capabilities(&p["capabilities"], &mut issues);
+                check_type(&mut issues, p.get("clientInfo"), "object", json!(["params", "clientInfo"]));
+                client_info(&p["clientInfo"], &mut issues);
             }
             "tools/call" | "prompts/get" => {
                 if method == "tools/call"
@@ -122,8 +196,18 @@ fn failed(text: String) -> Value {
 fn unavailable(kind: &str, name: &str) -> String {
     // The SDK keeps tools and prompts on ordinary JavaScript objects. Inherited names have no enabled flag.
     let reason = match name {
-        "constructor" | "toString" | "valueOf" | "toLocaleString" | "hasOwnProperty" | "isPrototypeOf" | "propertyIsEnumerable" | "__proto__"
-        | "__defineGetter__" | "__defineSetter__" | "__lookupGetter__" | "__lookupSetter__" => "disabled",
+        "constructor"
+        | "toString"
+        | "valueOf"
+        | "toLocaleString"
+        | "hasOwnProperty"
+        | "isPrototypeOf"
+        | "propertyIsEnumerable"
+        | "__proto__"
+        | "__defineGetter__"
+        | "__defineSetter__"
+        | "__lookupGetter__"
+        | "__lookupSetter__" => "disabled",
         _ => "not found",
     };
     format!("MCP error -32602: {kind} {name} {reason}")
@@ -336,6 +420,29 @@ fn write(name: &str, a: &inputs::Args, g: &mut Garage) -> glovebox_files::Done<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn initialization_checks_nested_capabilities_and_icon_fields_in_order() {
+        let input = json!({
+            "protocolVersion":"2025-11-25",
+            "capabilities":{"sampling":{"tools":false}, "elicitation":{"form":{"applyDefaults":1}}, "extensions":{"x":{}}},
+            "clientInfo":{"name":"test","version":"1","icons":[{"sizes":[0],"theme":"blue"}]}
+        });
+        let errors: Value = serde_json::from_str(&params("initialize", Some(&input)).unwrap_err()).unwrap();
+        let paths = errors.as_array().unwrap().iter().map(|e| &e["path"]).collect::<Vec<_>>();
+        assert_eq!(
+            json!(paths),
+            json!([
+                ["params", "capabilities", "sampling", "tools"],
+                ["params", "capabilities", "elicitation", "form", "applyDefaults"],
+                ["params", "clientInfo", "icons", 0, "src"],
+                ["params", "clientInfo", "icons", 0, "sizes", 0],
+                ["params", "clientInfo", "icons", 0, "theme"]
+            ])
+        );
+        assert_eq!(errors[0]["code"], "custom");
+        assert_eq!(errors[4]["code"], "invalid_value");
+    }
 
     #[test]
     fn inherited_names_are_reported_as_disabled() {
