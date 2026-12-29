@@ -1081,7 +1081,8 @@ fn whole_in(line: &Line) -> impl Iterator<Item = Whole> + '_ {
 fn recognizes_misread_days() {
     assert!(is_garbled_day("e2/24/201z"));
     assert!(is_garbled_day("Nov B"));
-    assert!(!is_garbled_day("may be next"));
+    assert!(is_garbled_day("may be next"));
+    assert!(!is_garbled_day("may be tomorrow"));
 }
 
 bridge! {
