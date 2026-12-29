@@ -16,7 +16,7 @@ use windows::{
                 BluetoothLEAdvertisementReceivedEventArgs, BluetoothLEAdvertisementWatcher, BluetoothLEAdvertisementWatcherStoppedEventArgs,
                 BluetoothLEScanningMode,
             },
-            BluetoothAdapter, BluetoothAddressType, BluetoothCacheMode, BluetoothConnectionStatus, BluetoothError, BluetoothLEDevice,
+            BluetoothAdapter, BluetoothAddressType, BluetoothCacheMode, BluetoothConnectionStatus, BluetoothLEDevice,
             GenericAttributeProfile::{
                 GattCharacteristic, GattCharacteristicProperties, GattClientCharacteristicConfigurationDescriptorValue, GattCommunicationStatus,
                 GattDeviceService, GattValueChangedEventArgs, GattWriteOption,
@@ -116,10 +116,9 @@ impl Radio {
                 Ok(())
             }))?;
             let mut looking = Looking { watcher, received, stopped: None };
-            looking.stopped = Some(looking.watcher.Stopped(&TypedEventHandler::<_, BluetoothLEAdvertisementWatcherStoppedEventArgs>::new(move |_, why| {
-                if why.ok()?.Error()? != BluetoothError::Success {
-                    over(Found::Over);
-                }
+            looking.stopped = Some(looking.watcher.Stopped(&TypedEventHandler::<_, BluetoothLEAdvertisementWatcherStoppedEventArgs>::new(move |_, _| {
+                // An intentional stop first removes this handler. Any other stop must release the waiter.
+                over(Found::Over);
                 Ok(())
             }))?);
             looking.watcher.Start()?;
