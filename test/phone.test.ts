@@ -342,7 +342,10 @@ test('after 15 minutes without use it closes, even while a page is open', { time
 /** A folder for the cars, its Inbox, and what the app does with the phone. */
 async function atHome(context: TestContext) {
   const bin: string[] = [];
-  const folder = await openFolder(await mkdtemp(join(made, 'data-')), () => {}, async (path) => void bin.push(basename(path)));
+  const folder = await openFolder(await mkdtemp(join(made, 'data-')), () => {}, async (path) => {
+    await rm(path);
+    bin.push(basename(path));
+  });
   context.after(() => folder.close());
   await folder.load();
   const phone = offerPhone(folder, { host: '127.0.0.1' });

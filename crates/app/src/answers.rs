@@ -102,8 +102,12 @@ impl App {
             }
             "inbox.done" => {
                 let name = name_in(given)?;
-                folder.in_turn(|_| self.inbox.done(&folder.inbox(), name, &system::to_bin))?;
-                self.phone.forget(name);
+                folder.in_turn(|_| {
+                    self.inbox.done(&folder.inbox(), name, &system::to_bin)?;
+                    // A phone can reuse the name as soon as the next upload gets its turn.
+                    self.phone.forget(name);
+                    Ok::<_, Trouble>(())
+                })?;
                 nothing()
             }
             "inbox.show" => {

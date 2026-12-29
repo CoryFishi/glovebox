@@ -130,6 +130,11 @@ impl Incoming {
             drop(state);
             return Ok(status(*safe.wait()));
         }
+        // Other uploads can have filled the last place while the body was arriving.
+        if state.papers.len() >= MOST {
+            state.room += size;
+            return Ok(507);
+        }
         let safe = Arc::new(OnceLock::new());
         state.papers.insert(id.to_owned(), Sent { visit: visit.to_owned(), name: name.clone(), text: None, safe: safe.clone() });
         drop(state);
@@ -180,4 +185,22 @@ impl Incoming {
 
 fn status(safe: bool) -> u16 {
     if safe { 200 } else { 500 }
+}
+
+#[test]
+fn two_photos_cannot_both_take_the_last_place() {
+    let incoming = Incoming::new(|_| Ok(()));
+    let send = |id: &str| incoming.receive("visit", id, "scan.pdf".into(), Some(5), |_| Ok(b"%PDF-".to_vec())).unwrap();
+    for n in 1..MOST {
+        assert_eq!(send(&n.to_string()), 200);
+    }
+    let late = incoming
+        .receive("visit", "late", "scan.pdf".into(), Some(5), |_| {
+            assert_eq!(send("last"), 200);
+            Ok(b"%PDF-".to_vec())
+        })
+        .unwrap();
+    assert_eq!(late, 507);
+    assert_eq!(send("last"), 200);
+    assert_eq!(lock(&incoming.state).room, MOST_BYTES - 5 * MOST as u64);
 }
