@@ -46,18 +46,19 @@ pub fn open_path(path: &Path) -> Result<(), String> {
     note(&path.to_string_lossy());
     if path.extension().is_some_and(|ending| ending == "bin") { Err("Nothing opens such a file.".into()) } else { Ok(()) }
 }
-pub fn open_address(address: &str) {
+pub fn open_address(address: &str) -> Result<(), isize> {
     note(address);
+    Ok(())
 }
 
 pub fn has_claude() -> bool {
     said("claude.json") == true
 }
-pub fn choose_folder(_: &Window, _: &Path) -> Option<PathBuf> {
-    said("folder.json").as_str().map(PathBuf::from)
+pub fn choose_folder(_: &Window, _: &Path) -> Result<Option<PathBuf>, String> {
+    Ok(said("folder.json").as_str().map(PathBuf::from))
 }
-pub fn choose_copy(_: &Window, _: &str) -> Option<PathBuf> {
-    said("copy.json").as_str().map(PathBuf::from)
+pub fn choose_copy(_: &Window, _: &str) -> Result<Option<PathBuf>, String> {
+    Ok(said("copy.json").as_str().map(PathBuf::from))
 }
 
 /// Nothing of a test belongs in somebody's Recycle Bin.

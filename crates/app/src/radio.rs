@@ -226,7 +226,7 @@ impl Connection {
                         let waiting = asked.GetDeferral()?;
                         let detail = "Add the adapter in the Bluetooth settings of Windows. The PIN is usually in its manual. Then connect again here.";
                         if ask_owner("This adapter wants a PIN", detail, "Open Bluetooth settings", "Not now") {
-                            open_address("ms-settings:bluetooth");
+                            let _ = open_address("ms-settings:bluetooth");
                         }
                         waiting.Complete()
                     }

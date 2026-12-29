@@ -127,7 +127,10 @@ fn is_text(url: &Url) -> bool {
 
 fn open_elsewhere(url: &Url, app: &AppHandle) {
     if url.scheme() == "https" {
-        system::open_address(url.as_str());
+        let address = url.to_string();
+        thread::spawn(move || {
+            let _ = system::open_address(&address);
+        });
     } else if is_ours(url) && is_text(url) {
         let (app, path) = (app.clone(), url.path().trim_start_matches('/').to_owned());
         // A window can't be made while another one waits for an answer.

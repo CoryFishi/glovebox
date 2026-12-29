@@ -47,7 +47,8 @@ pub fn is_ready(folder: &Path) -> Done<bool> {
 pub fn ask(question: &str, folder: &Path) -> Done<()> {
     introduce(folder)?;
     allow_to_ask(folder)?;
-    system::open_address(&format!("claude-cli://open?q={}&cwd={}", encoded(question), encoded(&folder.to_string_lossy())));
+    system::open_address(&format!("claude-cli://open?q={}&cwd={}", encoded(question), encoded(&folder.to_string_lossy())))
+        .map_err(|_| "Windows couldn’t open Claude Code. Open it yourself and try again.")?;
     Ok(())
 }
 

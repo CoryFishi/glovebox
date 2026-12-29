@@ -127,14 +127,14 @@ impl App {
                 nothing()
             }
             "folder.choose" => {
-                let Some(chosen) = system::choose_folder(&asker.window(), &folder.path()) else { return nothing() };
+                let Some(chosen) = system::choose_folder(&asker.window(), &folder.path())? else { return nothing() };
                 folder.move_to(&chosen)?;
                 say(folder.path())
             }
             "copy.save" => {
                 let (name, content) = (name_in(given)?, content_in(content)?);
-                if let Some(path) = system::choose_copy(&asker.window(), name) {
-                    std::fs::write(&path, content).map_err(Trouble::at(&path))?;
+                if let Some(path) = system::choose_copy(&asker.window(), name)? {
+                    glovebox_files::files::replace(&path, content)?;
                 }
                 nothing()
             }
