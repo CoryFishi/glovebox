@@ -2,8 +2,11 @@ use crate::{answers::App, frame, system};
 use serde_json::{Value, json};
 use std::{
     fs,
+    io::ErrorKind,
+    os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     thread,
+    time::{Duration, Instant},
 };
 use tauri::{
     AppHandle, Manager, Theme, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent,
@@ -27,6 +30,8 @@ const fn bay(theme: Theme) -> Color {
 pub fn open(app: &AppHandle, data: &Path) -> tauri::Result<()> {
     app.manage(Data(data.to_owned()));
     let place = data.join("window.json");
+    let web = data.join("WebView");
+    wait_for_the_last_browser(&web);
     let (here, elsewhere) = (app.clone(), app.clone());
     let window = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
         .title("Glovebox")
@@ -35,7 +40,7 @@ pub fn open(app: &AppHandle, data: &Path) -> tauri::Result<()> {
         .center()
         .decorations(false)
         .visible(false)
-        .data_directory(data.join("WebView"))
+        .data_directory(web)
         // The page takes papers that are dropped on it.
         .disable_drag_drop_handler()
         .zoom_hotkeys_enabled(true)
@@ -83,6 +88,17 @@ pub fn open(app: &AppHandle, data: &Path) -> tauri::Result<()> {
         _ => {}
     });
     Ok(())
+}
+
+/// The browser inside the last window goes on for a moment after the app has ended, on a busy computer for seconds. As long
+/// as it does, a new window gets an error or stays empty. It has this file open until its end.
+fn wait_for_the_last_browser(web: &Path) {
+    let file = web.join("EBWebView").join("lockfile");
+    let until = Instant::now() + Duration::from_secs(20);
+    // Without sharing, it only opens if nobody else has it. One that a power cut has left behind holds up nothing.
+    while fs::OpenOptions::new().read(true).share_mode(0).open(&file).is_err_and(|error| error.kind() != ErrorKind::NotFound) && Instant::now() < until {
+        thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// With the switches of a test. WebView2 has a variable of its own for them, but ignores it in a program that runs as

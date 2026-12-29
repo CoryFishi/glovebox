@@ -454,6 +454,21 @@ describe('the desktop app', { skip: process.platform !== 'win32' && 'the app is 
     assert.equal(page.context().pages().length, 1);
   });
 
+  test('a start right after the end waits until the last browser has let go of its folder', async () => {
+    const data = await mkdtemp(join(tmpdir(), 'glovebox-data-'));
+    const browser = join(data, 'WebView', 'EBWebView');
+    await mkdir(browser, { recursive: true });
+    await writeFile(join(browser, 'lockfile'), '');
+    const held = await hold(join(browser, 'lockfile'));
+    await using _ = held;
+    const starting = start(data);
+    await new Promise((next) => setTimeout(next, 1500));
+    assert.deepEqual(await readdir(browser), ['lockfile']);
+    await held.letGo();
+    await using glovebox = await starting;
+    assert.equal((await glovebox.shelf.evaluate((shelf) => shelf.state())).folder?.state, 'connected');
+  });
+
   test('finds adapters, takes a choice and notices missing Bluetooth', async () => {
     await using glovebox = await start();
     const { data, page } = glovebox;
