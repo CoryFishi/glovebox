@@ -12,6 +12,7 @@ pub fn cells_of_csv(text: &str) -> Vec<Vec<String>> {
     // Excel writes and reads a first line that tells.
     if let Some(told) = re!(r#"^"?sep=(.)"?(?:\n|$)"#, "i").exec(&lines)
         && let Some(separator) = told.or(1).chars().next()
+        && separator.len_utf16() == 1
     {
         let mut rows = vec![vec![]];
         rows.extend(rows_of(&lines[told.end()..], separator));
@@ -95,3 +96,9 @@ fn is_mark(cell: &str, separator: char) -> bool {
     cell.ends_with(separator) || cell.contains(&format!("{separator}\"")) || (cell.contains(separator) && (cell.ends_with('\n') || cell.contains("\n\"")))
 }
 bridge! {"cellsOfCsv"=>|g|say(cells_of_csv(&g.get::<String>(0)?)),}
+
+#[test]
+fn a_separator_takes_one_unit() {
+    assert_eq!(cells_of_csv("sep=🚗\na🚗b"), [vec!["sep=🚗"], vec!["a🚗b"]]);
+    assert_eq!(cells_of_csv("sep=é\naéb"), [vec![], vec!["a", "b"]]);
+}
