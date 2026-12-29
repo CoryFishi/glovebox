@@ -5,13 +5,13 @@ use crate::{
     garage::{Everything, Found},
     inputs::{Args, some},
     pen::Pen,
-    pending::{about_for, open_on, place_for},
+    pending::{open_on, place_for},
 };
 use glovebox_core::{
     days::may_be_same,
     js::{Date, text},
     now::CarNow,
-    papers::{paper::About, stack::stack_of},
+    papers::{matters::about_for, paper::About, stack::stack_of},
     re,
     records::{CarRecord, Entry, INBOX, Kind, Paper, cars_in, file_path, is_inbox, only, papers_in},
     same::Same,
@@ -189,7 +189,7 @@ pub struct Taken {
     pub unused: bool,
 }
 pub fn about_in(now: &Found) -> Done<About> {
-    about_for(&now.all.records, now.units, &now.care.today, &crate::locale())
+    Ok(about_for(&now.all.records, now.units, &now.care.today, &crate::locale()))
 }
 pub fn open_in(p: &Same<Paper>, now: &CarNow, about: &About) -> Done<Vec<f64>> {
     let open = open_on(p, now, about, Date::now())?;

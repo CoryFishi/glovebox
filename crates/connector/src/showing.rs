@@ -159,7 +159,7 @@ fn about_text(stack: &[Same<Paper>], now: &CarNow, units: Units) -> String {
 type Opened = Option<(PathBuf, Vec<u8>)>;
 fn content_of(root: &Path, p: &Paper) -> Done<Opened> {
     let Some(place) = place_of(root, p)? else { return Ok(None) };
-    let path = root.join(place);
+    let path = glovebox_files::papers::path_at(root, &place);
     let content = patiently(|| read(&path)).map_err(in_words)?;
     Ok(Some((path, content)))
 }

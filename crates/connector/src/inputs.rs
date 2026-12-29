@@ -136,8 +136,12 @@ fn checked(schema: &Value, input: Option<&Value>, path: &str, errors: &mut Vec<S
                 return out;
             }
             Value::Array(a) => {
-                let out = a.iter().enumerate().map(|(i, one)| checked(&schema["items"], Some(one), &format!("{path}[{i}]"), errors)).collect();
+                let before = errors.len();
                 length(schema, path, errors, a.len(), "array", "Items", "items");
+                if errors.len() != before {
+                    return Value::Null;
+                }
+                let out = a.iter().enumerate().map(|(i, one)| checked(&schema["items"], Some(one), &format!("{path}[{i}]"), errors)).collect();
                 return Value::Array(out);
             }
             Value::String(s) => {

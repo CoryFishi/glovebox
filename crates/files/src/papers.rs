@@ -254,7 +254,7 @@ pub fn size_text(bytes: u64) -> String {
 
 /// A place in the folder as a path of this computer.
 pub fn path_at(root: &Path, place: &str) -> PathBuf {
-    root.join(place)
+    place.split('/').fold(root.to_path_buf(), |path, part| path.join(part))
 }
 pub fn is_at(root: &Path, place: &str) -> bool {
     is_there(&root.join(place))
@@ -265,6 +265,7 @@ fn the_connector_sees_even_a_paper_that_just_came_in() -> Result<(), Box<dyn std
     let folder = tempfile::tempdir()?;
     let root = folder.path();
     assert!(read_inbox(root)?.is_empty());
+    assert_eq!(path_at(root, "Inbox/Bill.txt").as_os_str(), root.join(INBOX).join("Bill.txt").as_os_str());
     create(&root.join(INBOX).join("scan.tmp"), b"")?;
     let path = root.join(INBOX).join("Bill.txt");
     create(&path, b"Bill")?;

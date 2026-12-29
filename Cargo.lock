@@ -1188,7 +1188,6 @@ dependencies = [
  "flate2",
  "glovebox-core",
  "glovebox-files",
- "serde",
  "serde_json",
  "sys-locale",
  "zune-core",

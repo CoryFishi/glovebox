@@ -165,3 +165,18 @@ fn expect_known(root: &Path, record: &GloveboxRecord) -> Done<()> {
         _ => Err(Trouble::from(JUST_CHANGED)),
     }
 }
+
+#[test]
+fn a_deleted_note_cannot_return_from_a_sync_copy() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    let note = new_note("2008-pontiac-torrent", "Windows cleaned", Writer::Claude, None).into_record();
+    let path = path_of(root, note.id());
+    create(&path, text_of(&note)?.as_bytes())?;
+    let copy = path.with_file_name("conflicting copy.json");
+    std::fs::copy(&path, &copy)?;
+    remove_record(root, &note)?;
+    assert!(!path.exists() && !copy.exists());
+    assert!(remove_record(root, &note).is_err());
+    Ok(())
+}

@@ -10,6 +10,15 @@ pub fn without_vins(value: &mut Value) {
                 && matches!(name.as_str(), "title" | "shop" | "parts" | "text" | "name" | "fits")
             {
                 *s = without_vin(s);
+            } else if name == "codes"
+                && let Value::Array(codes) = v
+            {
+                // With no model to look them up in, these can be the owner's own words.
+                for code in codes {
+                    if let Value::String(code) = code {
+                        *code = without_vin(code);
+                    }
+                }
             } else {
                 without_vins(v);
             }
@@ -18,9 +27,12 @@ pub fn without_vins(value: &mut Value) {
 }
 #[test]
 fn words_and_not_keys() {
-    let mut v = serde_json::json!({"over":{"text":"1FAKE234567890123"},"id":"1FAKE234567890123","buy":{"fits":"1FAKE234567890123"}});
+    let mut v =
+        serde_json::json!({"over":{"text":"1FAKE234567890123"},"id":"1FAKE234567890123","buy":{"fits":"1FAKE234567890123"},"codes":["B","1FAKE234567890123"]});
     without_vins(&mut v);
     assert_eq!(v["id"], "1FAKE234567890123");
     assert_ne!(v["over"]["text"], v["id"]);
     assert_ne!(v["buy"]["fits"], v["id"]);
+    assert_eq!(v["codes"][0], "B");
+    assert_ne!(v["codes"][1], v["id"]);
 }
