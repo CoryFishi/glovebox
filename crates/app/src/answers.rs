@@ -4,7 +4,6 @@ use crate::{
     bluetooth::Bluetooth,
     claude::{self, LONGEST_QUESTION},
     news::Teller,
-    phone::Phone,
     system, window,
 };
 use glovebox_core::{
@@ -17,9 +16,16 @@ use glovebox_files::{
     folder::RecordFolder,
     inbox::{Inbox, STILL},
 };
+use glovebox_phone::{Phone, firewall_for};
 use percent_encoding::percent_decode_str;
 use serde_json::{Value, json};
-use std::{path::Path, sync::{Arc, Once}, thread, time::Duration};
+use std::{
+    env,
+    path::Path,
+    sync::{Arc, Once},
+    thread,
+    time::Duration,
+};
 use tauri::{
     Manager, Webview,
     ipc::{InvokeBody, InvokeResponseBody, Request, Response},
@@ -114,7 +120,7 @@ impl App {
                 self.phone.say(name_in(given)?, text_in(given)?);
                 nothing()
             }
-            "phone.firewall" => say(crate::phone::firewall()),
+            "phone.firewall" => say(env::current_exe().ok().and_then(|program| firewall_for(&program))),
             "folder.path" => say(folder.path()),
             "folder.show" => {
                 system::open_path(&folder.path())?;
@@ -135,7 +141,8 @@ impl App {
             "claude.here" => say(claude::can_ask(&folder.path())),
             "claude.ready" => say(claude::is_ready(&folder.path())?),
             "claude.ask" => {
-                let question = given.as_str().filter(|question| glovebox_core::js::text::len(question) <= LONGEST_QUESTION).ok_or("A short question was expected.")?;
+                let question =
+                    given.as_str().filter(|question| glovebox_core::js::text::len(question) <= LONGEST_QUESTION).ok_or("A short question was expected.")?;
                 claude::ask(question, &folder.path())?;
                 nothing()
             }
@@ -199,7 +206,8 @@ pub async fn ask(webview: Webview, request: Request<'_>) -> Result<Response, Str
         InvokeBody::Raw(content) => (given.unwrap_or_default(), Some(content.clone())),
         InvokeBody::Json(body) => (given.unwrap_or_else(|| body["given"].clone()), None),
     };
-    let answering = tauri::async_runtime::spawn_blocking(move || webview.state::<App>().answer(&question, &given, content.as_deref(), &webview).map_err(in_words));
+    let answering =
+        tauri::async_runtime::spawn_blocking(move || webview.state::<App>().answer(&question, &given, content.as_deref(), &webview).map_err(in_words));
     Ok(Response::new(answering.await.map_err(|error| error.to_string())??))
 }
 

@@ -7,7 +7,6 @@ mod bluetooth;
 mod claude;
 mod frame;
 mod news;
-mod phone;
 #[cfg(not(feature = "stand-in"))]
 mod radio;
 #[cfg_attr(feature = "stand-in", path = "stand_in.rs")]

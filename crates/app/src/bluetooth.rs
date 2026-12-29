@@ -18,8 +18,26 @@ use std::{
 /// How adapters call themselves. Looking for their services instead would also list lamps and printers, which use the same
 /// ones.
 const NAMES: [&str; 20] = [
-    "VEEPEAK", "Veepeak", "OBD", "Obd", "obd", "ELM327", "V-LINK", "VLINK", "vLinker", "IOS-V", "Android-V", "VGATE", "Vgate", "iCar", "Viecar", "KONNWEI", "LELink", "Carista",
-    "WiC_", "UniCarScan",
+    "VEEPEAK",
+    "Veepeak",
+    "OBD",
+    "Obd",
+    "obd",
+    "ELM327",
+    "V-LINK",
+    "VLINK",
+    "vLinker",
+    "IOS-V",
+    "Android-V",
+    "VGATE",
+    "Vgate",
+    "iCar",
+    "Viecar",
+    "KONNWEI",
+    "LELink",
+    "Carista",
+    "WiC_",
+    "UniCarScan",
 ];
 
 /// How long one attempt to connect may take.

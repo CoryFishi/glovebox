@@ -17,6 +17,7 @@ tauri-build = "2"
 [dependencies]
 glovebox-core = { path = "../core" }
 glovebox-files = { path = "../files" }
+glovebox-phone = { path = "../phone" }
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }

@@ -2,7 +2,12 @@
 
 pub use crate::radio::Radio;
 
-use std::{net::IpAddr, os::windows::ffi::OsStrExt, path::{Path, PathBuf}, thread};
+use std::{
+    net::IpAddr,
+    os::windows::ffi::OsStrExt,
+    path::{Path, PathBuf},
+    thread,
+};
 use tauri::Window;
 use windows::{
     Win32::{
@@ -11,10 +16,10 @@ use windows::{
         UI::{
             Controls::{TASKDIALOG_BUTTON, TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TD_INFORMATION_ICON, TDF_ALLOW_DIALOG_CANCELLATION, TaskDialogIndirect},
             Shell::{
-                ASSOCF_IS_PROTOCOL, ASSOCSTR_FRIENDLYAPPNAME, AssocQueryStringW,
-                Common::COMDLG_FILTERSPEC,
-                FOF_NO_UI, FOFX_EARLYFAILURE, FOFX_RECYCLEONDELETE, FOS_DONTADDTORECENT, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PICKFOLDERS, FileOpenDialog, FileOperation, FileSaveDialog,
-                IFileDialog, IFileOperation, IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH, ShellExecuteW, TSF_DELETE_RECYCLE_IF_POSSIBLE,
+                ASSOCF_IS_PROTOCOL, ASSOCSTR_FRIENDLYAPPNAME, AssocQueryStringW, Common::COMDLG_FILTERSPEC, FOF_NO_UI, FOFX_EARLYFAILURE, FOFX_RECYCLEONDELETE,
+                FOS_DONTADDTORECENT, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PICKFOLDERS, FileOpenDialog, FileOperation, FileSaveDialog, IFileDialog,
+                IFileOperation, IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
+                ShellExecuteW, TSF_DELETE_RECYCLE_IF_POSSIBLE,
             },
             WindowsAndMessaging::{IDCANCEL, SW_SHOWNORMAL},
         },

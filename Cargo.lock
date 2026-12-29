@@ -1354,6 +1354,7 @@ version = "0.4.0"
 dependencies = [
  "glovebox-core",
  "glovebox-files",
+ "glovebox-phone",
  "percent-encoding",
  "serde",
  "serde_json",
