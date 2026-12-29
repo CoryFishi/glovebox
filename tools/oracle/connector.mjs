@@ -1,19 +1,25 @@
 // Run from the checkout after cargo build --release -p glovebox-connector.
 // GLOVEBOX_MCP can name a different native build. All data comes from the demo and pretend receipts.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readFile, readdir, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { crc32, deflateSync } from 'node:zlib';
 import { demoRecords } from '../../src/core/demo.ts';
-import { grayOfPng } from '../../src/mcp/gray.ts';
+import { unzip } from '../../src/core/zip.ts';
 import { newFolder, paperOf, putIn, removeFolder, save, savePaper, keyOf } from '../../test/mcp-client.ts';
 import { xlsx } from '../../test/help.ts';
 
 const program = process.env.GLOVEBOX_MCP ?? resolve('target/release/glovebox-mcp' + (process.platform === 'win32' ? '.exe' : ''));
+// The last revision of the TypeScript connector. It imports ../core and ../../package.json.
+// In a shallow checkout, GLOVEBOX_MCP_SOURCE can point to the old src/mcp directory instead.
+const reference = 'fbeb8697f912473a979650ee273ea09bf207785f:src/mcp';
+const source = process.env.GLOVEBOX_MCP_SOURCE;
+let grayOfPng;
 const demo = await demoRecords(new Date('2026-12-27T12:00:00'));
 const loose = paperOf(demo.find(r => r.kind === 'car' && r.name.includes('Torrent')).id, { name: 'manual.txt' });
 const roots = await Promise.all([newFolder(), newFolder()]);
@@ -323,7 +329,16 @@ async function exercise(servers, inbox) {
   for (const { name } of tools) if (!exercised.has(name)) failures.push('No successful call to ' + name);
 }
 
+const directory = source ?? await mkdtemp(resolve('src/connector-oracle-'));
 try {
+  if (!source) {
+    const archive = execFileSync('git', ['archive', '--format=zip', reference], { windowsHide: true });
+    for (const [file, bytes] of await unzip(archive)) {
+      assert.match(file, /^[a-z.-]+\.ts$/);
+      await writeFile(join(directory, file), bytes);
+    }
+  }
+  ({ grayOfPng } = await import(pathToFileURL(join(directory, 'gray.ts'))));
   const inbox = await receipts();
   for (const root of roots) {
     await save(root, demo);
@@ -334,7 +349,7 @@ try {
       await utimes(await putIn(root, name, bytes), date, date);
     }
   }
-  const servers = [start(process.execPath, ['src/mcp/server.ts', roots[0]]), start(program, [roots[1]])];
+  const servers = [start(process.execPath, [join(directory, 'server.ts'), roots[0]]), start(program, [roots[1]])];
   try {
     await exercise(servers, inbox);
   } finally {
@@ -346,5 +361,6 @@ try {
   for (const failure of failures) console.error(failure);
   if (failures.length) process.exitCode = 1;
 } finally {
+  if (!source) await rm(directory, { recursive: true, force: true });
   await Promise.all(roots.map(removeFolder));
 }
