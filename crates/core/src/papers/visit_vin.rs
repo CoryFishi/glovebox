@@ -157,11 +157,14 @@ struct Word<'a> {
 }
 
 fn words_of(line: &Line) -> Vec<Word<'_>> {
+    let (mut byte, mut units) = (0, 0);
     re!(r#"[A-Za-z\d]+"#, "g")
         .all(&line.text)
         .map(|found| {
-            let from = len(&line.text[..found.start()]);
-            Word { text: found.all(), from, to: from + found.all().len() }
+            let from = units + len(&line.text[byte..found.start()]);
+            byte = found.end();
+            units = from + found.all().len();
+            Word { text: found.all(), from, to: units }
         })
         .collect()
 }
@@ -298,4 +301,12 @@ bridge! {
  "vinsOn"=>|given|say(vins_on(&given.get::<Vec<Row>>(0)?)),
  "vinEndOf"=>|given|or_undefined(vin_end_of(&given.get::<Vec<Line>>(0)?)),
  "hasVin"=>|given|say(has_vin(&given.get::<String>(0)?)),
+}
+
+#[test]
+fn words_keep_their_positions_after_long_non_ascii_text() {
+    let text = format!("é {}🛞 VIN: A23BC45DE67FG8901", "oil  ".repeat(10_000));
+    let piece = crate::records::PieceOnPaper { text: text.clone(), width: 1., height: 1., ..Default::default() };
+    let parts = vins_on(&[RowOnPaper { text, page: 0., pieces: vec![piece.into()] }.into()]);
+    assert_eq!(parts.iter().map(|p| (p.from, p.to)).collect::<Vec<_>>(), [(50_010, 50_023)]);
 }
