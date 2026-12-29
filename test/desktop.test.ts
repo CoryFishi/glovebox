@@ -841,6 +841,8 @@ describe('the desktop app', { skip: process.platform !== 'win32' && 'the app is 
   async function launch(given?: string): Promise<Running> {
     const data = given ?? (await mkdtemp(join(tmpdir(), 'glovebox-data-')));
     await mkdir(standIn(data), { recursive: true });
+    // The one of the last start. On some computers the browser doesn’t always write over it, and then nobody finds the page.
+    await rm(portOf(data), { force: true });
     const program = begin(data);
     const ended = once(program, 'exit');
     const page = await firstPage(data, program);
@@ -874,11 +876,13 @@ function begin(data: string): ChildProcess {
   return ASIDE ? spawn(ASIDE, [program], { env, stdio: 'inherit' }) : spawn(program, { env, stdio: 'inherit' });
 }
 
+/** Where the browser inside the app writes down how to look into it. */
+const portOf = (data: string) => join(data, 'WebView', 'EBWebView', 'DevToolsActivePort');
+
 /** Its page, once the window is there. */
 async function firstPage(data: string, program: ChildProcess): Promise<Page> {
-  const file = join(data, 'WebView', 'EBWebView', 'DevToolsActivePort');
   for (let tries = 0; tries < 400 * SLOW && program.exitCode === null; tries += 1) {
-    const port = await readFile(file, 'utf8').then((text) => text.split('\n')[0], () => null);
+    const port = await readFile(portOf(data), 'utf8').then((text) => text.split('\n')[0], () => null);
     const pages = port && (await fetch(`http://127.0.0.1:${port}/json/list`).then((answer) => answer.json() as Promise<{ url: string }[]>, () => []));
     if (pages && pages.some(({ url }) => url.startsWith(PAGE))) {
       const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
