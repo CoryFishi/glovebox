@@ -108,7 +108,7 @@ fn read_frame(hex: &str, protocol: &str) -> Option<(String, Vec<u8>)> {
     Some((hex[4..6].into(), bytes[header..bytes.len() - 1].to_vec()))
 }
 pub fn to_bytes(hex: &str) -> Vec<u8> {
-    hex.as_bytes().chunks_exact(2).filter_map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()).collect()
+    hex.as_bytes().as_chunks::<2>().0.iter().filter_map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()).collect()
 }
 pub fn to_hex(byte: u8) -> String {
     format!("{byte:02X}")

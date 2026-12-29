@@ -80,12 +80,13 @@ pub struct Elm<'a, L: Link> {
     /// Set to stop logging, once the rest would only be repetition.
     pub quiet: bool,
     pub(crate) link: &'a L,
+    pub(crate) cancelled: Option<&'a std::cell::Cell<bool>>,
     open: bool,
     silences: u8,
 }
 impl<'a, L: Link> Elm<'a, L> {
     pub fn new(link: &'a L) -> Self {
-        Self { link, log: vec![], quiet: false, open: true, silences: 0 }
+        Self { link, log: vec![], quiet: false, open: true, silences: 0, cancelled: None }
     }
     /// Sends one command and returns the lines of the reply. No reply gives an
     /// empty list, until it has happened three times in a row.
@@ -128,6 +129,9 @@ impl<'a, L: Link> Elm<'a, L> {
     }
     async fn exchange(&mut self, command: &str, timeout: u64, interrupt: bool) -> Result<Option<String>, CarError> {
         assert_read_only(command).map_err(|e| CarError::with_message(Trouble::NotAnAdapter, e))?;
+        if self.cancelled.is_some_and(std::cell::Cell::get) {
+            return Err(CarError::new(Trouble::Cancelled));
+        }
         if !self.open {
             return Err(CarError::new(Trouble::Disconnected));
         }
