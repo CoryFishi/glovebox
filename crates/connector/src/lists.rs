@@ -45,3 +45,73 @@ pub fn tools() -> Vec<Value> {
         ),
     ]
 }
+
+use crate::{
+    answers::*,
+    finding::{key_of, pick},
+    garage::{Found, Tell},
+    papers::{attach_text, keep_all, papers_for},
+    pen::Pen,
+};
+use glovebox_core::{
+    care::CareState,
+    for_claude::{entry_line, in_one_line},
+    jobs::job_of,
+    js::text,
+    records::{Entry, Kind, Todo, Work, only},
+    words::{first_line, lower},
+};
+use glovebox_files::Done;
+pub fn add_note(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
+    let behind = papers_for(a, &json!({"kind":"note"}), now)?;
+    let papers = keep_all(&behind, pen)?;
+    let entry = pen.add(Kind::Note, json!({"text":a.s("text"),"papers":papers}))?;
+    Ok(Box::new(move |_, after| Ok(saved_text(&entry, after, &behind))))
+}
+pub fn add_to_do(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
+    let due = a.due(now)?;
+    let words = a.s("text");
+    let job = a.get("job");
+    let known = only::<Todo>(&now.entries)
+        .into_iter()
+        .find(|t| t.done.is_none() && [text::trim(&t.text), &first_line(Some(&t.text))].iter().any(|s| s.to_lowercase() == words.to_lowercase()));
+    let behind = papers_for(a, &json!({"kind":"to-do","text":words,"job":job}), now)?;
+    if let Some(t) = known {
+        return Ok(Box::new(move |_, after| {
+            Ok(paragraphs!(
+                format!("This is on the list already, so nothing was saved:\n- {}\nKey: {}", entry_line(&t.clone().into(), after, after.units), key_of(&t.id)),
+                attach_text(&behind)
+            ))
+        }));
+    }
+    let papers = keep_all(&behind, pen)?;
+    let entry = pen.add(Kind::ToDo, json!({"text":words,"job":job,"due":due,"papers":papers}))?;
+    let planned = job
+        .filter(|id| is_planned(id, now))
+        .map(|id| format!("The care plan counts “{}” by itself too, so it can come up twice.", lower(job_of(id).map_or(words, |j| j.name))))
+        .unwrap_or_default();
+    Ok(Box::new(move |before, after| Ok(paragraphs!(saved_text(&entry, after, &behind), planned, effect_text(before, after, after.units, &[])))))
+}
+fn is_planned(job: &str, now: &Found) -> bool {
+    now.care.items.iter().any(|i| i.job.id == job && i.state != CareState::Off)
+}
+pub fn finish_to_do(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
+    let todos = only::<Todo>(&now.entries).into_iter().filter(|t| t.done.is_none()).map(Entry::from).collect::<Vec<_>>();
+    let todo = pick(a.s("to_do"), &todos, |one| in_one_line(one.text().unwrap_or_default()), "open to-do")?;
+    let done = a.get("on").unwrap_or(&now.care.today).to_owned();
+    check(now, Some(&done), None, &[], &[], false, None)?;
+    pen.change(&todo, json!({"done":done}))?;
+    Ok(Box::new(move |before, after| Ok(paragraphs!(changed_text(&todo, after), effect_text(before, after, after.units, &[]), unlogged(&todo, &done, after)))))
+}
+/// Ticking it off doesn't tell the plan that the job was done.
+fn unlogged(todo: &Entry, done: &str, now: &Found) -> String {
+    let Entry::Todo(t) = todo else { return String::new() };
+    let Some(job) = &t.job else { return String::new() };
+    if t.buy.is_some() || only::<Work>(&now.entries).iter().any(|w| w.jobs.contains(job) && w.on.as_str() >= text::slice(done, 0, Some(7))) {
+        return String::new();
+    }
+    format!(
+        "The log doesn’t have this as work yet. If it was done, log it with log_work ({job}){}.",
+        when!(is_planned(job, now), ", so that the care plan counts from it")
+    )
+}

@@ -29,3 +29,97 @@ pub fn tools() -> Vec<Value> {
         ),
     ]
 }
+
+use crate::{
+    answers::{effect_text, saved_text},
+    finding::key_of,
+    garage::{Found, Tell},
+    pen::Pen,
+};
+use glovebox_core::{
+    finder::{
+        fits::{Known, fits_of, is_none, values_of},
+        for_claude::{part_text, parts_text},
+        list::{Wanted, Wish, all_in, item_of, new_items, on_list, supply_named},
+        supplies::{find_supplies, supplies_for, supply_of},
+    },
+    for_claude::entry_line,
+    records::{Kind, Todo},
+    same::Same,
+    words::{listed, lower},
+};
+use glovebox_files::Done;
+
+pub fn get_parts(now: &Found, a: &Args) -> String {
+    if let Some(part) = a.get("part") { part_text(part, now, now.units) } else { format!("# Parts for the {}\n\n{}", now.car.name, parts_text(now, now.units)) }
+}
+pub fn add_part(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
+    let job = a.get("job").map(str::to_owned);
+    check(now, None, None, job.as_slice(), &[], false, None)?;
+    let wanted = meant_by(a.s("part"), now)?;
+    if let Some(known) = on_list(&wanted, &now.entries) {
+        return Ok(Box::new(move |_, after| {
+            Ok(format!(
+                "This is on the shopping list already, so nothing was saved:\n- {}\nKey: {}",
+                entry_line(&known.clone().into(), after, after.units),
+                key_of(&known.id)
+            ))
+        }));
+    }
+    let name = match &wanted {
+        Wanted::Words(w) => w.clone(),
+        Wanted::Supply(s) => lower(s.name),
+    };
+    let items = new_items(&[Wish { wanted, job }], &now.car.id, &now.entries, &Known::from(&now.care), now.units, None);
+    let item = items.first().ok_or("This is on the shopping list already, so nothing was saved.")?;
+    let mut buy = item.buy.clone().unwrap_or_default();
+    let text = if let Some(fits) = a.get("fits") {
+        buy.fits = Some(fits.into());
+        format!("Buy {name} ({fits})")
+    } else {
+        item.text.clone()
+    };
+    let entry = pen.add(Kind::ToDo, json!({"text":text,"job":item.job,"buy":buy}))?;
+    Ok(Box::new(move |before, after| Ok(paragraphs!(saved_text(&entry, after, &[]), effect_text(before, after, after.units, &[])))))
+}
+/// One of the parts Glovebox knows, if the words can only mean that one. Otherwise they stand on the list as they are.
+fn meant_by(words: &str, now: &Found) -> Done<Wanted> {
+    let values = |s| values_of(s, now.care.model);
+    let found = if let Some(exact) = supply_of(words).or_else(|| supply_named(words)) {
+        vec![exact]
+    } else {
+        find_supplies(words, &now.looks, values)
+            .into_iter()
+            .filter(|s| {
+                let mut names = vec![s.name.to_owned()];
+                names.extend(s.words.unwrap_or_default().iter().map(|s| s.to_string()));
+                names.extend(values(s));
+                all_in(words, &names.join(" "))
+            })
+            .collect()
+    };
+    let Some(&s) = found.first() else { return Ok(Wanted::Words(words.into())) };
+    if found.len() > 1 {
+        return Err(
+            format!("“{words}” can mean several parts, so say which one: {}.", found.iter().map(|s| lower(s.name)).collect::<Vec<_>>().join(", ")).into()
+        );
+    }
+    if !supplies_for(&now.looks).iter().any(|one| one.id == s.id) {
+        return Err(format!(
+            "Glovebox has no such part for this car: {}. It goes by the body and the engine that the owner chose, or else by the car’s name.",
+            lower(s.name)
+        )
+        .into());
+    }
+    if is_none(&fits_of(s, &Known::from(&now.care), None)) {
+        return Err(format!("This car doesn’t take that, so nothing was saved.\n{}", part_text(s.id, now, now.units)).into());
+    }
+    Ok(Wanted::Supply(s))
+}
+pub fn bought_text(items: &[Same<Todo>], now: &Found) -> String {
+    let care = Known::from(&now.care);
+    when!(
+        !items.is_empty(),
+        format!("Ticked off on the shopping list: {}.", listed(&items.iter().map(|t| lower(&item_of(t.clone(), &care, now.units).name)).collect::<Vec<_>>()))
+    )
+}

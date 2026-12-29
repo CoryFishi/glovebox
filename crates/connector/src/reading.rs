@@ -83,3 +83,291 @@ pub fn tools() -> Vec<Value> {
         ),
     ]
 }
+
+use crate::{
+    answers::*,
+    filled_in::about_entry,
+    finding::{empty_text, key_of, with_every, with_some},
+    garage::{Found, Garage},
+    know_how::{job_text, symptom_text},
+    waiting::{inbox_text, unclear_entries, waiting_text},
+};
+use glovebox_core::{
+    care::{CareState, due_text, other_jobs},
+    compare::headline_of,
+    days::{format_on, last_day_of},
+    find::says_nothing,
+    for_claude::{care_plan_text, entry_line, mileage_text, quoted},
+    format::{Units, format_guess, format_moment},
+    jobs::{job_of, jobs_for},
+    js::text,
+    logbook::{name_of, open_noticed},
+    now::{CarNow, car_now, why_no_check_up},
+    records::{Entry, Kind, Todo, cars_in, happened_on, only},
+    report::{car_report, check_up_text, comparison_text},
+    symptom_list::Symptom,
+    symptoms::{find_symptoms, symptom_of, symptoms_for},
+    words::{listed, lower},
+};
+use glovebox_files::Done;
+fn unreadable_text(files: &[String]) -> String {
+    when!(
+        !files.is_empty(),
+        format!(
+            "{} in the folder could not be read, so something may be missing here: {}{}.",
+            count(files.len(), "file", "files"),
+            files[..5.min(files.len())].join(", "),
+            when!(files.len() > 5, " and more")
+        )
+    )
+}
+pub fn read(name: &str, args: &Args, garage: &Garage) -> Done<String> {
+    let units = garage.units;
+    if name == "list_cars" {
+        let all = garage.load()?;
+        let mut lines = vec![];
+        for car in cars_in(&all.records) {
+            lines.push(format!("- {}", car_line(&car_now(&car, &all.records, units, None)?, units)));
+        }
+        return Ok(paragraphs!(
+            if lines.is_empty() { empty_text(&garage.root) } else { lines.join("\n") },
+            inbox_text(&all.inbox),
+            unreadable_text(&all.unreadable)
+        ));
+    }
+    let now = garage.find(|_| Ok(args.get("car").map(str::to_owned)))?;
+    Ok(match name {
+        "get_car" => {
+            let papers = paragraphs!(inbox_text(&now.all.inbox), waiting_text(&now));
+            paragraphs!(
+                text::trim_end(&car_report(&now, units, &Default::default())),
+                when!(!papers.is_empty(), format!("## Papers\n\n{papers}")),
+                keys_text(&now.entries),
+                unreadable_text(&now.all.unreadable)
+            )
+        }
+        "get_log" => log_text(&now, args)?,
+        "get_care_plan" => {
+            if let Some(id) = args.get("job") {
+                let job = jobs_for(&now.looks).into_iter().find(|j| j.id == id).ok_or_else(|| {
+                    format!(
+                        "Glovebox has no such job for this car: {} ({id}). It goes by the body and the engine that the owner chose, or else by the car’s name.",
+                        job_of(id).map_or("undefined", |j| j.name)
+                    )
+                })?;
+                job_text(&job, &now)
+            } else {
+                plan_text(&now)
+            }
+        }
+        "find_symptoms" => symptoms_text(&now, args.s("words")),
+        "get_check_up" => {
+            let number = args.num("number").unwrap_or(1.) as usize;
+            let Some(check) = now.check_ups.get(number - 1) else {
+                if !now.check_ups.is_empty() {
+                    return Err(format!("This car has {}, so there is no number {number}.", count(now.check_ups.len(), "check-up", "check-ups")).into());
+                }
+                return Err(if now.takes_adapter {
+                    "This car has no check-up yet. For one, the owner needs an adapter in the car’s OBD-II port and Glovebox.".into()
+                } else {
+                    format!("This car has no check-up. {}", why_no_check_up(&now.looks)).into()
+                });
+            };
+            paragraphs!(check_up_text(check, &now, units, true), when!(args.yes("include_raw"), format!("Raw conversation:\n{}", check.log.join("\n"))))
+        }
+        "compare_check_ups" => {
+            let mut numbers = ["newer", "older"].map(|k| args.num(k).unwrap_or(1.) as usize);
+            numbers.sort();
+            let [first, second] = numbers;
+            let n = now.check_ups.len();
+            if second > n || first == second {
+                return Err(if n > 1 {
+                    format!("Choose two different numbers from 1 to {n}.")
+                } else {
+                    format!("Comparing takes two check-ups, and this car has {}.", if n == 0 { "none" } else { "1" })
+                }
+                .into());
+            }
+            comparison_text(&now.check_ups[first - 1], &now.check_ups[second - 1], &now, units)
+        }
+        "get_parts" => crate::parts::get_parts(&now, args),
+        _ => return Err(format!("Unknown tool {name}").into()),
+    })
+}
+/// The beginning is the same for every car, so that a list of them can be read down.
+fn car_line(now: &CarNow, units: Units) -> String {
+    let car = &now.car;
+    let unclear = unclear_entries(now).len();
+    let problems = open_noticed(&now.entries).iter().map(|e| format!("“{}”", name_of(e))).collect::<Vec<_>>();
+    let due = together(
+        now.care
+            .items
+            .iter()
+            .filter(|i| matches!(i.state, CareState::AskedNow | CareState::Due))
+            .map(|i| (lower(i.job.short), lower(&due_text(i, &now.care, units)))),
+    );
+    let state = if let Some((latest, earlier)) = now.check_ups.split_first() {
+        format!("{}, latest {}: {}", count(now.check_ups.len(), "check-up", "check-ups"), format_moment(&latest.at), headline_of(latest, earlier, units).text)
+    } else if now.takes_adapter {
+        "no check-ups yet".into()
+    } else {
+        "takes no check-ups".into()
+    };
+    join(
+        [
+            format!(
+                "{}{}{}: {state}",
+                car.name,
+                car.nickname.as_deref().filter(|n| !n.is_empty()).map(|n| format!(" (“{n}”)")).unwrap_or_default(),
+                when!(car.pretend == Some(true), " (pretend car)")
+            ),
+            format!("In short: {}", lower(&now.verdict.text)),
+            format!("Mileage: {}", now.care.mileage.now.map_or_else(|| "not known".into(), |km| format!("about {}", format_guess(km, units)))),
+            when!(!problems.is_empty(), format!("Still open: {}", listed(&problems))),
+            when!(!due.is_empty(), format!("Due: {}", due.iter().map(|(jobs, when)| format!("{jobs} ({when})")).collect::<Vec<_>>().join("; "))),
+            when!(!now.waiting.is_empty(), format!("Papers without an entry: {}", now.waiting.len())),
+            when!(unclear > 0, format!("Not clear on their papers: {}", count(unclear, "entry", "entries"))),
+        ],
+        ". ",
+    )
+}
+fn keys_text(entries: &[Entry]) -> String {
+    let problems = bullets("Open problems:", open_noticed(entries).iter().map(|e| format!("“{}”: {}", name_of(e), key_of(&e.id))));
+    let todos = bullets("Open to-dos:", only::<Todo>(entries).iter().filter(|e| e.done.is_none()).map(|e| format!("{}: {}", quoted(&e.text), key_of(&e.id))));
+    when!(!problems.is_empty() || !todos.is_empty(), paragraphs!("## Keys for the other tools", problems, todos))
+}
+fn log_text(now: &Found, args: &Args) -> Done<String> {
+    let search = args.s("search");
+    if !search.is_empty() && says_nothing(search) {
+        return Err(format!("“{search}” has no word in it that tells entries apart. Search for a part, a job, a shop or a noise.").into());
+    }
+    let kind = match args.s("kind") {
+        "problem" => "noticed",
+        "service_message" => "asked",
+        "to_do" => "to-do",
+        "check_up" => "check-up",
+        k => k,
+    };
+    let in_time = now
+        .entries
+        .iter()
+        .filter(|e| {
+            e.kind() != Kind::Plan
+                && (kind.is_empty() || e.kind().name() == kind)
+                && args.get("since").is_none_or(|since| last_day_of(&happened_on(e)).as_str() >= since)
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    let words = |e: &Entry| searchable(e, now);
+    let mut entries = if search.is_empty() { in_time.clone() } else { with_every(search, &in_time, words) };
+    let partly = !search.is_empty() && entries.is_empty();
+    if partly {
+        let some = with_some(search, &in_time, words);
+        entries = in_time.into_iter().filter(|e| some.contains(e)).collect();
+    }
+    let n = entries.len();
+    if n == 0 {
+        let logged = now.entries.iter().filter(|e| e.kind() != Kind::Plan).collect::<Vec<_>>();
+        return Ok(logged.last().map_or_else(
+            || "The log of this car is still empty.".into(),
+            |e| {
+                format!(
+                    "Nothing in the log of this car fits. It has {}, back to {}. Nobody logged this, but it may still have happened.",
+                    count(logged.len(), "entry", "entries"),
+                    format_on(&happened_on(e))
+                )
+            },
+        ));
+    }
+    let title = if partly {
+        format!("Nothing in the log of the {} has all of “{search}”. {} a part of it", now.car.name, count(n, "entry has", "entries have"))
+    } else {
+        format!("{} in the log of the {}", count(n, "entry", "entries"), now.car.name)
+    };
+    let limit = args.num("limit").unwrap_or(30.) as usize;
+    let more = n.saturating_sub(limit);
+    let lines = entries
+        .iter()
+        .take(limit)
+        .map(|e| {
+            let about = if let Entry::CheckUp(c) = e {
+                format!("check-up number {}", now.check_ups.iter().position(|one| one == c).map_or(0, |i| i + 1))
+            } else {
+                about_entry(e, now)
+            };
+            format!("- {} ({about})", entry_line(e, now, now.units))
+        })
+        .collect::<Vec<_>>();
+    Ok(paragraphs!(
+        format!("{title}{}:", when!(n > 1, ", newest first")),
+        lines.join("\n"),
+        when!(
+            more > 0,
+            format!(
+                "{more} older {} left out. Raise the limit or search for something to see {}.",
+                if more == 1 { "one is" } else { "ones are" },
+                if more == 1 { "it" } else { "them" }
+            )
+        )
+    ))
+}
+/// The line, and what else people call the same thing.
+fn searchable(e: &Entry, now: &Found) -> String {
+    let line = entry_line(e, now, now.units);
+    let mut words = vec![line.as_str()];
+    match e {
+        Entry::Work(w) => {
+            for j in w.jobs.iter().filter_map(|id| job_of(id)) {
+                words.push(j.name);
+                words.extend(j.words);
+            }
+        }
+        Entry::Noticed(n) => {
+            if let Some(s) = n.symptom.as_deref().and_then(symptom_of) {
+                words.extend(s.words);
+            }
+        }
+        _ => {}
+    }
+    words.join(" ")
+}
+fn plan_text(now: &Found) -> String {
+    let others = other_jobs(&now.car, &now.care).iter().map(|j| format!("{} ({})", lower(j.name), j.id)).collect::<Vec<_>>();
+    paragraphs!(
+        format!("# Care plan of the {}", now.car.name),
+        format!("Mileage: {}.", mileage_text(&now.care, now.units)),
+        care_plan_text(&now.care, now.units, true).unwrap_or_else(|| "Nothing is in the plan of this car.".into()),
+        when!(!others.is_empty(), format!("Not in the plan, but Glovebox knows them: {}.", others.join(", ")))
+    )
+}
+/// The best match in full. Of the others only so much that Claude can ask for the difference.
+fn symptoms_text(now: &Found, words: &str) -> String {
+    let known = symptoms_for(&now.looks);
+    let same = known.iter().find(|s| s.id == words.to_lowercase() || s.name.to_lowercase() == words.to_lowercase());
+    let found = if let Some(s) = same {
+        vec![*s]
+    } else if says_nothing(words) {
+        vec![]
+    } else {
+        find_symptoms(words, &now.looks)
+    };
+    let names = |some: &[&Symptom]| some.iter().map(|s| format!("{} ({})", s.name, s.id)).collect::<Vec<_>>().join("; ");
+    let Some((best, others)) = found.split_first() else {
+        return format!(
+            "Nothing Glovebox knows fits “{words}”. Ask the owner to describe it in other words, or see if one of these is meant: {}.\n\nIf none of them is, log_problem also takes it without a symptom.",
+            names(&known)
+        );
+    };
+    let entry = open_noticed(&now.entries).into_iter().find(|n| n.symptom.as_deref() == Some(best.id));
+    let open =
+        entry.as_ref().map(|e| format!("Already in the log as an open problem since {} (key {}).\n", format_on(&e.on), key_of(&e.id))).unwrap_or_default();
+    paragraphs!(
+        format!("{}These are common causes, not a finding about this car.", when!(same.is_none(), format!("The best match for “{words}”. "))),
+        format!("## {} ({})\n{open}{}", best.name, best.id, symptom_text(best, now, entry.as_ref())),
+        bullets(
+            "If the owner means something else, it may be one of these. Call this again with the id for all of it:",
+            others.iter().take(2).map(|s| format!("{} ({}): {}{}", s.name, s.id, s.means, s.driving.map(|d| format!(" {}", d.text)).unwrap_or_default()))
+        ),
+        when!(others.len() > 2, format!("Less likely: {}.", names(&others[2..14.min(others.len())])))
+    )
+}

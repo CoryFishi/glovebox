@@ -1,14 +1,21 @@
 //! Lets Claude look into a Glovebox folder and write into the log. The folder is the first argument, or else the one this file is in, because the version in a browser puts it there. It never talks to a car.
+#[macro_use]
+mod answers;
 mod correcting;
+mod display;
+mod filled_in;
 mod finding;
 mod fuel;
 mod garage;
 mod gray;
 mod inputs;
+mod know_how;
 mod lists;
 mod moving;
+mod papers;
 mod parts;
 mod pen;
+mod pending;
 mod picture;
 mod plan;
 mod problems;
@@ -17,6 +24,7 @@ mod reading;
 mod showing;
 mod taking_back;
 mod vin;
+mod waiting;
 mod work;
 use serde_json::{Value, json};
 use std::{
@@ -95,7 +103,7 @@ fn failed(text: String) -> Value {
 fn reply(id: &Value, result: Value) -> Value {
     json!({"jsonrpc":"2.0","id":id,"result":result})
 }
-fn request(line: &[u8], client: &mut String) -> Option<Value> {
+fn request(line: &[u8], client: &mut String, workers: &mut Workers) -> Option<Value> {
     let message: Value = serde_json::from_str(&String::from_utf8_lossy(line)).ok()?;
     let id = message.get("id")?;
     let method = message["method"].as_str()?;
@@ -130,7 +138,14 @@ fn request(line: &[u8], client: &mut String) -> Option<Value> {
             None => failed(format!("MCP error -32602: Tool {name} not found")),
             Some(tool) => match inputs::validate(tool, args) {
                 Err(e) => failed(e),
-                Ok(_) => failed(format!("Missing handler for {name}")),
+                Ok(input) => {
+                    let read_only = tool["annotations"]["readOnlyHint"] == true;
+                    let call = Call { id: id.clone(), name: name.into(), input: inputs::Args(input), client: client.clone() };
+                    if workers.submit(call, read_only).is_ok() {
+                        return None;
+                    }
+                    failed("Glovebox couldn’t start a worker. Close the connector and try again.".into())
+                }
             },
         },
         _ => return error(-32601, "Method not found"),
@@ -145,6 +160,7 @@ fn send(out: &Value) -> io::Result<()> {
 }
 fn main() {
     let mut client = String::new();
+    let mut workers = Workers::default();
     let mut stdin = io::stdin().lock();
     let mut line = Vec::new();
     loop {
@@ -152,10 +168,124 @@ fn main() {
         if stdin.read_until(b'\n', &mut line).is_err() || !line.ends_with(b"\n") {
             break;
         }
-        if let Some(out) = request(&line, &mut client)
+        if let Some(out) = request(&line, &mut client, &mut workers)
             && send(&out).is_err()
         {
             break;
         }
     }
+}
+fn locale() -> String {
+    sys_locale::get_locale().filter(|s| !matches!(s.as_str(), "C" | "POSIX")).unwrap_or_else(|| "en-US".into())
+}
+use garage::Garage;
+use std::{
+    path::PathBuf,
+    sync::mpsc::{SyncSender, sync_channel},
+    thread::{self, JoinHandle},
+};
+struct Call {
+    id: Value,
+    name: String,
+    input: inputs::Args,
+    client: String,
+}
+struct Worker {
+    send: SyncSender<Call>,
+    thread: JoinHandle<()>,
+}
+/// Only calls that write or take back a change wait for one another. Reading and ping can go ahead while a paper settles.
+#[derive(Default)]
+struct Workers {
+    writer: Option<Worker>,
+    readers: [Option<Worker>; 2],
+    next: usize,
+}
+impl Workers {
+    fn submit(&mut self, call: Call, read_only: bool) -> io::Result<()> {
+        let slot = if read_only {
+            self.next = (self.next + 1) % self.readers.len();
+            &mut self.readers[self.next]
+        } else {
+            &mut self.writer
+        };
+        if slot.is_none() {
+            let (send, queue) = sync_channel::<Call>(64);
+            let thread = thread::Builder::new().stack_size(8 * 1024 * 1024).spawn(move || {
+                let chosen = std::env::args_os().nth(1);
+                let copied = chosen.is_none();
+                let root = chosen
+                    .map(PathBuf::from)
+                    .map(|p| papers::resolved(&std::env::current_dir().unwrap_or_default(), &p))
+                    .or_else(|| std::env::current_exe().ok()?.parent().map(PathBuf::from))
+                    .unwrap_or_default();
+                let mut garage = Garage::new(root, glovebox_core::format::units_for(&locale()), copied);
+                for Call { id, name, input, client } in queue {
+                    let result = if name == "get_papers" {
+                        showing::show(&input, &garage, &client)
+                    } else if read_only {
+                        reading::read(&name, &input, &garage).map(answers::answer)
+                    } else {
+                        write(&name, &input, &mut garage).map(answers::answer)
+                    };
+                    if send_reply(&id, result).is_err() {
+                        break;
+                    }
+                }
+            })?;
+            *slot = Some(Worker { send, thread });
+        }
+        if let Some(w) = slot {
+            w.send.send(call).map_err(|_| io::Error::other("Worker stopped"))?;
+        }
+        Ok(())
+    }
+}
+fn send_reply(id: &Value, result: glovebox_files::Done<Value>) -> io::Result<()> {
+    send(&reply(id, result.unwrap_or_else(|e| failed(e.to_string()))))
+}
+impl Drop for Workers {
+    fn drop(&mut self) {
+        for slot in self.readers.iter_mut().chain([&mut self.writer]) {
+            if let Some(w) = slot.take() {
+                drop(w.send);
+                let _ = w.thread.join();
+            }
+        }
+    }
+}
+fn write(name: &str, a: &inputs::Args, g: &mut Garage) -> glovebox_files::Done<String> {
+    if name == "undo" {
+        return taking_back::undo(a.s("key"), g);
+    }
+    let wanted = |all: &garage::Everything| {
+        let car = a.get("car");
+        match name {
+            "change_entry" | "delete_entry" => Ok(papers::car_with(car, a.s("key"), all)),
+            "change_paper" if a.s("car").is_empty() => match papers::meant_by(a.s("paper"), all)?.0 {
+                papers::Meant::Paper(p) => Ok(Some(p.car.clone())),
+                _ => Ok(car.map(str::to_owned)),
+            },
+            _ => Ok(car.map(str::to_owned)),
+        }
+    };
+    g.write(wanted, |now, pen| match name {
+        "log_work" => work::log_work(a, now, pen),
+        "log_problem" => problems::log_problem(a, now, pen),
+        "close_problem" => problems::close_problem(a, now, pen),
+        "rule_out" => problems::rule_out(a, now, pen),
+        "log_fuel" => fuel::log_fuel(a, now, pen),
+        "log_mileage" => fuel::log_mileage(a, now, pen),
+        "log_service_message" => plan::log_service_message(a, now, pen),
+        "plan_job" => plan::plan_job(a, now, pen),
+        "describe_car" => plan::describe_car(a, now, pen),
+        "add_to_do" => lists::add_to_do(a, now, pen),
+        "finish_to_do" => lists::finish_to_do(a, now, pen),
+        "add_note" => lists::add_note(a, now, pen),
+        "add_to_shopping_list" => parts::add_part(a, now, pen),
+        "change_entry" => correcting::change_entry(a, now, pen),
+        "change_paper" => moving::change_paper(a, now, pen),
+        "delete_entry" => taking_back::delete_one(a, now, pen),
+        _ => Err(format!("Unknown tool {name}").into()),
+    })
 }
