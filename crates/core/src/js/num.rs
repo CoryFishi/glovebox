@@ -2,6 +2,9 @@
 
 use std::fmt;
 
+/// `Math.pow`, `Math.log`, `Math.sin` and `Math.hypot`, down to the last digit.
+pub use super::host::{hypot, ln, pow, sin};
+
 /// Writes a number the way JavaScript does: `5` and not `5.0`.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Num(pub f64);

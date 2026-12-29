@@ -550,7 +550,7 @@ impl<'de> Deserialize<'de> for Entry {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
         use serde::de::Error;
         let value = Value::deserialize(from)?;
-        fn read<T: serde::de::DeserializeOwned, E: Error>(value: Value, make: fn(Same<T>) -> Entry) -> Result<Entry, E> {
+        fn read<T: serde::de::DeserializeOwned + 'static, E: Error>(value: Value, make: fn(Same<T>) -> Entry) -> Result<Entry, E> {
             serde_json::from_value(value).map(make).map_err(E::custom)
         }
         match of_kind(&value)? {

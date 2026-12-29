@@ -8,7 +8,6 @@ use crate::js::Re;
 use indexmap::IndexSet;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
-
 static SIDES: LazyLock<Re> = LazyLock::new(|| Re::new(r"^(?:left|right|front|rear|upper|lower|inner|outer|driver|passenger)$", ""));
 static EMPTY: LazyLock<Re> = LazyLock::new(|| {
     Re::new(

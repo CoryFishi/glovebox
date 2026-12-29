@@ -2,6 +2,8 @@
 //!
 //! `regress` follows those rules exactly, but it is slow to say no. In front of it stands a gate from the `regex` crate:
 //! the same pattern without its conditions, which matches whenever the exact one can.
+//!
+//! In the page the browser's own engine is asked. It is there already, so the page loads no second one.
 
 use std::borrow::Cow;
 use std::ops::Range;
@@ -15,8 +17,31 @@ use std::sync::{
 #[cfg(feature = "gate")]
 const OFTEN: u32 = 48;
 
+#[cfg(target_arch = "wasm32")]
+use super::host::patterns::{Exact, Found};
+
+#[cfg(not(target_arch = "wasm32"))]
+type Found = regress::Match;
+#[cfg(not(target_arch = "wasm32"))]
+struct Exact(regress::Regex);
+#[cfg(not(target_arch = "wasm32"))]
+impl Exact {
+    fn new(pattern: &str, flags: &str) -> Self {
+        Self(regress::Regex::with_flags(pattern, flags).unwrap_or_else(|error| panic!("/{pattern}/{flags}: {error}")))
+    }
+    fn test(&self, text: &str) -> bool {
+        self.0.find(text).is_some()
+    }
+    fn first(&self, text: &str, from: usize) -> Option<Found> {
+        self.0.find_from(text, from).next()
+    }
+    fn all<'r, 't>(&'r self, text: &'t str) -> impl Iterator<Item = Found> + use<'r, 't> {
+        self.0.find_iter(text)
+    }
+}
+
 pub struct Re {
-    exact: regress::Regex,
+    exact: Exact,
     global: bool,
     #[cfg(feature = "gate")]
     source: (Box<str>, bool, bool),
@@ -42,7 +67,7 @@ macro_rules! re {
 #[derive(Clone, Debug)]
 pub struct Caps<'t> {
     text: &'t str,
-    found: regress::Match,
+    found: Found,
 }
 
 impl<'t> Caps<'t> {
@@ -74,7 +99,7 @@ impl<'t> Caps<'t> {
         self.text
     }
     pub fn len(&self) -> usize {
-        self.found.captures.len() + 1
+        self.found.groups().count()
     }
     pub fn is_empty(&self) -> bool {
         false
@@ -115,7 +140,7 @@ impl Re {
     pub fn new(pattern: impl AsRef<str>, flags: &str) -> Self {
         let pattern = pattern.as_ref();
         let kept: String = flags.chars().filter(|flag| "imsuv".contains(*flag)).collect();
-        let exact = regress::Regex::with_flags(pattern, kept.as_str()).unwrap_or_else(|error| panic!("/{pattern}/{flags}: {error}"));
+        let exact = Exact::new(pattern, &kept);
         Self {
             exact,
             global: flags.contains('g'),
@@ -146,7 +171,7 @@ impl Re {
 
     /// `re.test(text)`
     pub fn test(&self, text: &str) -> bool {
-        self.may_match(text) && self.exact.find(text).is_some()
+        self.may_match(text) && self.exact.test(text)
     }
 
     /// The first match: `re.exec(text)`, and `text.match(re)` without the flag `g`.
@@ -159,12 +184,12 @@ impl Re {
         if from > text.len() || !self.may_match(text) {
             return None;
         }
-        self.exact.find_from(text, from).next().map(|found| Caps { text, found })
+        self.exact.first(text, from).map(|found| Caps { text, found })
     }
 
     /// `text.matchAll(re)`
     pub fn all<'r, 't>(&'r self, text: &'t str) -> impl Iterator<Item = Caps<'t>> + use<'r, 't> {
-        self.may_match(text).then(|| self.exact.find_iter(text)).into_iter().flatten().map(move |found| Caps { text, found })
+        self.may_match(text).then(|| self.exact.all(text)).into_iter().flatten().map(move |found| Caps { text, found })
     }
 
     /// The texts of all matches: `text.match(re)` with the flag `g`. Empty where that is `null`.
@@ -191,7 +216,8 @@ impl Re {
         let mut out = String::new();
         let mut done = 0;
         let mut any = false;
-        for caps in self.all(text).take(if self.global { usize::MAX } else { 1 }) {
+        let first = if self.global { None } else { self.exec(text) };
+        for caps in first.into_iter().chain(self.global.then(|| self.all(text)).into_iter().flatten()) {
             any = true;
             out.push_str(&text[done..caps.start()]);
             put(&caps, &mut out);

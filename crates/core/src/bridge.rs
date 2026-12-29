@@ -2,6 +2,7 @@
 //! one TypeScript gave. Values travel as JSON. What JSON has no word for is an object with one field, see
 //! `tools/oracle/value.mjs`.
 
+use crate::same::kept;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
@@ -13,24 +14,28 @@ impl Given {
         Self(all)
     }
     /// Argument `at`. One that is missing or `undefined` counts as `null`, so an `Option` takes it.
-    pub fn get<T: DeserializeOwned>(&mut self, at: usize) -> Result<T, String> {
+    pub fn get<T: DeserializeOwned + 'static>(&mut self, at: usize) -> Result<T, String> {
         let value = self.0.get_mut(at).map(Value::take).filter(|value| value.get("$undef").is_none()).unwrap_or(Value::Null);
-        serde_json::from_value(value).map_err(|error| format!("argument {at}: {error}"))
+        read(value).map_err(|error| format!("argument {at}: {error}"))
     }
     /// The same where `undefined` and `null` are two different things: `None` is `undefined`.
-    pub fn maybe<T: DeserializeOwned>(&mut self, at: usize) -> Result<Option<T>, String> {
+    pub fn maybe<T: DeserializeOwned + 'static>(&mut self, at: usize) -> Result<Option<T>, String> {
         if self.0.get(at).is_none_or(|value| value.get("$undef").is_some()) { Ok(None) } else { self.get(at).map(Some) }
     }
     /// A `Set`, or the keys and values of a `Map` as pairs.
-    pub fn all<T: DeserializeOwned>(&mut self, at: usize) -> Result<Vec<T>, String> {
+    pub fn all<T: DeserializeOwned + 'static>(&mut self, at: usize) -> Result<Vec<T>, String> {
         let mut value = self.0.get_mut(at).map(Value::take).unwrap_or(Value::Null);
         let inside = ["$set", "$map"].iter().find_map(|name| value.get_mut(*name).map(Value::take)).unwrap_or(value);
-        serde_json::from_value(inside).map_err(|error| format!("argument {at}: {error}"))
+        read(inside).map_err(|error| format!("argument {at}: {error}"))
     }
     pub fn bytes(&mut self, at: usize) -> Result<Vec<u8>, String> {
         use base64::Engine;
         let text = self.0.get(at).and_then(|value| value.get("$bytes")).and_then(Value::as_str).ok_or_else(|| format!("argument {at}: bytes were expected"))?;
         base64::engine::general_purpose::STANDARD.decode(text).map_err(|error| error.to_string())
+    }
+    /// As it came, so with a number where the page has handed the record over before.
+    pub fn raw(&mut self, at: usize) -> Value {
+        self.0.get_mut(at).map(Value::take).unwrap_or_default()
     }
     pub fn len(&self) -> usize {
         self.0.len()
@@ -40,11 +45,34 @@ impl Given {
     }
 }
 
+/// Numbers of kept records go to types that share them. A type that doesn't gets everything written out.
+fn read<T: DeserializeOwned + 'static>(value: Value) -> Result<T, serde_json::Error> {
+    let numbers = if kept::in_use() { numbers_in(&value) } else { 0 };
+    // Always from a reference, because every other way would be all of this code once more.
+    if numbers == 0 {
+        return T::deserialize(&value);
+    }
+    // One that nobody looked up was taken for an object with nothing in it, or for a plain value.
+    let before = kept::looked_up();
+    match T::deserialize(&value) {
+        Ok(read) if kept::looked_up() - before >= numbers => Ok(read),
+        _ => T::deserialize(&kept::written_out(value)),
+    }
+}
+fn numbers_in(value: &Value) -> usize {
+    match value {
+        Value::Array(all) => all.iter().map(numbers_in).sum(),
+        Value::Object(fields) if fields.contains_key("$ref") => 1,
+        Value::Object(fields) => fields.values().map(numbers_in).sum(),
+        _ => 0,
+    }
+}
+
 pub type Answer = Result<Value, String>;
 
 /// What a function gives back, `null` for `None`.
 pub fn say(value: impl Serialize) -> Answer {
-    serde_json::to_value(value).map_err(|error| error.to_string())
+    kept::answering(|| serde_json::to_value(value)).map_err(|error| error.to_string())
 }
 /// The same for a function that gives back `undefined` where it has nothing.
 pub fn or_undefined(value: Option<impl Serialize>) -> Answer {
@@ -65,6 +93,41 @@ pub fn say_bytes(bytes: &[u8]) -> Answer {
     Ok(json!({ "$bytes": base64::engine::general_purpose::STANDARD.encode(bytes) }))
 }
 
+/// Whether this build answers to a function. The page says which ones it calls in `GLOVEBOX_ASKED`, such as
+/// `days::addDays,` with the module as Rust calls it and the function as TypeScript does, and nothing else goes into its file.
+pub const fn is_asked(module: &str, name: &str) -> bool {
+    let Some(asked) = option_env!("GLOVEBOX_ASKED") else { return true };
+    const fn is_at(all: &[u8], at: usize, part: &[u8], from: usize) -> bool {
+        let length = part.len() - from;
+        if at + length > all.len() {
+            return false;
+        }
+        let mut i = 0;
+        while i < length {
+            if all[at + i] != part[from + i] {
+                return false;
+            }
+            i += 1;
+        }
+        true
+    }
+    let (asked, module, name) = (asked.as_bytes(), module.as_bytes(), name.as_bytes());
+    let from = "glovebox_core::".len();
+    let mut at = 0;
+    while at < asked.len() {
+        let colon = at + module.len() - from;
+        if is_at(asked, at, module, from) && is_at(asked, colon, b"::", 0) && is_at(asked, colon + 2, name, 0) && is_at(asked, colon + 2 + name.len(), b",", 0)
+        {
+            return true;
+        }
+        while asked[at] != b',' {
+            at += 1;
+        }
+        at += 1;
+    }
+    false
+}
+
 /// Names what TypeScript can call in a module. `None` if it has no function of that name.
 ///
 /// ```ignore
@@ -80,7 +143,7 @@ macro_rules! bridge {
             #[allow(unused_imports)]
             use $crate::bridge::{say, or_undefined, say_number, say_set, say_map, say_bytes};
             match name {
-                $($name => Some((|#[allow(unused)] $given: &mut $crate::bridge::Given| -> $crate::bridge::Answer { $answer })(given)),)*
+                $($name if const { $crate::bridge::is_asked(module_path!(), $name) } => Some((|#[allow(unused)] $given: &mut $crate::bridge::Given| -> $crate::bridge::Answer { $answer })(given)),)*
                 _ => None,
             }
         }
@@ -150,6 +213,21 @@ modules! {
     "models/value" => models::value,
     "name" => name,
     "now" => now,
+    "parts" => parts,
+    "places" => places,
+    "pretend" => pretend,
+    "qr" => qr,
+    "readings" => readings,
+    "records" => records,
+    "report" => report,
+    "stories" => stories,
+    "suggestions" => suggestions,
+    "symptom-list" => symptom_list,
+    "symptoms" => symptoms,
+    "versions" => versions,
+    "vin" => vin,
+    "words" => words,
+    "zip" => zip,
     "papers/csv" => papers::csv,
     "papers/file-paper" => papers::file_paper,
     "papers/file-type" => papers::file_type,
@@ -233,19 +311,4 @@ modules! {
     "papers/visit-zones" => papers::visit_zones,
     "papers/which-car" => papers::which_car,
     "papers/workbook" => papers::workbook,
-    "parts" => parts,
-    "places" => places,
-    "pretend" => pretend,
-    "qr" => qr,
-    "readings" => readings,
-    "records" => records,
-    "report" => report,
-    "stories" => stories,
-    "suggestions" => suggestions,
-    "symptom-list" => symptom_list,
-    "symptoms" => symptoms,
-    "versions" => versions,
-    "vin" => vin,
-    "words" => words,
-    "zip" => zip,
 }
