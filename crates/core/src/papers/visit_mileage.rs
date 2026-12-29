@@ -511,5 +511,27 @@ fn loose(lines: &[Line], best: &Distance) -> bool {
 }
 
 bridge! {
- "mileageOn"=>|given|or_undefined(mileage_on(&given.get::<Vec<Line>>(0)?,&given.get(1)?,given.get::<Option<Line>>(2)?.as_ref())),
+    "mileageOn" => |given| or_undefined(mileage_on(&given.get::<Vec<Line>>(0)?, &given.get(1)?, given.get::<Option<Line>>(2)?.as_ref())),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        papers::{paper::RowOnPaper, visit_lines::lines_of},
+        records::PieceOnPaper,
+    };
+
+    #[test]
+    fn a_distance_repeated_before_a_deed_can_have_any_sign_for_the_point() {
+        let about = About { units: Units::Metric, ..Default::default() };
+        for (extra, sure) in [("45678X9 REPLACED OIL", true), ("45678.9 REPLACED OIL", true), ("OTHER", false)] {
+            let rows = ["Mileage: 45678.9", extra].map(|text| {
+                let piece = PieceOnPaper { text: text.into(), width: 0.4, height: 0.1, sure: Some(0.55), ..Default::default() };
+                RowOnPaper { text: text.into(), pieces: vec![piece.into()], ..Default::default() }.into()
+            });
+            let read = mileage_on(&lines_of(&rows), &about, None);
+            assert_eq!(read.map(|d| (d.value, d.sure)), Some((45678.9, sure)));
+        }
+    }
 }
