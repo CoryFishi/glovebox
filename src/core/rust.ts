@@ -40,6 +40,10 @@ function asked(memory: () => WebAssembly.Memory) {
       const day = new Date(moment);
       return new Date(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), day.getUTCHours(), day.getUTCMinutes(), day.getUTCSeconds(), day.getUTCMilliseconds()).getTime();
     },
+    pow: Math.pow,
+    ln: Math.log,
+    sin: Math.sin,
+    hypot: Math.hypot,
     compare: (a: number, aLength: number, b: number, bLength: number) => read(a, aLength).localeCompare(read(b, bLength), 'en-US'),
     normalize(at: number, length: number, form: number, withoutMarks: number) {
       const text = read(at, length).normalize(['NFC', 'NFD', 'NFKC', 'NFKD'][form]);

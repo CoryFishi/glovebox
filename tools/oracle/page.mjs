@@ -1,6 +1,6 @@
 // Asks the WebAssembly core the recorded questions, through the page's own bridge:
 // `node tools/oracle/page.mjs [module, …]`. The oracle in `crates/core` checks the core itself, this one the way there.
-import { createReadStream, existsSync, readdirSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { isDeepStrictEqual } from 'node:util';
 import { part } from '../../src/core/rust.ts';
@@ -9,7 +9,7 @@ const folder = process.env.ORACLE ?? '../../glovebox-oracle';
 const core = part(new URL('../../target/page/wasm32-unknown-unknown/page/glovebox_page.wasm', import.meta.url));
 await core.load();
 const named = process.argv.slice(2);
-const modules = named.length ? named : readdirSync(folder).filter((name) => name.endsWith('.jsonl')).map((name) => name.slice(0, -6));
+const modules = named.length ? named : [...new Set(readdirSync(folder, { recursive: true }).flatMap((name) => /^(.+?)(?:\.jsonl|\.constants\.json)$/.exec(name.replaceAll('\\', '/'))?.[1] ?? []))];
 
 function opened(value) {
   if (Array.isArray(value)) return value.map(opened);
@@ -27,8 +27,16 @@ function opened(value) {
 const realNow = Date.now;
 let bad = 0;
 for (const module of modules) {
-  const file = `${folder}/${module}.jsonl`;
-  if (!existsSync(file)) { console.log(`${module}: no recording`); continue; }
+  const file = `${folder}/${module}.jsonl`, constants = `${folder}/${module}.constants.json`;
+  for (const [name, wanted] of existsSync(constants) ? Object.entries(JSON.parse(readFileSync(constants, 'utf8'))) : []) {
+    let is;
+    try { is = core.constant(module, name); } catch (error) { is = error; }
+    if (is instanceof Error && / has no /.test(is.message)) continue;
+    const isSame = isDeepStrictEqual(is, opened(wanted));
+    if (!isSame) { bad++; console.log(module, name, '\n  is', is instanceof Error ? is.message : JSON.stringify(is)?.slice(0, 300), '\n  not', JSON.stringify(wanted).slice(0, 300)); }
+    console.log(`${module}.${name}: ${+isSame} same, ${+!isSame} differ`);
+  }
+  if (!existsSync(file)) continue;
   const counts = new Map();
   for await (const line of createInterface({ input: createReadStream(file) })) {
     const call = JSON.parse(line);

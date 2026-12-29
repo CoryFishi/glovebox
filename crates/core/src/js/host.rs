@@ -1,4 +1,4 @@
-//! What the computer around this crate knows: what time it is, how far that is from UTC, how English sorts, and which marks
+//! What the computer around this crate knows: what time it is, how far that is from UTC, how English sorts, how to round, and which marks
 //! letters are made of. In the page JavaScript is asked for all of it, because it is there already, and also for patterns.
 //! Everywhere else it is the system, or a crate that comes with the program.
 
@@ -17,6 +17,18 @@ mod asked {
     }
     pub fn from_local(moment: NaiveDateTime) -> Option<i64> {
         Local.from_local_datetime(&moment).earliest().map(|moment| moment.timestamp_millis())
+    }
+    pub fn pow(base: f64, exponent: f64) -> f64 {
+        base.powf(exponent)
+    }
+    pub fn ln(value: f64) -> f64 {
+        value.ln()
+    }
+    pub fn sin(value: f64) -> f64 {
+        value.sin()
+    }
+    pub fn hypot(x: f64, y: f64) -> f64 {
+        x.hypot(y)
     }
     pub fn compare(a: &str, b: &str) -> Ordering {
         use icu_collator::{Collator, CollatorBorrowed, options::CollatorOptions};
@@ -45,6 +57,10 @@ mod page {
         pub safe fn now() -> f64;
         pub safe fn offset(moment: f64) -> f64;
         pub safe fn from_local(moment: f64) -> f64;
+        pub safe fn pow(base: f64, exponent: f64) -> f64;
+        pub safe fn ln(value: f64) -> f64;
+        pub safe fn sin(value: f64) -> f64;
+        pub safe fn hypot(x: f64, y: f64) -> f64;
         pub fn compare(a: *const u8, a_length: usize, b: *const u8, b_length: usize) -> i32;
         /// How many bytes the answer has. `take` writes them down.
         pub fn normalize(text: *const u8, length: usize, form: usize, without_marks: bool) -> usize;
@@ -73,6 +89,19 @@ mod asked {
     }
     pub fn from_local(moment: NaiveDateTime) -> Option<i64> {
         Some(page::from_local(moment.and_utc().timestamp_millis() as f64) as i64)
+    }
+    // The ones that come with WebAssembly round the last digit differently now and then.
+    pub fn pow(base: f64, exponent: f64) -> f64 {
+        page::pow(base, exponent)
+    }
+    pub fn ln(value: f64) -> f64 {
+        page::ln(value)
+    }
+    pub fn sin(value: f64) -> f64 {
+        page::sin(value)
+    }
+    pub fn hypot(x: f64, y: f64) -> f64 {
+        page::hypot(x, y)
     }
     pub fn compare(a: &str, b: &str) -> Ordering {
         // SAFETY: the page only reads the two texts, and only during the call.
@@ -240,4 +269,4 @@ pub mod patterns {
 
 #[cfg(target_arch = "wasm32")]
 pub use asked::decode;
-pub use asked::{compare, from_local, normalize, now, offset, without_marks};
+pub use asked::{compare, from_local, hypot, ln, normalize, now, offset, pow, sin, without_marks};

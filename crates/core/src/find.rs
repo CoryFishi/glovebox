@@ -1,6 +1,6 @@
 //! Finds what an owner means in a long list, such as the symptoms or the jobs, whatever words and endings they use.
 
-use crate::js::text::len;
+use crate::js::{num, text::len};
 use std::{collections::HashSet, sync::LazyLock};
 /// They are in every other question and tell nothing apart.
 static FILLERS: LazyLock<HashSet<&str>> = LazyLock::new(|| {
@@ -93,7 +93,7 @@ pub fn rank<'a, T: Clone>(text: &str, items: &'a [T], texts_of: impl Fn(&'a T) -
             continue;
         }
         // 'Eggs' says more than 'light', because only one item has it.
-        let rarity = (1. + items.len() as f64 / count as f64).ln();
+        let rarity = num::ln(1. + items.len() as f64 / count as f64);
         for ((_, score), hit) in entries.iter_mut().zip(hits) {
             *score += hit * rarity;
         }

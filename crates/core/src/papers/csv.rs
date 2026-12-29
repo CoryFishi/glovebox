@@ -1,4 +1,4 @@
-use crate::js::text;
+use crate::js::{num, text};
 /// What can stand between two cells. If two of them fit equally well, it's the one that is rarer in a text.
 const SEPARATORS: [char; 4] = ['\t', ';', '|', ','];
 /// The cells of a CSV file, whatever separates them. An empty line is an empty row, so the rows count as in the file.
@@ -32,7 +32,7 @@ fn separator_of(lines: &str) -> char {
         let mut points = 0.;
         for (row, &count) in counts.iter().enumerate() {
             if counts.len() == 1 || row > 0 && count == counts[row - 1] || counts.get(row + 1) == Some(&count) {
-                points += (count as f64).ln()
+                points += num::ln(count as f64)
             }
         }
         if points > most {

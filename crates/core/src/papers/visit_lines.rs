@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     js::{
-        Re,
+        Re, num,
         text::{len, slice, trim},
     },
     records::Piece,
@@ -134,7 +134,7 @@ pub fn clearness(p: &Place) -> f64 {
 const WORD: f64 = 6.;
 /// The same for a word of it. A long sentence with one wrong letter still says what it says.
 pub fn legibility(p: &Place) -> f64 {
-    pieces_within(&p.line, p.from, p.to).map(|(piece, _)| piece.sure.unwrap_or(1.).powf((WORD / len(&piece.text) as f64).min(1.))).fold(1., f64::min)
+    pieces_within(&p.line, p.from, p.to).map(|(piece, _)| num::pow(piece.sure.unwrap_or(1.), (WORD / len(&piece.text) as f64).min(1.))).fold(1., f64::min)
 }
 /// From here on, a value can be counted on. Of 2,640 numbers on photos that were as clear as this, two were wrong.
 pub const CLEAR: f64 = 0.8;
