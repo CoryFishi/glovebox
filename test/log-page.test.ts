@@ -419,8 +419,7 @@ inChrome('the log in Chrome', ({ scenario }) => {
   });
 
   scenario('a year with a digit too few or too many is noticed', async (visit) => {
-    const page = await visit({ picture: false });
-    await page.clock.setSystemTime('2026-12-27T12:00:00');
+    const page = await visit({ picture: false, at: '2026-12-27T12:00:00' });
     await addCar(page, TORRENT);
     await goTo(page, '#/car/2008-pontiac-torrent/new/mileage');
     const day = page.locator('input[type=date]');

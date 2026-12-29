@@ -145,8 +145,7 @@ const row = (page: Page, name: string) => page.getByRole('listitem').filter({ ha
 
 inChrome('the care plan in Chrome', ({ scenario }) => {
   scenario('tell the plan about a car with a past', async (visit) => {
-    const page = await visit();
-    await page.clock.setSystemTime('2026-12-27T12:00:00');
+    const page = await visit({ at: '2026-12-27T12:00:00' });
     await addCar(page, TORRENT);
     await openTab(page, 'Care');
     await page.getByText('To say when something is due, it needs the mileage, the engine and what was done before.').waitFor();
@@ -268,8 +267,7 @@ inChrome('the care plan in Chrome', ({ scenario }) => {
   });
 
   scenario('a new car counts from the day it was bought', async (visit) => {
-    const page = await visit();
-    await page.clock.setSystemTime('2026-12-27T12:00:00');
+    const page = await visit({ at: '2026-12-27T12:00:00' });
     await addCar(page, CIVIC);
     await openTab(page, 'Care');
     await follow(page, 'Set up the plan');

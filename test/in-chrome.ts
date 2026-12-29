@@ -52,6 +52,8 @@ async function hasGraphicsCard(browser: Browser): Promise<boolean> {
 }
 
 interface Setting {
+  /** What the clock says when the page opens. Set any later, it stands at 1970 for a moment, and the page may be looking just then. */
+  at?: string;
   from?: PreviewServer;
   /** Whether it draws the car. A receipt is drawn in any case, because that costs little even without a graphics card. */
   picture?: boolean;
@@ -134,7 +136,7 @@ export function inChrome(about: string, tests: (tools: Tools) => void, atOnce = 
         const problems: string[] = [];
         const pages: Page[] = [];
         await using leftovers = new AsyncDisposableStack();
-        const visit: Visit = async ({ from = server, picture = draws, onDisk = false, ...options } = {}) => {
+        const visit: Visit = async ({ from = server, picture = draws, onDisk = false, at, ...options } = {}) => {
           // Movement costs a lot of frames, so it has a test of its own.
           const given: BrowserContextOptions = { locale: 'en-US', reducedMotion: 'reduce', ...options };
           const context = onDisk ? await openOnDisk(given, leftovers) : await chrome.newContext(given);
@@ -145,6 +147,7 @@ export function inChrome(about: string, tests: (tools: Tools) => void, atOnce = 
             const isExpected = (!picture && message.text().includes('Error creating WebGL context')) || expected?.test(message.text());
             if (message.type() === 'error' && !isExpected) problems.push(message.text());
           });
+          if (at) await context.clock.setSystemTime(at);
           await context.addInitScript(standIns);
           // Then the page says that this browser can’t draw the car, and everything else has to work without it.
           if (!picture) {

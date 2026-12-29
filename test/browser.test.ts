@@ -256,8 +256,7 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
   });
 
   scenario('look back at an older check-up', async (visit) => {
-    const page = await visit();
-    await page.clock.setSystemTime('2026-11-12T12:00:00');
+    const page = await visit({ at: '2026-11-12T12:00:00' });
     await addCar(page, TORRENT);
     await checkUp(page);
     await carIs(page, TORRENT, '1 thing needs a look');
