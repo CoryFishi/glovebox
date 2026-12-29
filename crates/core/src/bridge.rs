@@ -1,6 +1,5 @@
-//! Lets TypeScript call this crate by name: the page through WebAssembly, and the tests that compare every answer with the
-//! one TypeScript gave. Values travel as JSON. What JSON has no word for is an object with one field, see
-//! `tools/oracle/value.mjs`.
+//! Lets TypeScript call this crate by name, through WebAssembly. Values travel as JSON. What JSON has no word for is an
+//! object with one field, such as `{ $date: … }`. `src/core/rust.ts` is the other side.
 
 use crate::same::kept;
 use base64::Engine;
@@ -189,7 +188,7 @@ pub const fn is_asked(module: &str, name: &str) -> bool {
 
 /// Names what TypeScript can call in a module. `None` if it has no function of that name.
 ///
-/// ```ignore
+/// ```text
 /// bridge! {
 ///     "addDays" => |given| say(add_days(&given.get::<String>(0)?, given.get(1)?)),
 /// }
@@ -206,8 +205,6 @@ macro_rules! bridge {
                 _ => None,
             }
         }
-        /// What `call` answers to.
-        pub const NAMES: &[&str] = &[$($name),*];
     };
 }
 
@@ -220,8 +217,6 @@ macro_rules! modules {
                 _ => None,
             }
         }
-        /// Every module TypeScript can call, with its functions.
-        pub const MODULES: &[(&str, &[&str])] = &[$(($path, $crate::$($module)::+::NAMES)),*];
     };
 }
 

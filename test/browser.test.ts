@@ -617,6 +617,36 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
     /status of 404/,
   );
 
+  scenario('whatever part of the page can’t be loaded, it says so and goes on once it can', async (visit) => {
+    const page = await visit({ serviceWorkers: 'block' });
+    const reload = async (hash: string, part: string) => {
+      await page.route(`**/${part}-*.wasm`, (route) => route.abort());
+      await goTo(page, hash);
+      await page.reload();
+    };
+    await reload('#/', 'core');
+    await page.getByRole('alert').getByText('Glovebox couldn’t load. Check your connection. It keeps trying by itself.').waitFor();
+    await page.unroute('**/core-*.wasm');
+    await press(page, 'Try again');
+    await heading(page, 'Know what your car needs next');
+
+    await reload('#/demo', 'more');
+    await says(page, 'Glovebox couldn’t load everything. Check your connection. It keeps trying by itself.');
+    await page.unroute('**/more-*.wasm');
+    await carIs(page, 'Your cars', '1 of 2 needs a look');
+
+    await goTo(page, '#/');
+    await addCar(page, TORRENT);
+    const copy = JSON.stringify({ glovebox: 1, records: await saved(page) });
+    await reload('#/papers', 'files');
+    await page.locator('input[type=file]').first().setInputFiles({ name: 'glovebox.json', mimeType: 'application/json', buffer: Buffer.from(copy) });
+    await page.locator('.ask').getByRole('heading', { name: 'Glovebox couldn’t load the part that reads' }).waitFor();
+    await page.unroute('**/files-*.wasm');
+    await press(page, 'Try again');
+    await says(page, 'Everything in this file is already here.');
+    assert.deepEqual((await saved(page)).map(({ kind }) => kind), ['car']);
+  }, /ERR_FAILED|Failed to fetch/);
+
   scenario('opens without reception', async (visit) => {
     const own = await serve();
     const page = await visit({ from: own, picture: true });

@@ -105,6 +105,9 @@ export function CheckUpRun({ now: { car, looks }, cars, demo, shelf, say, onDone
           adapter.current = chosen;
         }
         setPhase({ is: 'running', stage: 'adapter' });
+        // Before the connection, which would stay open if this didn't come.
+        await more.load();
+        if (signal.aborted) return;
         lock = await navigator.wakeLock?.request('screen').catch(() => undefined);
         link = await connect(adapter.current, signal);
       }

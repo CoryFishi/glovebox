@@ -81,7 +81,7 @@ export class DesktopShelf extends Shelf {
       const found = await records.load();
       // Only now is it certain that the folder was there at all. From one that is unplugged, nothing was removed.
       for (const id of removed) this.#pending.done(id, null);
-      const read = found.records.map(parseRecord).filter((record) => record !== null);
+      const read = found.records.map((record) => parseRecord(record)).filter((record) => record !== null);
       // What can't be read at the moment is still there. It is shown as it was known until now.
       const hidden = (this.state().records ?? []).filter((record) => found.unreadable.includes(filePath(record).join('/')));
       this.change({

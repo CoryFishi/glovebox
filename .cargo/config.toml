@@ -1,2 +1,0 @@
-[env]
-ORACLE = { value = "../../glovebox-oracle", relative = true }

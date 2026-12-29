@@ -158,6 +158,7 @@ test('a wish changes one job of the plan, and can be taken back', () => {
   assert.deepEqual(wishesWith(first, 'wipers', { off: false }), { oil: { every: { months: 6 } } });
   assert.deepEqual(wishesWith(first, 'oil', null), { wipers: { off: true } });
   assert.deepEqual(wishesWith(null, 'coolant', { unknown: true, off: undefined }), { coolant: { unknown: true } });
+  assert.deepEqual(wishesWith(first, 'oil', { every: undefined }), { wipers: { off: true } });
 });
 
 test('an interval reads like people say it', () => {

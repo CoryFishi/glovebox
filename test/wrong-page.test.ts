@@ -24,6 +24,9 @@ test('the car shows the numbers of the list, and one sign for suspects in the sa
     ['1–2 Front brakes', undefined, 'look'],
     ['3 Rear brakes', undefined, 'neutral'],
   ]);
+  // The places of a problem come from the core, each as an object of its own.
+  const same = suspectsIn([{ text: 'One', place: 'front-brakes' }, { text: 'Two', place: null }, { text: 'Three', place: 'front-brakes' }], looks);
+  assert.deepEqual(suspectMarks(same.map((one) => ({ ...one, place: structuredClone(one.place) })), null).map(({ label }) => label), ['1, 3 Front brakes']);
   // Not '1 12-volt battery', which reads as 112 volts.
   assert.deepEqual(signs(null, 'battery'), [['1: 12-volt battery', undefined, 'neutral']]);
   assert.equal(numbersText([1, 2, 3, 5]), '1–3, 5');

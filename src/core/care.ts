@@ -95,6 +95,9 @@ export const dueAt: ({ due, left }: CareItem, { now, pace }: MileageNow) => numb
 export const dueText: (item: CareItem, { today, model, mileage }: Care, units: Units) => string = core.of('care', 'dueText');
 export type Wish = NonNullable<Plan['jobs']>[string];
 /** The owner's word on every job, with something else on this one. `null` takes it back. */
-export const wishesWith: (plan: Plan | null, job: string, changes: Wish | null) => NonNullable<Plan['jobs']> = core.of('care', 'wishesWith');
+export const wishesWith = (plan: Plan | null, job: string, changes: Wish | null): NonNullable<Plan['jobs']> =>
+  // A field that is taken out is there as `undefined`, which can't travel.
+  wishes(plan, job, changes && Object.fromEntries(Object.entries(changes).map(([name, value]) => [name, value ?? null])));
+const wishes: (plan: Plan | null, job: string, changes: object | null) => NonNullable<Plan['jobs']> = core.of('care', 'wishesWith');
 /** The jobs of a car's model that nothing plans, for logging them anyway. */
 export const otherJobs: (car: Pick<CarRecord, 'name' | 'looks'>, { items }: Care) => Job[] = core.of('care', 'otherJobs');

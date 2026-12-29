@@ -225,7 +225,9 @@ inChrome('the care plan in Chrome', ({ scenario }) => {
     await hasFocus(page.getByRole('button', { name: 'Change the interval' }));
     await page.keyboard.press('Enter');
     await press(page, 'Back to the manual’s');
+    await page.getByText('Every 3,000 mi or 6 months').waitFor({ state: 'detached' });
     await usual.waitFor();
+    assert.equal(await page.getByText('Set by you').count(), 0);
 
     await press(page, 'This car doesn’t need it');
     await page.getByText('It’s out of the plan, because you said that this car doesn’t need it.').waitFor();

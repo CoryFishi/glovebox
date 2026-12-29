@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openCopy, packCopy } from '../src/core/copy.ts';
-import { newPaper, paperPath, type GloveboxRecord } from '../src/core/records.ts';
+import { newPaper, paperPath, parseRecord, type GloveboxRecord } from '../src/core/records.ts';
 import { zip } from '../src/core/zip.ts';
 import { civic, entry, torrent } from './log.ts';
 
@@ -41,6 +41,16 @@ test('the folder itself can be packed too, with other files in it', async () => 
   const opened = await openCopy(packed);
   assert.deepEqual(opened?.records, [torrent, receipt]);
   assert.deepEqual([...opened!.files.keys()], [receipt.id]);
+});
+
+test('what a newer version has added stays as it is, whatever it looks like', async () => {
+  const added = { widget: { kind: 'widget', id: 'abc', at: 'whatever', extra: 'hello' }, odd: { $undef: true, more: 1 }, number: { $ref: 1 }, list: [{ $num: 'NaN' }, { $date: 5 }] };
+  const newer = { ...torrent, ...added } as GloveboxRecord;
+  assert.deepEqual(parseRecord(newer), newer);
+  const packed = packCopy({ records: [newer], files: new Map() });
+  assert.deepEqual(JSON.parse(packed.content as string).records, [newer]);
+  assert.deepEqual((await openCopy(bytes(packed.content as string)))?.records, [newer]);
+  assert.deepEqual((await openCopy(packCopy({ records: [newer, receipt], files: new Map([[receipt.id, bytes('a picture')]]) }).content as Uint8Array))?.records, [newer, receipt]);
 });
 
 test('other files are no copies', async () => {

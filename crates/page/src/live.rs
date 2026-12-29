@@ -38,7 +38,7 @@ struct Run {
 }
 thread_local! {
     static RUNS: RefCell<HashMap<u32, Run>> = RefCell::default();
-    static ADAPTERS: RefCell<Vec<PretendLink>> = const { RefCell::new(vec![]) };
+    static ADAPTERS: RefCell<HashMap<u32, PretendLink>> = RefCell::default();
     static LAST: Cell<u32> = const { Cell::new(0) };
 }
 
@@ -149,16 +149,16 @@ fn told(run: u32, what: &str, number: u32, value: Option<String>) {
     go_on(run);
 }
 
-fn adapter(link: PretendLink) -> usize {
-    ADAPTERS.with_borrow_mut(|all| {
-        all.push(link);
-        all.len() - 1
-    })
+fn adapter(link: PretendLink) -> u32 {
+    let number = LAST.get() + 1;
+    LAST.set(number);
+    ADAPTERS.with_borrow_mut(|all| all.insert(number, link));
+    number
 }
 /// What a pretend adapter says to that, in pieces. The page lets the time pass that this takes.
-fn said_to(number: usize, text: &str) -> Result<Vec<String>, String> {
+fn said_to(number: u32, text: &str) -> Result<Vec<String>, String> {
     ADAPTERS.with_borrow(|all| {
-        let link = all.get(number).ok_or("There is no such adapter.")?;
+        let link = all.get(&number).ok_or("There is no such adapter.")?;
         let cx = &mut Context::from_waker(Waker::noop());
         if let Poll::Ready(result) = pin!(link.write(text)).poll(cx) {
             result?;
@@ -183,6 +183,10 @@ pub fn call(name: &str, given: &mut Given) -> Option<Answer> {
         "pretend" if const { is_asked(MODULE, "pretend") } => given.get::<PretendCar>(0).and_then(|car| say(adapter(pretend_link(car, 0)))),
         "demo" if const { is_asked(MODULE, "demo") } => given.get::<String>(0).and_then(|id| say(adapter(demo_link(&id)?.with_wait(|_| async {})))),
         "saidTo" if const { is_asked(MODULE, "saidTo") } => (|| say(said_to(given.get(0)?, &given.get::<String>(1)?)?))(),
+        "away" if const { is_asked(MODULE, "away") } => given.get::<u32>(0).map(|number| {
+            ADAPTERS.with_borrow_mut(|all| all.remove(&number));
+            Value::Null
+        }),
         _ => return None,
     })
 }

@@ -192,6 +192,15 @@ test('cancelling closes the connection', async () => {
   assert.equal(closed, true);
 });
 
+test('nothing is sent once it was cancelled', async () => {
+  const sent: string[] = [];
+  let closed = false;
+  const pretend = pretendLink(someCar());
+  const link = { ...pretend, write: async (text: string) => (sent.push(text), pretend.write(text)), close: async () => ((closed = true), pretend.close()) };
+  assert.equal((await trouble(check(link, AbortSignal.abort()))).trouble, 'cancelled');
+  assert.deepEqual([sent, closed], [[], true]);
+});
+
 test('an adapter that never replies', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {

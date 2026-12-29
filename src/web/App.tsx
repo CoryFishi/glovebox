@@ -3,6 +3,7 @@ import { demoRecords } from '../core/demo.ts';
 import type { Units } from '../core/format.ts';
 import { dayOf } from '../core/days.ts';
 import type { Looks } from '../core/looks.ts';
+import { more } from '../core/more.ts';
 import { plateAmong, titleOf } from '../core/name.ts';
 import { asksOn, carNow } from '../core/now.ts';
 import { papers } from '../core/papers.ts';
@@ -43,9 +44,9 @@ const ownIntake = new Intake({ shelf: ownShelf, inbox: desktop ? inboxOfApp(desk
 const demoIntake = new Intake({ shelf: demoShelf, inbox: new InboxInMemory(), demo: true });
 
 /** The records, once everything has loaded that can read them. Until then those from before, so that nobody loses a form. */
-function useReadable(shelf: Shelf, records: GloveboxRecord[] | null): GloveboxRecord[] | null {
+function useReadable(shelf: Shelf, records: GloveboxRecord[] | null, onMissing: () => void): GloveboxRecord[] | null {
   const hasPapers = records?.some(({ kind }) => kind === 'paper') ?? false;
-  const isLoaded = useLoaded(papers, hasPapers);
+  const isLoaded = useLoaded(papers, hasPapers, onMissing);
   const last = useRef<{ shelf: Shelf; records: GloveboxRecord[] | null }>({ shelf, records: null });
   if (isLoaded || !hasPapers) last.current = { shelf, records };
   return last.current.shelf === shelf ? last.current.records : null;
@@ -59,10 +60,12 @@ export function App() {
   const { demo, page } = route;
   const shelf = demo ? demoShelf : ownShelf;
   const { records: all, forgetful, folder } = useSyncExternalStore(shelf.subscribe, shelf.state);
-  const records = useReadable(shelf, all);
   const [units, setUnits] = useState(recallUnits);
   const [message, setMessage] = useState<(Message & { at: number }) | null>(null);
   const say = useCallback<Say>((text, undo, see, isAsked) => setMessage(text ? { text, undo, see, isAsked, at: performance.now() } : null), []);
+  const sayMissing = useCallback(() => say('Glovebox couldn’t load everything. Check your connection. It keeps trying by itself.'), [say]);
+  const records = useReadable(shelf, all, sayMissing);
+  const hasExample = useLoaded(more, demo, sayMissing);
   /** Adds to what was just said, and one Undo takes back both. */
   const sayAlso = useCallback<Say>((text, undo, see, isAsked) => {
     setMessage((last) => ({
@@ -111,8 +114,8 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (demo && !demoShelf.state().records) void demoRecords().then((made) => demoShelf.save(...made));
-  }, [demo]);
+    if (demo && hasExample && !demoShelf.state().records) void demoRecords().then((made) => demoShelf.save(...made));
+  }, [demo, hasExample]);
 
   const intake = demo ? demoIntake : ownIntake;
   const { stuck } = useSyncExternalStore(intake.subscribe, intake.state);

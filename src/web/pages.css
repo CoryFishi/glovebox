@@ -7,6 +7,18 @@
   container-type: inline-size;
 }
 
+/* Instead of the whole page, as long as it can't be loaded. */
+.missing {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 1rem;
+  max-width: 32rem;
+  min-height: 100svh;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
 .page > section,
 .panel > section {
   display: flex;

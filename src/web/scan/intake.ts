@@ -1,5 +1,6 @@
 import { openCopy, isZip } from '../../core/copy.ts';
 import { dayOf } from '../../core/days.ts';
+import { files as unpacker } from '../../core/files.ts';
 import { readName } from '../../core/name.ts';
 import { carNow, type CarNow } from '../../core/now.ts';
 import { papers as part } from '../../core/papers.ts';
@@ -416,8 +417,8 @@ export class Intake {
     /** A copy or a ZIP file can hold more than there is room for. */
     const orFull = (isTaken: Promise<boolean>) =>
       isTaken.catch((error: unknown) => {
-        if (!(error instanceof CantOpen)) console.error(error);
-        stick(error instanceof CantOpen ? { is: 'shut', why: error.why } : { is: 'full' });
+        if (!(error instanceof CantOpen || error instanceof CantRead)) console.error(error);
+        stick(error instanceof CantOpen ? { is: 'shut', why: error.why } : error instanceof CantRead ? { is: 'reader' } : { is: 'full' });
         return true;
       });
     const file = await this.#inbox.file(name);
@@ -478,6 +479,8 @@ export class Intake {
   }
 
   async #addCopy(file: File, name: string): Promise<boolean> {
+    // Without it nobody can tell whether the file is a copy, so it has to wait.
+    await unpacker.load().catch((error: unknown) => Promise.reject(new CantRead('loading', error)));
     const copy = await openCopy(new Uint8Array(await file.arrayBuffer())).catch(() => null);
     if (!copy) return false;
     await addCopy({ shelf: this.#shelf, say: this.#say }, copy);

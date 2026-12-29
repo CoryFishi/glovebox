@@ -138,9 +138,11 @@ export function part(file: URL, { once = false } = {}): Part {
     numbers.set(record, number);
     kept.set(number, new WeakRef(record));
     gone.register(record, number);
-    toKeep.push(`[${number},${fieldsOf(record)}]`);
+    toKeep.push(`[${number},${plain(record)}]`);
     return number;
   }
+  /** What is in a record is the owner's, and maybe from a newer version. Nothing in it means anything here, whatever it looks like. */
+  const plain = (record: object) => JSON.stringify(record, (_, one: unknown) => (typeof one === 'string' ? one.toWellFormed() : one));
   function fieldsOf(value: object): string {
     let out = '';
     for (const [name, one] of Object.entries(value)) if (one !== undefined && typeof one !== 'function') out += `${out && ','}${JSON.stringify(name)}:${written(one)}`;
@@ -167,7 +169,7 @@ export function part(file: URL, { once = false } = {}): Part {
     return isHanded++;
   }
   /** A new record can be in an answer in several places. There it is one object, as it was before it became text. */
-  let isNew = new Map<string, object>();
+  const isNew = new Map<string, object>();
   function opened(value: unknown): unknown {
     if (typeof value !== 'object' || value === null) return value;
     if (Array.isArray(value)) {
@@ -182,14 +184,13 @@ export function part(file: URL, { once = false } = {}): Part {
     if ('$bytes' in fields) return new Uint8Array(rust!.memory.buffer, ...(fields.$bytes as [number, number])).slice();
     if ('$set' in fields) return new Set(opened(fields.$set) as unknown[]);
     if ('$map' in fields) return new Map(opened(fields.$map) as [unknown, unknown][]);
-    let text = '';
     if (isRecord(value)) {
-      text = JSON.stringify(value);
-      const same = isNew.get(text);
-      if (same) return same;
+      const text = JSON.stringify(value);
+      const same = isNew.get(text) ?? value;
+      isNew.set(text, same);
+      return same;
     }
     for (const name in fields) fields[name] = opened(fields[name]);
-    if (text) isNew.set(text, value);
     return value;
   }
 
@@ -221,10 +222,10 @@ export function part(file: URL, { once = false } = {}): Part {
       const answer = decoder.decode(new Uint8Array(answering.memory.buffer, answering.answer(), length));
       if (answer.startsWith('n')) throw new Error(answer.slice(1));
       const value: unknown = JSON.parse(answer.slice(1));
-      isNew = new Map();
       // In a text the quotation mark would have a backslash before it.
       return answer.includes('{"$') || answer.includes('"kind":"') ? opened(value) : value;
     } finally {
+      isNew.clear();
       // One that has given up in the middle of something can't go on, so the next question starts afresh.
       if (once || !isDone) end();
     }

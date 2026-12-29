@@ -1,4 +1,3 @@
-import './early.ts';
 import './base.css';
 import './shell.css';
 import './pages.css';

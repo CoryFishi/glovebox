@@ -66,7 +66,7 @@ export function removeEntry({ shelf, say, now }: OfCar, opened: Entry): void {
 /** What came into the log with these papers and is about nothing else. An entry that was there before only got them added. */
 export function entriesFrom(papers: readonly Paper[], entries: readonly Entry[]): Entry[] {
   const ids = papers.map(({ id }) => id);
-  const since = Math.min(...papers.map(cameIn));
+  const since = Math.min(...papers.map((paper) => cameIn(paper)));
   return entries.filter((entry) => {
     const own = papersIn(entry);
     return own.length > 0 && own.every((id) => ids.includes(id)) && (isAsMade(entry) || cameIn(entry) >= since);
@@ -105,6 +105,6 @@ function withoutPapers(entry: Entry, isGone: (id: string) => boolean): Entry {
 /** Without this entry, nobody would know what they are about. */
 export function papersOnlyIn(entry: Entry, { entries, papers }: Pick<CarNow, 'entries' | 'papers'>): Paper[] {
   const own = papersIn(entry);
-  const others = new Set(entries.filter(({ id }) => id !== entry.id).flatMap(papersIn));
+  const others = new Set(entries.filter(({ id }) => id !== entry.id).flatMap((entry) => papersIn(entry)));
   return papers.filter(({ id }) => own.includes(id) && !others.has(id));
 }

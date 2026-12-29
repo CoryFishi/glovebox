@@ -1,7 +1,8 @@
 import { rank, saysNothing } from '../../core/find.ts';
-import { formatDistance, formatVolume, fromKm, fromLiters, parseNumber, toKm, toLiters, type Units } from '../../core/format.ts';
+import { formatDistance, formatVolume, fromKm, fromLiters, toKm, toLiters, type Units } from '../../core/format.ts';
 import { DOING, NEW, type Job } from '../../core/jobs.ts';
 import type { Symptom } from '../../core/symptoms.ts';
+import { typedNumber } from '../numbers.ts';
 import type { NewKind } from '../route.ts';
 
 /** What an owner means by what they typed into "Log something": "changed the oil", "brakes squeal", "42 gallons". */
@@ -66,8 +67,8 @@ const A_LOT = 500;
 export function amountIn(text: string, units: Units): Amount | null {
   const [, digits, unit = ''] = AMOUNT.exec(text.trim()) ?? [];
   if (!digits) return null;
-  const isVolume = unit ? /^(g|l)/i.test(unit) : (parseNumber(digits) ?? 0) < A_LOT;
-  const number = parseNumber(digits, !isVolume);
+  const isVolume = unit ? /^(g|l)/i.test(unit) : (typedNumber(digits) ?? 0) < A_LOT;
+  const number = typedNumber(digits, !isVolume);
   if (!number) return null;
   const wrote: Units = unit === '' ? units : /^(g|m)/i.test(unit) ? 'us' : 'metric';
   if (isVolume) {

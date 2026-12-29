@@ -19,6 +19,7 @@ use crate::{
 use CareState::*;
 use indexmap::{IndexMap, IndexSet};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CareState {
@@ -535,7 +536,27 @@ bridge! {
 "lastDoneText"=>|g|say(last_done_text(&g.get(0)?,g.get(1)?)),
 "dueAt"=>|g|say(due_at(&g.get(0)?,&g.get(1)?)),
 "dueText"=>|g|say(due_text(&g.get(0)?,&g.get(1)?,g.get(2)?)),
-"wishesWith"=>|g|say(wishes_with(g.get::<Option<Plan>>(0)?.as_ref(),&g.get::<String>(1)?,g.get::<Option<Wish>>(2)?.as_ref())),
+"wishesWith"=>|g|{
+    let (mut plan,job)=(g.get::<Option<Plan>>(0)?,g.get::<String>(1)?);
+    let mut changes=g.get::<Option<Map<String,Value>>>(2)?;
+    // A field without a value is taken out.
+    let mut gone=vec![];
+    if let Some(changes)=&mut changes {
+        changes.retain(|name,value|{
+            let stays= !value.is_null()&&value.get("$undef").is_none();
+            if !stays { gone.push(name.clone()) }
+            stays
+        });
+    }
+    let known=plan.as_mut().and_then(|plan|plan.jobs.as_mut()).and_then(|jobs|jobs.get_mut(&job));
+    if let Some(known)=known && !gone.is_empty() {
+        let mut fields=serde_json::to_value(&*known).map_err(|error|error.to_string())?;
+        if let Some(fields)=fields.as_object_mut() { fields.retain(|name,_|!gone.contains(name)) }
+        *known=Wish::deserialize(&fields).map_err(|error|error.to_string())?;
+    }
+    let changes=changes.map(|changes|Wish::deserialize(&Value::Object(changes))).transpose().map_err(|error|error.to_string())?;
+    say(wishes_with(plan.as_ref(),&job,changes.as_ref()))
+},
 "otherJobs"=>|g|say(other_jobs(&g.get::<Car>(0)?.into(),&g.get(1)?)),
 "namesOf"=>|g|say(names_of(&g.get::<Vec<_>>(0)?)),
 }

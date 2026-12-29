@@ -13,6 +13,7 @@ export function liveOf(more: Part) {
   const begin = more.of<(options: object) => number>('live', 'begin');
   const told = more.of<(run: number, what: string, number: number, value: string | null) => void>('live', 'told');
   const saidTo = more.of<(adapter: number, text: string) => string[]>('live', 'saidTo');
+  const away = more.of<(adapter: number) => void>('live', 'away');
   const runs = new Map<number, (what: string, number: number, value: unknown) => void>();
   more.onTell((text) => {
     const [run, what, number, value] = JSON.parse(text) as Told;
@@ -22,7 +23,16 @@ export function liveOf(more: Part) {
 
   /** Reads everything once and gives back the record to keep. Sends nothing that changes the car. */
   async function runCheckUp(link: Link, { onProgress, signal, ...options }: CheckUpOptions): Promise<CheckUp> {
-    await more.load();
+    try {
+      await more.load();
+    } catch (error) {
+      await link.close().catch(() => {});
+      throw error;
+    }
+    if (signal?.aborted) {
+      await link.close().catch(() => {});
+      throw new CarError('cancelled');
+    }
     let run = 0;
     const waits = new Map<number, ReturnType<typeof setTimeout>>();
     const tell = (what: string, number = 0, value: string | null = null) => runs.has(run) && told(run, what, number, value);
@@ -50,7 +60,6 @@ export function liveOf(more: Part) {
           }
         });
         signal?.addEventListener('abort', stop, { once: true });
-        if (signal?.aborted) stop();
       });
     } finally {
       signal?.removeEventListener('abort', stop);
@@ -77,6 +86,7 @@ export function liveOf(more: Part) {
       async close() {
         if (!isOpen) return;
         isOpen = false;
+        away(number);
         onClose();
       },
     };

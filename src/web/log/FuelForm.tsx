@@ -1,4 +1,4 @@
-import { formatDistance, formatEconomy, formatMoney, fromLiters, NOT_A_MILEAGE, parseNumber, toLiters, volumeUnit, type Units } from '../../core/format.ts';
+import { formatDistance, formatEconomy, formatMoney, fromLiters, NOT_A_MILEAGE, toLiters, volumeUnit, type Units } from '../../core/format.ts';
 import { economyOf, type Economy as Said } from '../../core/fuel.ts';
 import { entryText } from '../../core/logbook.ts';
 import { firstYear } from '../../core/name.ts';
@@ -6,6 +6,7 @@ import { freeMoment, newEntry, type Entry, type Fuel } from '../../core/records.
 import { keep } from '../actions.ts';
 import { CarView } from '../CarView.tsx';
 import { costText, currencyOf, DayField, isNoDay, kmText, MileageField, MoneyField, More, NumberField, TextField, Tick, typedMoney, useDraft } from '../fields.tsx';
+import { typedNumber } from '../numbers.ts';
 import { given, written } from './changes.ts';
 import { EntryForm, kmFrom, leaveEntry, mileageWithout, type FormOf } from './EntryForm.tsx';
 import { ReadHere, useFromPaper } from './from-paper.tsx';
@@ -38,7 +39,7 @@ export function FuelForm({ entry, about = {}, ...shared }: FormOf<Fuel>) {
 
   // What nobody touched stays exactly what it was, because its field shows it rounded.
   const isSame = entry && draft.volume === volumeText(entry.liters, units);
-  const typed = parseNumber(draft.volume);
+  const typed = typedNumber(draft.volume);
   const liters = isSame ? entry.liters : typed ? toLiters(typed, units) : null;
   const km = kmFrom(draft.mileage, entry?.odometer, units);
   const cost = typedMoney(draft.cost, currency);
@@ -57,7 +58,8 @@ export function FuelForm({ entry, about = {}, ...shared }: FormOf<Fuel>) {
     leaveEntry(shared);
   }
 
-  const perUnit = cost && liters && draft.volume.trim() !== '' ? formatMoney({ amount: Math.round((cost.amount / fromLiters(liters, units)) * 1000) / 1000, currency }) : null;
+  const each = cost && liters && draft.volume.trim() !== '' ? Math.round((cost.amount / fromLiters(liters, units)) * 1000) / 1000 : NaN;
+  const perUnit = Number.isFinite(each) ? formatMoney({ amount: each, currency }) : null;
   return (
     <>
       <CarView {...shared} receipt={from ?? undefined} />

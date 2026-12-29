@@ -3,6 +3,7 @@ import type { Units } from '../core/format.ts';
 import { looksOf } from '../core/looks.ts';
 import { theCar, titleOf } from '../core/name.ts';
 import { openCopy } from '../core/copy.ts';
+import { files } from '../core/files.ts';
 import { only, type CarRecord, type GloveboxRecord } from '../core/records.ts';
 import { commandFor, settingsFor, type Connector } from './connect.ts';
 import { addCopy, saveCopy } from './copies.ts';
@@ -415,6 +416,9 @@ function Copies({ records, shelf, say }: { records: GloveboxRecord[]; shelf: Bro
   }
 
   async function add(file: File) {
+    await files.load().catch(() => {
+      throw new Error('Glovebox couldn’t load the part that opens copies. Check your connection and try again.');
+    });
     const copy = await openCopy(new Uint8Array(await file.arrayBuffer())).catch(() => {
       throw new Error('Glovebox can’t unpack this file. Save a new copy where your cars are, then add that one.');
     });
