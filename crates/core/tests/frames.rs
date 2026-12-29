@@ -14,6 +14,14 @@ fn read(protocol: &str, lines: &[&str], expected: &[&str], damaged: bool) {
     assert_eq!(messages, expected);
 }
 #[test]
+fn incomplete_hex_and_short_long_messages() {
+    read("6", &["7E8 02 43 00 F"], &["7E8: 43 00"], false);
+    read("6", &["7E8 10 05 43 00 00 00 00 00"], &[], false);
+    let mut given = glovebox_core::bridge::Given::new(vec!["0~ZZ-1 F0xA".into()]);
+    let numbers = glovebox_core::frames::call("toBytes", &mut given).unwrap().unwrap();
+    assert_eq!(numbers, serde_json::json!([0.0,{"$num":"NaN"},-1.0,15.0,{"$num":"NaN"}]));
+}
+#[test]
 fn older_headers_and_checksums() {
     read("1", &["41 6B 10 41 0C 1A F8 E5"], &["10: 41 0C 1A F8"], false);
     read("3", &["48 6B 10 41 0C 1A F8 C2", "48 6B 18 41 0C 00 00 00"], &["10: 41 0C 1A F8", "18: 41 0C 00 00"], false);

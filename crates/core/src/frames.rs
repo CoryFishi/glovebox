@@ -113,9 +113,36 @@ pub fn to_bytes(hex: &str) -> Vec<u8> {
 pub fn to_hex(byte: u8) -> String {
     format!("{byte:02X}")
 }
+// Only validated hex goes into a frame. A pair supplied on its own may have
+// just one digit, or no number at all.
+fn byte_numbers(hex: &str) -> crate::bridge::Answer {
+    use crate::bridge::{say, say_number};
+    if hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return say(to_bytes(hex));
+    }
+    let units: Vec<_> = hex.encode_utf16().collect();
+    let values = units
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| {
+            let pair = String::from_utf16_lossy(pair);
+            let pair = crate::js::text::trim_start(&pair);
+            let (sign, digits) = match pair.as_bytes().first() {
+                Some(b'-') => (-1., &pair[1..]),
+                Some(b'+') => (1., &pair[1..]),
+                _ => (1., pair),
+            };
+            let digits = digits.strip_prefix("0x").or_else(|| digits.strip_prefix("0X")).unwrap_or(digits);
+            let n = digits.bytes().take_while(u8::is_ascii_hexdigit).count();
+            say_number(sign * u8::from_str_radix(&digits[..n], 16).map_or(f64::NAN, f64::from))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(serde_json::Value::Array(values))
+}
 bridge! {
 "isCan"=>|g|say(is_can(&g.get::<String>(0)?)),
 "parseReply"=>|g|say(parse_reply(&g.get::<Vec<String>>(0)?,&g.get::<String>(1)?)),
-"toBytes"=>|g|say(to_bytes(&g.get::<String>(0)?)),
+"toBytes"=>|g|byte_numbers(&g.get::<String>(0)?),
 "toHex"=>|g|say(to_hex(g.get(0)?)),
 }
