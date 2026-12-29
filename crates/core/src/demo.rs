@@ -184,4 +184,18 @@ pub fn demo_link(id: &str) -> Result<PretendLink, String> {
     let (_, _, car) = stories[index].visits.pop().ok_or_else(|| format!("There is no pretend car called \"{id}\"."))?;
     Ok(pretend_link(car, 45))
 }
-bridge! {}
+// Nothing in these visits waits for a timer or for a real adapter.
+fn immediately(now: Option<Date>) -> Result<Vec<GloveboxRecord>, String> {
+    use std::{
+        future::Future,
+        pin::pin,
+        task::{Context, Poll, Waker},
+    };
+    match pin!(demo_records(now)).poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(result) => result.map_err(|e| e.message),
+        Poll::Pending => Err(CarError::new(crate::elm::Trouble::Silent).message),
+    }
+}
+bridge! {
+    "demoRecords" => |g| say(immediately(g.get(0)?)?),
+}

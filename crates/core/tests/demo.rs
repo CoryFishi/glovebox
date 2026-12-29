@@ -12,6 +12,8 @@ use pollster::block_on;
 fn the_pretend_cars_tell_the_story_they_are_made_for() {
     let now = Date::parse("2026-12-27T12:00:00").unwrap();
     let records = block_on(demo_records(Some(now))).unwrap();
+    let mut given = glovebox_core::bridge::Given::new(vec![serde_json::to_value(now).unwrap()]);
+    assert_eq!(glovebox_core::demo::call("demoRecords", &mut given).unwrap().unwrap(), serde_json::to_value(&records).unwrap());
     assert_eq!(records.len(), 53);
     for r in &records {
         assert!(parse_record(serde_json::to_value(r).unwrap()).is_some(), "{}", r.id())
