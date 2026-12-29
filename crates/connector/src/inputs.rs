@@ -141,6 +141,10 @@ fn checked(schema: &Value, input: Option<&Value>, path: &str, errors: &mut Vec<S
         }
     } else if kind(input) != if expected == "integer" { "number" } else { expected } {
         issue(format!("Invalid input: expected {}, received {}", if expected == "integer" { "number" } else { expected }, kind(input)));
+        // Zod still checks length when the wrong kind of value has one.
+        if matches!(expected, "string" | "array") {
+            length(schema, path, errors, v);
+        }
     } else {
         match v {
             Value::Object(_) => {
@@ -159,7 +163,7 @@ fn checked(schema: &Value, input: Option<&Value>, path: &str, errors: &mut Vec<S
             }
             Value::Array(a) => {
                 let before = errors.len();
-                length(schema, path, errors, a.len(), "array", "Items", "items");
+                length(schema, path, errors, v);
                 if errors.len() != before {
                     return Value::Null;
                 }
@@ -168,10 +172,9 @@ fn checked(schema: &Value, input: Option<&Value>, path: &str, errors: &mut Vec<S
             }
             Value::String(s) => {
                 if schema["minLength"] == 1 {
-                    let s = text::trim(s);
-                    // The schema counts Unicode code points, even where the log counts UTF-16 units.
-                    length(schema, path, errors, s.chars().count(), "string", "Length", "characters");
-                    return s.into();
+                    let trimmed = Value::from(text::trim(s));
+                    length(schema, path, errors, &trimmed);
+                    return trimmed;
                 }
                 if schema["pattern"] == DAY && !re!(DAY).test(s) {
                     issue("Write a day as 2026-12-27, or as 2026-12 or 2026 if nobody knows it better".into());
@@ -214,17 +217,33 @@ fn checked(schema: &Value, input: Option<&Value>, path: &str, errors: &mut Vec<S
     }
     v.clone()
 }
-fn length(schema: &Value, path: &str, errors: &mut Vec<String>, len: usize, what: &str, key: &str, unit: &str) {
-    if let Some(min) = schema[format!("min{key}")].as_u64()
-        && (len as u64) < min
+fn length(schema: &Value, path: &str, errors: &mut Vec<String>, value: &Value) {
+    let key = if schema["type"] == "array" { "Items" } else { "Length" };
+    let (len, what, unit) = match value {
+        // The schema counts Unicode code points, even where the log counts UTF-16 units.
+        Value::String(s) => (s.chars().count() as f64, "string to have", " characters"),
+        Value::Array(a) => (a.len() as f64, "array to have", " items"),
+        _ => match value["length"].as_f64() {
+            Some(n) => (n, "unknown to be", ""),
+            None => return,
+        },
+    };
+    if let Some(min) = schema[format!("min{key}")].as_f64()
+        && len < min
     {
-        errors.push(format!("Too small: expected {what} to have >={min} {unit} at {path}"));
+        errors.push(format!("Too small: expected {what} >={min}{unit} at {path}"));
     }
-    if let Some(max) = schema[format!("max{key}")].as_u64()
-        && len as u64 > max
+    if let Some(max) = schema[format!("max{key}")].as_f64()
+        && len > max
     {
-        errors.push(format!("Too big: expected {what} to have <={max} {unit} at {path}"));
+        errors.push(format!("Too big: expected {what} <={max}{unit} at {path}"));
     }
+}
+
+#[test]
+fn wrong_types_can_have_length_errors_too() {
+    let error = validate(&crate::lists::tools()[2], &json!({"text": [], "papers": "x".repeat(21)})).unwrap_err();
+    assert_eq!(error, "MCP error -32602: Input validation error: Invalid arguments for tool add_note: Invalid input: expected string, received array at text\nToo small: expected array to have >=1 items at text\nInvalid input: expected array, received string at papers\nToo big: expected string to have <=20 characters at papers");
 }
 
 use crate::garage::Found;
