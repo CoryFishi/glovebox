@@ -1,0 +1,29 @@
+name: Probe
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: probe (${{ matrix.how }})
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [plain, pause, fresh]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup update stable
+      - run: npm ci
+      - run: npx vite build --mode app --outDir release/page --emptyOutDir
+      - run: node tools/probe/make.mjs
+      - run: node --test --test-name-pattern="^probe$" test/zz-probe.test.ts
+        env:
+          PROBE: ${{ matrix.how }}
