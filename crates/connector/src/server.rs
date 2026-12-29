@@ -215,27 +215,41 @@ fn unavailable(kind: &str, name: &str) -> String {
 fn reply(id: &Value, result: Value) -> Value {
     json!({"result": result, "jsonrpc": "2.0", "id": id})
 }
-fn valid_id(id: &Value) -> bool {
-    id.is_string() || id.as_f64().is_some_and(|n| n.fract() == 0. && n.abs() <= 9007199254740991.)
+fn request_id(id: &Value) -> Option<Value> {
+    if id.is_string() {
+        return Some(id.clone());
+    }
+    let n = id.as_f64()?;
+    (n.fract() == 0. && n.abs() <= 9007199254740991.).then(|| Value::from(n as i64))
 }
 fn valid_meta(meta: &Value) -> bool {
     meta.is_object()
-        && meta.get("progressToken").is_none_or(valid_id)
+        && meta.get("progressToken").is_none_or(|id| request_id(id).is_some())
         && meta.get("io.modelcontextprotocol/related-task").is_none_or(|v| v["taskId"].is_string())
 }
 fn request(line: &[u8], client: &mut String, workers: &mut Workers) -> Option<Value> {
     let message: Value = serde_json::from_str(&String::from_utf8_lossy(line)).ok()?;
-    let id = message.get("id")?;
     let method = message["method"].as_str()?;
     if message["jsonrpc"] != "2.0"
-        || !valid_id(id)
         || message.as_object()?.keys().any(|k| !matches!(k.as_str(), "id" | "method" | "params" | "jsonrpc"))
         || message.get("params").is_some_and(|v| !v.is_object() || v.get("_meta").is_some_and(|m| !valid_meta(m)))
     {
         return None;
     }
-    let error = |code: i32, message: &str| Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}));
     let p = &message["params"];
+    if method == "notifications/cancelled" && message.get("id").is_none() && p.get("reason").is_none_or(Value::is_string) {
+        // The SDK ignores a falsy requestId, including zero.
+        if let Some(id) = request_id(&p["requestId"])
+            && id != 0
+            && id != ""
+            && let Some(call) = workers.pending.iter().rev().filter_map(Weak::upgrade).find(|call| call.id == id)
+        {
+            call.cancelled.store(true, Ordering::Relaxed);
+        }
+        return None;
+    }
+    let id = &request_id(message.get("id")?)?;
+    let error = |code: i32, message: &str| Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}));
     if matches!(method, "initialize" | "ping" | "tools/call" | "tools/list" | "prompts/get" | "prompts/list")
         && p["task"].is_object()
         && p["task"].get("ttl").is_none_or(Value::is_number)
@@ -267,7 +281,8 @@ fn request(line: &[u8], client: &mut String, workers: &mut Workers) -> Option<Va
                 Err(e) => failed(e),
                 Ok(input) => {
                     let read_only = tool["annotations"]["readOnlyHint"] == true;
-                    let call = Call { id: id.clone(), name: name.into(), input: inputs::Args(input), client: client.clone() };
+                    let pending = Arc::new(Pending { id: id.clone(), cancelled: AtomicBool::new(false) });
+                    let call = Call { pending, name: name.into(), input: inputs::Args(input), client: client.clone() };
                     if workers.submit(call, read_only).is_ok() {
                         return None;
                     }
@@ -309,10 +324,18 @@ use garage::Garage;
 use std::{
     path::PathBuf,
     sync::mpsc::{SyncSender, sync_channel},
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
     thread::{self, JoinHandle},
 };
-struct Call {
+struct Pending {
     id: Value,
+    cancelled: AtomicBool,
+}
+struct Call {
+    pending: Arc<Pending>,
     name: String,
     input: inputs::Args,
     client: String,
@@ -324,12 +347,15 @@ struct Worker {
 /// Only calls that write or take back a change wait for one another. Reading and ping can go ahead while a paper settles.
 #[derive(Default)]
 struct Workers {
+    pending: Vec<Weak<Pending>>,
     writer: Option<Worker>,
     readers: [Option<Worker>; 2],
     next: usize,
 }
 impl Workers {
     fn submit(&mut self, call: Call, read_only: bool) -> io::Result<()> {
+        self.pending.retain(|p| p.strong_count() > 0);
+        self.pending.push(Arc::downgrade(&call.pending));
         let slot = if read_only {
             self.next = (self.next + 1) % self.readers.len();
             &mut self.readers[self.next]
@@ -347,7 +373,7 @@ impl Workers {
                     .or_else(|| std::env::current_exe().ok()?.parent().map(PathBuf::from))
                     .unwrap_or_default();
                 let mut garage = Garage::new(root, glovebox_core::format::units_for(&locale()), copied);
-                for Call { id, name, input, client } in queue {
+                for Call { pending, name, input, client } in queue {
                     let result = if name == "get_papers" {
                         showing::show(&input, &garage, &client)
                     } else if read_only {
@@ -355,7 +381,8 @@ impl Workers {
                     } else {
                         write(&name, &input, &mut garage).map(answers::answer)
                     };
-                    if send_reply(&id, result).is_err() {
+                    // As in the SDK, cancellation suppresses the reply. It must not interrupt a file operation.
+                    if !pending.cancelled.load(Ordering::Relaxed) && send_reply(&pending.id, result).is_err() {
                         break;
                     }
                 }
@@ -420,6 +447,21 @@ fn write(name: &str, a: &inputs::Args, g: &mut Garage) -> glovebox_files::Done<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancellation_only_silences_the_matching_pending_reply() {
+        let mut workers = Workers::default();
+        let pending = |id| Arc::new(Pending { id, cancelled: AtomicBool::new(false) });
+        let number = pending(json!(7));
+        let string = pending(json!("7"));
+        workers.pending.extend([Arc::downgrade(&number), Arc::downgrade(&string)]);
+        let line = br#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7.0}}"#;
+        assert!(request(line, &mut String::new(), &mut workers).is_none());
+        assert!(number.cancelled.load(Ordering::Relaxed));
+        assert!(!string.cancelled.load(Ordering::Relaxed));
+        let ping = br#"{"jsonrpc":"2.0","method":"ping","id":7.0}"#;
+        assert_eq!(request(ping, &mut String::new(), &mut workers).unwrap()["id"].as_i64(), Some(7));
+    }
 
     #[test]
     fn initialization_checks_nested_capabilities_and_icon_fields_in_order() {
