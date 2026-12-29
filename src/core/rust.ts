@@ -27,7 +27,8 @@ async function bytesOf(file: URL): Promise<Response | Uint8Array<ArrayBuffer>> {
 /** What the Rust side asks for, see `js/host.rs`. */
 function asked(memory: () => WebAssembly.Memory) {
   const patterns: { first: RegExp; all: RegExp; hasGroups: boolean }[] = [];
-  const texts: string[] = [];
+  // One that is empty is never handed over.
+  const texts: string[] = Array(257).fill('');
   let answer: Uint8Array = new Uint8Array();
   const read = (at: number, length: number) => decoder.decode(new Uint8Array(memory().buffer, at, length));
   const placesOf = (found: RegExpExecArray, hasGroups: boolean) =>
@@ -79,8 +80,8 @@ export interface Part {
   load(): Promise<void>;
   /** The function `name` of `src/core/{module}`. */
   of<F extends Call>(module: string, name: string): F;
-  /** The constant `name`. It is made once, so it stays the same object. */
-  constant<T>(module: string, name: string): () => T;
+  /** The constant `name`. */
+  constant<T>(module: string, name: string): T;
 }
 
 export function part(file: URL): Part {
@@ -180,10 +181,7 @@ export function part(file: URL): Part {
       throw error;
     })),
     of: <F extends Call>(module: string, name: string) => ((...given: unknown[]) => call(module, name, given)) as unknown as F,
-    constant<T>(module: string, name: string) {
-      let made: { value: T } | undefined;
-      return () => (made ??= { value: call(module, name, []) as T }).value;
-    },
+    constant: <T>(module: string, name: string) => call(module, name, []) as T,
   };
 }
 

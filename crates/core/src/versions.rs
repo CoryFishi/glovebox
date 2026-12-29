@@ -3,10 +3,13 @@
 //! one had changed would be gone.
 
 use crate::{
+    bridge::{self, Given},
     js::Date,
     records::{Entry, GloveboxRecord, Kind, happened_on},
+    same::kept,
 };
 use indexmap::IndexSet;
+use serde::Deserialize;
 use serde_json::{Map, Value};
 
 /// A record as somebody found it, and what they made of it. Without `before` it is new.
@@ -58,14 +61,16 @@ pub fn together(one: &GloveboxRecord, other: &GloveboxRecord) -> GloveboxRecord 
 
 /// Takes a change back, and nothing else that has happened to the record since.
 pub fn taken_back(there: &GloveboxRecord, before: &GloveboxRecord, after: &GloveboxRecord) -> GloveboxRecord {
-    let mut back = json(before);
+    record(taken_back_of(&json(there), &json(before), &json(after)))
+}
+fn taken_back_of(there: &Value, before: &Value, after: &Value) -> Value {
+    let mut back = before.clone();
     // A note without a day is from when it was written, and it gets a new time here.
-    if let GloveboxRecord::Entry(note @ Entry::Note(_)) = before {
-        back["on"] = happened_on(note).into();
+    if let Ok(note @ Entry::Note(_)) = Entry::deserialize(before) {
+        back["on"] = happened_on(&note).into();
     }
-    let now = Date::now().iso();
-    back["at"] = now.max(later(after.at())).into();
-    record(on_top_of(&json(there), Some(&json(after)), &back, true))
+    back["at"] = Date::now().iso().max(later(at(after))).into();
+    on_top_of(there, Some(after), &back, true)
 }
 
 /// Whether two values say the same, where `None` is `undefined`. The order of their fields says nothing.
@@ -118,12 +123,22 @@ fn joined(there: Option<&Value>, before: Option<&Value>, after: Option<&Value>, 
     winner.cloned()
 }
 
+/// The page wants the very record back that it gave, if that is the answer, and the fields of others in the order they had.
+fn on_page(given: &mut Given, answer: impl FnOnce(&Value, Option<&Value>, &Value) -> Value) -> bridge::Answer {
+    let (there, mut change) = (given.raw(0), given.raw(1));
+    let (before, after) = (change["before"].take(), change["after"].take());
+    let [first, second, third] = [&there, &before, &after].map(|record| kept::written_out(record.clone()));
+    let answer = answer(&first, Some(&second).filter(|before| !before.is_null()), &third);
+    let known = [(&third, after), (&first, there)].into_iter().find(|(record, _)| **record == answer);
+    Ok(known.map_or(answer, |(_, record)| record))
+}
+
 bridge! {
     "onTop" => |given| {
-        let change: Value = given.get(1)?;
-        say(on_top_of(&given.get(0)?, change.get("before").filter(|before| !before.is_null()), &change["after"], given.get::<Option<bool>>(2)?.unwrap_or(false)))
+        let is_undo = given.get::<Option<bool>>(2)?.unwrap_or(false);
+        on_page(given, |there, before, after| on_top_of(there, before, after, is_undo))
     },
     "together" => |given| say(together(&given.get(0)?, &given.get(1)?)),
-    "takenBack" => |given| { let Change { before, after } = given.get(1)?; say(taken_back(&given.get(0)?, &before.ok_or("there is nothing to go back to")?, &after)) },
+    "takenBack" => |given| on_page(given, |there, before, after| taken_back_of(there, before.unwrap_or(&Value::Null), after)),
     "isSame" => |given| say(is_same(given.maybe::<Value>(0)?.as_ref(), given.maybe::<Value>(1)?.as_ref())),
 }

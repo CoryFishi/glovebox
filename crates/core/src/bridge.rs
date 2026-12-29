@@ -34,6 +34,10 @@ impl Given {
         let text = self.0.get(at).and_then(|value| value.get("$bytes")).and_then(Value::as_str).ok_or_else(|| format!("argument {at}: bytes were expected"))?;
         base64::engine::general_purpose::STANDARD.decode(text).map_err(|error| error.to_string())
     }
+    /// As it came, so with a number where the page has handed the record over before.
+    pub fn raw(&mut self, at: usize) -> Value {
+        self.0.get_mut(at).map(Value::take).unwrap_or_default()
+    }
     pub fn len(&self) -> usize {
         self.0.len()
     }
