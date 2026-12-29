@@ -3,7 +3,6 @@ use super::table_cars::{Called, Rank::*, is_any_car, is_same_car};
 use crate::{days::days_between, js::text::len, name::read_name};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-/// Which car each part of a spreadsheet is about. Its name stands above a table or between the lines, and sometimes only the mileage shows that another car begins.
 #[serde_with::skip_serializing_none]
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

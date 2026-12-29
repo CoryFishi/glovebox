@@ -12,7 +12,6 @@ use crate::{format::Units, name::name_from};
 use indexmap::{IndexMap, IndexSet};
 use serde::{Serialize, Serializer};
 use std::{collections::HashMap, hash::Hash};
-/// What a file says as a whole: who wrote it, about which cars, and in which units.
 #[serde_with::skip_serializing_none]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

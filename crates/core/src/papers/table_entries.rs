@@ -200,11 +200,6 @@ static FILLED_UP: std::sync::LazyLock<crate::js::Re> = std::sync::LazyLock::new(
 });
 
 // Fill-ups
-/// 'Airbags did not deploy' is no work, but 'Repaired after the accident' is. */
-/// const HAPPENED = /\b(?:accident|collision|collided|rear[- ]ended|hit (?:by|a|an|my|the)|theft|stolen|vandali[sz]\w*|broken into|total(?:ed| loss)|salvage|hail|flood\w*)\b/i;
-/// const MENDED = /\b(?:repair(?:ed|s)?|replaced?|fixed|installed|painted|repainted|body ?work|rebuilt|straightened)\b/i;
-///
-/// /* Fill-ups
 static FULL: std::sync::LazyLock<crate::js::Re> = std::sync::LazyLock::new(|| {
     crate::js::Re::new(r"^(?:1|x+|y|yes|true|full|f|✓|✔|☑|100 ?%|filled(?: up)?|full tank|ja|s[ií]|sim|tak|oui|top(?:ped)?(?: off)?)$", "i")
 });

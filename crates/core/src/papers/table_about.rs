@@ -14,7 +14,6 @@ use super::{
 use crate::js::text::len;
 use serde::Serialize;
 use std::collections::HashSet;
-/// Whether a file is about a car at all, and what it says outside of its tables.
 static CAR_WORDS: std::sync::LazyLock<crate::js::Re> = std::sync::LazyLock::new(|| {
     crate::js::Re::new(
         r"\b(?:car|truck|suv|van|vehicle|parking|insurance|tolls?|oil change|tires?|brakes?|engine|transmission|coolant|antifreeze|spark plugs?|wipers?|alignment|rotat(?:e|ed|ion)|odometer|mileage|mpg|dealer(?:ship)?|mechanic|serpentine|alternator|radiator|muffler|exhaust|struts?|shocks?|windshield|headlights?|tail ?lights?|rotors?|calipers?|smog|emissions?|gas(?:oline)?|fuel|car wash|registration|check engine)\b",
