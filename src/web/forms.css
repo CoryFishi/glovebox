@@ -1,0 +1,309 @@
+/* Everything an owner fills in or picks. See fields.tsx. */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.5rem;
+  /* A long option must not make it wider than the column. */
+  min-width: 0;
+}
+
+.field > label {
+  justify-self: start;
+}
+
+.field > .problem {
+  font-weight: 500;
+}
+
+.form :is(input, select, textarea)[aria-invalid='true'],
+.with-unit:has([aria-invalid='true']) {
+  border-color: var(--ink);
+}
+
+/* Two short ones next to each other, where there is room. */
+.beside {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.75rem), 1fr));
+  align-items: start;
+  gap: 1.5rem 1rem;
+}
+
+.form textarea {
+  min-height: 5.25rem;
+  max-height: 18rem;
+}
+
+/* It grows with what is written in it. */
+@supports (field-sizing: content) {
+  .form textarea {
+    field-sizing: content;
+    resize: none;
+  }
+}
+
+/* The number and its unit in one box. */
+.with-unit {
+  display: flex;
+  align-items: center;
+  border: 1.5px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--raised);
+  font-weight: 400;
+  cursor: text;
+}
+
+.with-unit > input {
+  flex: 1;
+  min-width: 0;
+  min-height: calc(2.625rem - 3px);
+  border: 0;
+  background: none;
+  outline: none;
+}
+
+.with-unit > span {
+  padding-right: 0.75rem;
+  color: var(--soft);
+}
+
+.with-unit > span:first-child {
+  padding: 0 0 0 0.75rem;
+}
+
+.with-unit > span:first-child + input {
+  padding-left: 0.375rem;
+}
+
+.with-unit:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.day {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.day > :is(input, select) {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: 13rem;
+}
+
+.day > .quiet {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.form fieldset,
+.jobs {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.form legend,
+.jobs > legend {
+  padding: 0;
+  margin-bottom: 0.625rem;
+}
+
+.form fieldset > .soft {
+  margin-top: 0.5rem;
+}
+
+/* The radio button lies over what it stands for without being seen, so touch and screen readers find it there. */
+.form label:has(> [type='radio']) {
+  position: relative;
+  isolation: isolate;
+  cursor: pointer;
+}
+
+.form label > [type='radio'] {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.form label:has(> [type='radio']:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 0.375rem;
+  border-radius: 0.25rem;
+}
+
+.form .segments label {
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+
+.form .segments label:has(:checked) {
+  background: var(--ink);
+  color: var(--bay);
+}
+
+.form .segments label:has(:focus-visible) {
+  outline-offset: 2px;
+}
+
+/* A box to tick, in a form and in front of anything that can be done. */
+.tick {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tick .soft {
+  display: block;
+  font-weight: 400;
+}
+
+.box,
+.tick > input {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  border: 1.5px solid var(--soft);
+  border-radius: 0.25rem;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+  transition: background-color var(--quick), border-color var(--quick);
+}
+
+.box::before,
+.tick > input::before {
+  content: '';
+  width: 0.8125rem;
+  height: 0.6875rem;
+  background: var(--bay);
+  clip-path: polygon(0 55%, 13% 38%, 38% 68%, 87% 2%, 100% 14%, 39% 100%);
+  opacity: 0;
+}
+
+:is(.box, .tick > input):hover {
+  border-color: var(--ink);
+}
+
+:is(.box, .tick > input):is(:checked, .done) {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+:is(.box, .tick > input):is(:checked, .done)::before {
+  opacity: 1;
+}
+
+.more-fields {
+  align-self: flex-start;
+}
+
+/* A search field and what it finds. */
+.search {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.search > .quiet {
+  justify-self: start;
+}
+
+/* What was picked, with a way to take it back. */
+.chosen > li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  column-gap: 0.75rem;
+  padding: 0.625rem 0;
+}
+
+.chosen > li > :nth-child(2) {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.chosen .quiet {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+/* What can be picked. The first line says what it is. */
+.found > li > :is(a, button) {
+  padding: 0.5625rem 0;
+  font-weight: 500;
+}
+
+.found .soft {
+  font-weight: 400;
+}
+
+.found-group + .found-group {
+  margin-top: 0.75rem;
+}
+
+.found-group > h3 {
+  color: var(--soft);
+  font-weight: 500;
+}
+
+.form > .actions > .quiet {
+  align-self: center;
+  margin-left: auto;
+}
+
+/* Beside the picture the buttons stay in reach, and the fields scroll away behind them. A low window has no height to spare for that. */
+@media (min-height: 40rem) and (min-width: 60rem), (min-height: 40rem) and (min-width: 40rem) and (orientation: landscape) {
+  .page > .form > .actions {
+    position: sticky;
+    z-index: 2;
+    /* Over the column's own padding and the rings around the fields, so nothing shows beside or below it. */
+    bottom: -1.5rem;
+    padding: 1.25rem 0.625rem 1.5rem;
+    margin: -1.25rem -0.625rem -1.5rem;
+    background: linear-gradient(to top, var(--bay) 80%, transparent);
+  }
+
+  /* A message lifts them, and the fields would show below. */
+  .column:has(~ .news p:not(.hidden)) .page > .form > .actions {
+    box-shadow: 0 6rem 0 var(--bay);
+  }
+
+  .page > .form :is(input, select, textarea, button, a) {
+    scroll-margin-bottom: 5.5rem;
+  }
+}
+
+/* Like the buttons in base.css: high contrast in Windows drops the background. */
+@media (forced-colors: active) {
+  .form .segments label:has(:checked),
+  :is(.box, .tick > input):is(:checked, .done) {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  :is(.box, .tick > input)::before {
+    background: HighlightText;
+  }
+}

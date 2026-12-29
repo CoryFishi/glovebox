@@ -1,0 +1,124 @@
+<!doctype html><script type="importmap">{"imports": {"three": "/three/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from '/three/examples/jsm/loaders/GLTFLoader.js';
+
+const INCH = 0.0254;
+const [WIDE, LONG] = [6.2, 9.6];
+const FINGERS = ['index', 'middle', 'ring', 'pinky'];
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const { scene: model } = await new GLTFLoader().loadAsync('/hand.glb');
+let mesh;
+model.traverse((part) => { if (part.isSkinnedMesh) mesh = part; });
+const bones = Object.fromEntries(mesh.skeleton.bones.map((bone) => [bone.name, bone]));
+const rest = Object.fromEntries(mesh.skeleton.bones.map((bone) => [bone.name, { at: bone.position.clone(), turned: bone.quaternion.clone() }]));
+
+function bend(names, from, axis, degrees) {
+  const turn = new THREE.Quaternion().setFromAxisAngle(axis.clone().normalize(), THREE.MathUtils.degToRad(degrees));
+  const pivot = bones[names[from]].position.clone();
+  for (const name of names.slice(from)) {
+    const bone = bones[name];
+    bone.position.sub(pivot).applyQuaternion(turn).add(pivot);
+    bone.quaternion.premultiply(turn);
+  }
+}
+
+function strike(pose) {
+  for (const [name, bone] of Object.entries(bones)) { bone.position.copy(rest[name].at); bone.quaternion.copy(rest[name].turned); }
+  const side = new THREE.Vector3(0, 0, 1), palm = new THREE.Vector3(1, 0, 0);
+  FINGERS.forEach((finger, index) => {
+    const names = ['metacarpal', 'phalanx-proximal', 'phalanx-intermediate', 'phalanx-distal', 'tip'].map((end) => finger + '-finger-' + end);
+    bend(names, 1, palm, (index - 1) * pose.spread);
+    pose.fingers[index].forEach((degrees, joint) => bend(names, joint + 1, side, -degrees));
+  });
+  const thumb = ['metacarpal', 'phalanx-proximal', 'phalanx-distal', 'tip'].map((end) => 'thumb-' + end);
+  const along = bones[thumb[2]].position.clone().sub(bones[thumb[0]].position);
+  bend(thumb, 0, palm, -pose.thumb.across);
+  bend(thumb, 0, side, pose.thumb.over);
+  const hinge = new THREE.Vector3().crossVectors(bones[thumb[2]].position.clone().sub(bones[thumb[1]].position), palm);
+  bend(thumb, 1, hinge, pose.thumb.bend[0]);
+  bend(thumb, 2, hinge, pose.thumb.bend[1]);
+  if (pose.palm === 'up') {
+    // A thumb lies on its pad, so its nail looks up.
+    const line = bones[thumb[3]].position.clone().sub(bones[thumb[0]].position).normalize();
+    const nail = new THREE.Vector3(0, 1, 0).applyQuaternion(bones['thumb-tip'].quaternion).projectOnPlane(line);
+    const sky = new THREE.Vector3(-1, 0, 0).projectOnPlane(line);
+    const off = THREE.MathUtils.radToDeg(Math.atan2(nail.clone().cross(sky).dot(line), nail.dot(sky)));
+    bend(thumb, 1, line, off * 0.72);
+  }
+}
+
+// Only the thumb lies on the sheet, the rest of the hand is behind it.
+const thumbs = mesh.skeleton.bones.flatMap((bone, index) => (bone.name.startsWith('thumb') ? [index] : []));
+const { skinIndex, skinWeight } = mesh.geometry.attributes;
+const isThumb = (vertex) => [0, 1, 2, 3].reduce((all, slot) => all + (thumbs.includes(skinIndex.getComponent(vertex, slot)) ? skinWeight.getComponent(vertex, slot) : 0), 0) > 0.55;
+const whole = mesh.geometry;
+const part = whole.clone();
+const corners = [...whole.index.array];
+part.setIndex(corners.filter((_, at) => { const first = at - (at % 3); return [0, 1, 2].every((step) => isThumb(corners[first + step])); }));
+
+const NAILS = [['thumb', 0.0072, 0.0078, 0.002], ['index-finger', 0.0056, 0.0066, 0.002], ['middle-finger', 0.0058, 0.0068, 0.002], ['ring-finger', 0.0054, 0.0064, 0.002], ['pinky-finger', 0.0046, 0.0054, 0.002]];
+function withNails(material) {
+  const tips = NAILS.map(([finger]) => mesh.skeleton.boneInverses[mesh.skeleton.bones.indexOf(bones[finger + '-tip'])].clone().multiply(mesh.bindMatrix));
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.tips = { value: tips };
+    shader.uniforms.nails = { value: NAILS.map(([, wide, long, back]) => new THREE.Vector3(wide, long, back)) };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRest; uniform mat4 tips[5]; uniform vec3 nails[5];')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float nail = 0.0, rim = 0.0;
+        for (int i = 0; i < 5; i++) {
+          vec3 at = (tips[i] * vec4(vRest, 1.0)).xyz;
+          float far = pow(abs(at.x) / nails[i].x, 3.0) + pow(abs(at.z - nails[i].z) / nails[i].y, 3.0);
+          if (at.y > 0.0) { nail = max(nail, 1.0 - smoothstep(0.9, 1.0, far)); rim = max(rim, (1.0 - smoothstep(1.0, 1.5, far)) * smoothstep(0.8, 1.0, far)); }
+        }
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.72, rim * 0.7);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb, vec3(0.92, 0.66, 0.60), 0.45), nail);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, nail);');
+  };
+  return material;
+}
+
+window.draw = async ({ pose, skin, sleeve, fine }) => {
+  strike(pose);
+  const scene = new THREE.Scene();
+  const holder = new THREE.Group();
+  // The model points its fingers along -y and turns its palm to -x.
+  const up = pose.palm === 'up' ? 1 : -1;
+  const axes = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, -up), new THREE.Vector3(0, -1, 0), new THREE.Vector3(-up, 0, 0));
+  holder.quaternion.setFromRotationMatrix(axes);
+  holder.add(model);
+  scene.add(holder);
+  holder.updateMatrixWorld(true);
+  const wrist = new THREE.Vector3().setFromMatrixPosition(bones.wrist.matrixWorld);
+  holder.position.sub(wrist);
+  const colors = skin.map((color) => new THREE.Color(color));
+  mesh.material = withNails(new THREE.MeshPhysicalMaterial({ color: colors[0], roughness: 0.62, clearcoat: 0.06, clearcoatRoughness: 0.6, sheen: 0.5, sheenColor: colors[1], sheenRoughness: 0.5, side: THREE.DoubleSide }));
+  mesh.frustumCulled = false;
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.037, 0.05, 0.16, 48, 1), new THREE.MeshStandardMaterial({ color: sleeve, roughness: 0.95 }));
+  arm.position.set(0, -0.08, -0.002 * up);
+  arm.scale.z = 0.72;
+  scene.add(arm);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb08a74, 1.7));
+  const lamp = new THREE.DirectionalLight(0xffffff, 2.2);
+  lamp.position.set(-0.3, 0.35, 0.8);
+  scene.add(lamp);
+  const camera = new THREE.OrthographicCamera(-WIDE / 2 * INCH, WIDE / 2 * INCH, (LONG - 1.6) * INCH, -1.6 * INCH, 0.01, 2);
+  camera.position.set(0, 0, 1);
+  renderer.setSize(Math.round(WIDE * fine), Math.round(LONG * fine), false);
+  const layers = [];
+  for (const over of [false, true]) {
+    mesh.geometry = over && pose.palm === 'up' ? part : whole;
+    mesh.material.side = over ? THREE.FrontSide : THREE.DoubleSide;
+    mesh.material.needsUpdate = true;
+    arm.visible = !over || pose.palm === 'down';
+    renderer.setClearColor(0x000000, 0);
+    renderer.render(scene, camera);
+    layers.push(renderer.domElement.toDataURL('image/png'));
+  }
+  holder.position.set(0, 0, 0);
+  return layers;
+};
+</script>

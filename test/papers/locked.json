@@ -1,0 +1,36 @@
+{
+ "about": {
+  "today": "2026-12-27",
+  "units": "us",
+  "currency": "USD"
+ },
+ "is": "visits",
+ "visits": [
+  {
+   "pages": [
+    0
+   ],
+   "is": "work",
+   "on": "2026-10-30",
+   "shop": "Cholla Mutual Insurance",
+   "jobs": [
+    "insurance"
+   ],
+   "others": [],
+   "advice": [
+    {
+     "text": "Expires 04/30/2027",
+     "job": "insurance"
+    }
+   ],
+   "vinEnd": "1294",
+   "car": {
+    "year": "2026",
+    "make": "Honda",
+    "model": "Civic Hybrid"
+   },
+   "number": "CM-4471-0163"
+  }
+ ],
+ "password": "85999"
+}

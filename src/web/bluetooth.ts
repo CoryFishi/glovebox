@@ -1,4 +1,5 @@
 import { CarError, type Link } from '../core/elm.ts';
+import { desktop } from './desktop.ts';
 
 /**
  * How adapters call themselves. Looking for their services instead would also
@@ -31,18 +32,39 @@ const PORTS = [
 
 export const hasBluetooth = () => 'bluetooth' in navigator;
 
-/** Opens the browser's own list of devices. Gives back `null` if it was closed without a choice. */
+/**
+ * Opens the browser's own list of devices. The desktop app has none, so there
+ * the page shows what `desktop.bluetooth` tells it. Gives back `null` if the
+ * list was closed without a choice.
+ */
 export async function chooseAdapter(everything = false): Promise<BluetoothDevice | null> {
   const optionalServices = PORTS.map(({ service }) => service);
+  /** What the app has found. Not even an empty list if its search didn't begin. */
+  let around: unknown[] | null = null;
+  const stopListening = desktop?.bluetooth.onDevices((devices) => {
+    around = devices;
+  });
+  // The app looks for one minute only, and somebody may still be on the way to the car with the adapter.
+  let again = false;
+  const minute = setTimeout(() => {
+    again = around?.length === 0;
+    if (again) desktop?.bluetooth.cancel();
+  }, 61_000);
   try {
     return await navigator.bluetooth.requestDevice(
       everything ? { acceptAllDevices: true, optionalServices } : { filters: NAMES.map((namePrefix) => ({ namePrefix })), optionalServices },
     );
   } catch (error) {
     if (!(error instanceof DOMException) || error.name !== 'NotFoundError') throw error;
-    // The same error stands for a closed list and for missing Bluetooth.
-    if ((await navigator.bluetooth.getAvailability?.()) === false) throw new CarError('no-bluetooth');
+    if (again) return chooseAdapter(everything);
+    // The same error stands for a closed list and for missing Bluetooth. The app says that Bluetooth is there
+    // even when it is switched off, but then its search doesn't begin.
+    const missing = desktop ? !around : (await navigator.bluetooth.getAvailability?.()) === false;
+    if (missing) throw new CarError('no-bluetooth');
     return null;
+  } finally {
+    clearTimeout(minute);
+    stopListening?.();
   }
 }
 

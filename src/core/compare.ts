@@ -2,6 +2,7 @@ import { describeCode } from './codes.ts';
 import { formatDay, formatReading, type Units } from './format.ts';
 import { SHOWN } from './readings.ts';
 import type { CheckUp, CodeList } from './records.ts';
+import { lower } from './words.ts';
 
 /** Most serious first. */
 const LISTS: CodeList[] = ['stored', 'pending', 'permanent'];
@@ -21,6 +22,18 @@ export interface Finding {
   look: boolean;
 }
 
+/** What a rule of thumb can notice. stories.ts has a story for each, so the names stay as they are. */
+export type Rule = 'lean' | 'rich' | 'overheating' | 'overcharging' | 'not-charging' | 'low-battery' | 'lost-codes';
+
+export interface Noticed {
+  rule: Rule;
+  text: string;
+  /** What gave it away, such as '244 °F'. */
+  value: string;
+  /** The side of the engine, if it is about one. */
+  bank: number | null;
+}
+
 export interface Change {
   id: string;
   before: number;
@@ -37,6 +50,15 @@ export function codesOf(checkUp: CheckUp): Map<string, CodeList> {
     for (const { code } of checkUp.codes[list] ?? []) if (!found.has(code)) found.set(code, list);
   }
   return found;
+}
+
+/** Permanent codes came with model year 2010, so an older car that stays silent about them hides nothing. */
+const FIRST_WITH_PERMANENT = 2010;
+
+/** The kinds of codes the car should have told about but didn't. There may be some. */
+export function untold({ car, codes }: CheckUp): CodeList[] {
+  const year = Number(/(?:^|-)((?:19|20)\d\d)(?:-|$)/.exec(car)?.[1] ?? FIRST_WITH_PERMANENT);
+  return LISTS.filter((list) => codes[list] === null && (list !== 'permanent' || year >= FIRST_WITH_PERMANENT));
 }
 
 /** `earlier` is newest first, here and everywhere below. */
@@ -105,7 +127,7 @@ function wasCleared(checkUp: CheckUp, before: CheckUp): boolean {
 
 /** Everything that stands out besides the codes: first what needs attention, then what changed. */
 export function findingsOf(checkUp: CheckUp, earlier: CheckUp[], units: Units): Finding[] {
-  const found = rulesOfThumb(checkUp, units).map((text) => ({ text, look: true }));
+  const found = rulesOfThumb(checkUp, units).map(({ text }) => ({ text, look: true }));
   const add = (text: string) => found.push({ text, look: false });
   const previous = earlier[0];
 
@@ -128,30 +150,28 @@ export function findingsOf(checkUp: CheckUp, earlier: CheckUp[], units: Units): 
   }
 
   if (previous && !earlier.some((before) => alike(before, checkUp))) {
-    add("In the earlier check-ups the engine wasn't doing the same as now, so the readings can't be compared yet.");
+    add('In the earlier check-ups the engine wasn’t doing the same as now, so the readings can’t be compared yet.');
   }
 
   if (previous && previous.software.length > 0 && checkUp.software.length > 0) {
     if (previous.software.join() !== checkUp.software.join()) {
-      add(`The software in the car's computers has changed since ${formatDay(previous.at)}. A shop may have updated it.`);
+      add(`The software in the car’s computers has changed since ${formatDay(previous.at)}. A shop may have updated it.`);
     }
   }
   const unfinished = Object.entries(checkUp.selfTests ?? {}).filter(([, done]) => !done);
   if (unfinished.length > 0) {
-    const names = unfinished.map(([name]) => name.toLowerCase()).join(', ');
+    const names = unfinished.map(([name]) => lower(name)).join(', ');
     add(`The car still has to finish some self-tests: ${names}. Until then, a fault there may not show up.`);
   }
   return found;
 }
 
-const MOST_TRIM = 10;
-const HOT = 115;
-const NOT_CHARGING = 12.2;
-const OVERCHARGING = 15.3;
-const LOW_BATTERY = 12;
+/** Where the rules of thumb begin, in %, °C and V. The page draws the usual ranges from the same numbers. */
+export const LIMITS = { trim: 10, coolant: 115, charging: 12.2, overcharging: 15.3, resting: 12 };
 
-function rulesOfThumb(checkUp: CheckUp, units: Units): string[] {
-  const texts: string[] = [];
+export function rulesOfThumb(checkUp: CheckUp, units: Units): Noticed[] {
+  const noticed: Noticed[] = [];
+  const add = (rule: Rule, value: string, text: string, bank: number | null = null) => noticed.push({ rule, text, value, bank });
   const average = (id: string) => checkUp.readings[id]?.average;
   const engineOff = checkUp.engine === 'off';
 
@@ -159,33 +179,38 @@ function rulesOfThumb(checkUp: CheckUp, units: Units): string[] {
     const long = average(`long_trim_${bank}`);
     if (long === undefined || engineOff) continue;
     const total = long + (average(`short_trim_${bank}`) ?? 0);
-    if (Math.abs(total) <= MOST_TRIM) continue;
+    if (Math.abs(total) <= LIMITS.trim) continue;
     const cause = total > 0 ? 'extra air is getting in, too little fuel arrives' : 'too much fuel arrives, too little air gets in';
-    texts.push(
-      `The engine corrects its fuel by ${formatReading('_trim_', total, '%', units)} on bank ${bank}. Beyond about ${MOST_TRIM}%, usually ${cause} or a sensor is off.`,
+    const shown = formatReading('_trim_', total, '%', units);
+    add(
+      total > 0 ? 'lean' : 'rich',
+      shown,
+      `The engine corrects its fuel by ${shown} on bank ${bank}. Beyond about ${LIMITS.trim}%, usually ${cause} or a sensor is off.`,
+      bank,
     );
   }
 
   const coolant = average('coolant');
-  if (coolant !== undefined && coolant > HOT) {
-    texts.push(`The coolant is at ${formatReading('coolant', coolant, '°C', units)}, which is too hot. Switch the engine off and let it cool down.`);
+  if (coolant !== undefined && coolant > LIMITS.coolant) {
+    const shown = formatReading('coolant', coolant, '°C', units);
+    add('overheating', shown, `The coolant is at ${shown}, which is too hot. Switch the car off and let it cool down.`);
   }
 
   const volts = average('voltage') ?? average('plug_voltage');
   if (volts !== undefined && checkUp.engine !== 'unknown') {
     const shown = formatReading('voltage', volts, 'V', units);
-    if (volts > OVERCHARGING) texts.push(`The 12-volt system is at ${shown}, more than its battery should get.`);
-    else if (engineOff && volts < LOW_BATTERY) texts.push(`The 12-volt battery is low: ${shown} with the engine off.`);
-    else if (!engineOff && volts < NOT_CHARGING) {
-      texts.push(`The 12-volt system is at ${shown} with the engine on, so the battery may not be charging.`);
+    if (volts > LIMITS.overcharging) add('overcharging', shown, `The 12-volt system is at ${shown}, more than its battery should get.`);
+    else if (engineOff && volts < LIMITS.resting) add('low-battery', shown, `The 12-volt battery is low: ${shown} with the engine off.`);
+    else if (!engineOff && volts < LIMITS.charging) {
+      add('not-charging', shown, `The 12-volt system is at ${shown} with the engine on, so the battery may not be charging.`);
     }
   }
 
   const read = checkUp.codes.stored?.length;
   if (read !== undefined && checkUp.codeCount !== null && checkUp.codeCount > read) {
-    texts.push(`The car says it has ${checkUp.codeCount} stored codes, but ${read} could be read. Run the check-up again.`);
+    add('lost-codes', `${read} of ${checkUp.codeCount}`, `The car says it has ${checkUp.codeCount} stored codes, but ${read} could be read. Run the check-up again.`);
   }
-  return texts;
+  return noticed;
 }
 
 export function headlineOf(checkUp: CheckUp, earlier: CheckUp[], units: Units): Finding {
@@ -195,10 +220,10 @@ export function headlineOf(checkUp: CheckUp, earlier: CheckUp[], units: Units): 
   const light = checkUp.warningLight;
 
   if (count('stored') > 0) return { text: codes('stored') + (light ? ', warning light on' : ''), look: true };
-  if (light) return { text: 'Warning light on, but no stored code', look: true };
-  if (count('pending') > 0) return { text: `${codes('pending')}, no warning light yet`, look: true };
+  if (light) return { text: checkUp.codes.stored === null ? 'Warning light on, but the car didn’t say why' : 'Warning light on, but no stored code', look: true };
+  if (count('pending') > 0) return { text: codes('pending') + (light === null ? '' : ', no warning light yet'), look: true };
   if (count('permanent') > 0) return { text: 'Cleared, but not yet confirmed as fixed', look: true };
-  if (checkUp.codes.stored === null) return { text: "The car didn't say if it has codes", look: true };
+  if (checkUp.codes.stored === null) return { text: 'The car didn’t say if it has codes', look: true };
 
   const findings = findingsOf(checkUp, earlier, units);
   if (findings.some(({ look }) => look)) return { text: 'No codes, but something needs a look', look: true };

@@ -1,0 +1,217 @@
+/* What the car cost, above the log */
+
+.log-sums {
+  display: grid;
+  gap: 1rem 1.75rem;
+}
+
+@media (min-width: 23rem) {
+  .log-sums[data-chart]:has(.log-costs) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+
+.log-costs {
+  display: grid;
+  align-content: space-between;
+  gap: 0.75rem;
+}
+
+.log-costs > dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.75rem;
+}
+
+@media (min-width: 23rem) {
+  [data-chart] > .log-costs > dl {
+    flex-direction: column;
+  }
+}
+
+.log-costs > dl > div {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.log-figure {
+  font: 600 1.875rem/1 var(--condensed);
+  font-variant-numeric: tabular-nums;
+}
+
+.log-figure small {
+  color: var(--soft);
+  font-size: 0.6em;
+}
+
+.log-unfold {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 0.375rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 500;
+}
+
+.log-unfold:hover {
+  color: var(--ink);
+}
+
+:is(.log-unfold, .log-fold) .arrow {
+  transition: rotate var(--quick);
+}
+
+:is(.log-unfold, .log-fold)[aria-expanded='true'] .arrow {
+  rotate: 90deg;
+}
+
+.log-years {
+  grid-column: 1 / -1;
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-years :is(th, td) {
+  padding: 0.375rem 0;
+  font-weight: 500;
+  text-align: right;
+}
+
+.log-years :is(th, td):first-child {
+  text-align: left;
+}
+
+.log-years thead th {
+  padding-top: 0;
+  color: var(--soft);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
+.log-years tbody tr {
+  border-top: 1px solid var(--line);
+}
+
+/* The chart of the fuel economy */
+
+.log-chart {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.log-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.log-plot {
+  position: relative;
+  height: 5rem;
+  margin-left: 1.5rem;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.log-plot > * {
+  position: absolute;
+  pointer-events: none;
+}
+
+.log-gridline {
+  right: 0;
+  left: 0;
+  height: 0;
+  border-top: 1px solid var(--line);
+  color: var(--soft);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 0;
+  text-indent: -1.5rem;
+}
+
+.log-plot > svg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.log-plot path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+.log-plot .log-average {
+  stroke: var(--soft);
+  stroke-dasharray: 6 4;
+  stroke-linecap: butt;
+  stroke-width: 1.5px;
+}
+
+.log-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: -0.25rem;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--bay);
+  forced-color-adjust: none;
+}
+
+.log-crosshair {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  margin-left: -0.5px;
+  background: var(--soft);
+}
+
+/* Only for the keyboard and for whoever listens. The pointer is on the plot itself. */
+.log-plot > input {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}
+
+.log-chart:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 0.625rem;
+  border-radius: 0.125rem;
+}
+
+.log-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-left: 1.5rem;
+  color: var(--soft);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.log-usual {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.log-usual::before {
+  content: '';
+  width: 1rem;
+  height: 1.5px;
+  background: linear-gradient(90deg, currentColor 6px, transparent 0 10px, currentColor 0);
+  forced-color-adjust: none;
+}

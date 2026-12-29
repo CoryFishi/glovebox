@@ -1,0 +1,172 @@
+/* What the car needs and when. See Care.tsx. */
+
+/* In place of a hairline, each row ends with a gauge. The strong part has passed since the last time, and full means due. */
+.care-list > li + li {
+  border-top: 0;
+}
+
+.care-row {
+  grid-template-columns: 1fr auto;
+  column-gap: 0.75rem;
+}
+
+.rows > li > .care-row {
+  padding: 0.75rem 0 0.9375rem;
+}
+
+.care-row > :is(strong, span) {
+  grid-column: 1;
+}
+
+.care-row strong {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.care-row .due {
+  font: 600 1.3125rem/1.25 var(--condensed);
+}
+
+.care-row .arrow {
+  grid-area: 1 / 2;
+  align-self: center;
+  color: var(--soft);
+  transition: rotate var(--quick);
+}
+
+.care-row[aria-expanded='true'] .arrow {
+  rotate: 270deg;
+}
+
+.care-row > .care-gauge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+/* Clear of the gauge. */
+.rows > li > .care-row:focus-visible::before {
+  bottom: -0.4375rem;
+}
+
+.care-gauge {
+  display: block;
+  height: 1px;
+  background: var(--line);
+}
+
+.care-gauge::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: calc(var(--passed) * 100%);
+  height: 3px;
+  border-radius: 0 1.5px 1.5px 0;
+  background: var(--ink);
+  transition: width var(--calm);
+}
+
+.care-put-off {
+  padding: 0.625rem 0;
+}
+
+.care-list .care-put-off {
+  border-bottom: 1px solid var(--line);
+}
+
+/* The jobs of one visit. */
+.care-inside {
+  padding: 0.25rem 0 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.care-inside > .actions {
+  margin-top: 0.75rem;
+}
+
+/* What the display shows, as large as it stands on the dashboard. */
+.care-codes > li {
+  display: grid;
+  grid-template-columns: 2.25rem 1fr;
+  align-items: start;
+  padding: 0.875rem 0;
+}
+
+.care-codes .code {
+  font: 600 2.25rem/0.9 var(--condensed);
+}
+
+.care-codes ul {
+  display: grid;
+  gap: 0.5rem;
+  padding-top: 0.25rem;
+}
+
+.care-codes .soft {
+  display: block;
+}
+
+@media (pointer: coarse) {
+  .care-codes ul {
+    gap: 1rem;
+  }
+
+  .care-codes a {
+    display: inline-block;
+  }
+
+  :is(.care-codes a, .care-rest) {
+    position: relative;
+  }
+
+  :is(.care-codes a, .care-rest)::after {
+    content: '';
+    position: absolute;
+    inset: -0.5rem -0.75rem;
+  }
+}
+
+.care-more {
+  display: grid;
+  gap: 1rem;
+}
+
+.care-more details > :not(summary) {
+  margin-top: 0.75rem;
+}
+
+.care-more details > p + section {
+  margin-top: 1.25rem;
+}
+
+.care-more details > section + section {
+  margin-top: 1.5rem;
+}
+
+.care-more h3 {
+  color: var(--soft);
+  font-weight: 500;
+}
+
+.care-name {
+  text-decoration: none;
+}
+
+.care-name:hover {
+  text-decoration: underline;
+}
+
+/* On the page of one job it stands for itself. */
+.care-gauge.large {
+  height: 6px;
+  border-radius: 3px;
+}
+
+.care-gauge.large::before {
+  height: 6px;
+  border-radius: 3px;
+}

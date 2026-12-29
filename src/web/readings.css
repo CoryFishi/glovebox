@@ -1,0 +1,368 @@
+/* The marks of the tracks. The key above the readings shows the same ones. */
+.reading-now,
+.reading-once,
+.reading-before,
+.reading-usual,
+.reading-swing {
+  display: block;
+}
+
+.reading-now {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.reading-before {
+  width: 2px;
+  height: 1.125rem;
+  background: var(--soft);
+}
+
+.reading-usual {
+  width: 1.5rem;
+  height: 0.375rem;
+  border-radius: 1px;
+  background: var(--line);
+}
+
+.reading-swing {
+  height: 0.25rem;
+  border-radius: 0.125rem;
+  background: var(--ink);
+}
+
+/* High contrast in Windows drops backgrounds, and the marks are made of nothing else. */
+.readings-key i,
+.reading-track,
+.reading-course {
+  forced-color-adjust: none;
+}
+
+/* On a tablet the names and their numbers would drift apart. */
+.readings {
+  max-width: 40rem;
+}
+
+.readings-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.readings-top + .soft {
+  margin-top: 0.75rem;
+  text-wrap: pretty;
+}
+
+.readings-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+  font-size: 0.9375rem;
+}
+
+.readings-key > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  white-space: nowrap;
+}
+
+.readings section {
+  margin-top: 2rem;
+}
+
+.readings h2 {
+  margin-bottom: 0.375rem;
+}
+
+ul + .readings-key {
+  margin-top: 0.75rem;
+  color: var(--soft);
+}
+
+/* The name and its number, and below them the track and the trend. */
+.reading-row {
+  position: relative;
+  display: grid;
+  /* The number reaches as far to the left as it needs. All tracks end at the same place. */
+  grid-template-columns: minmax(0, 1fr) auto 6.125rem;
+  align-items: baseline;
+  row-gap: 0.125rem;
+  width: 100%;
+  padding: 0.5rem 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  isolation: isolate;
+}
+
+.reading-row::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -0.75rem;
+  border-radius: 0.375rem;
+  transition: background-color var(--quick);
+}
+
+.reading-row:hover::before {
+  background: var(--hover);
+}
+
+.reading-row:focus-visible {
+  outline: none;
+}
+
+.reading-row:focus-visible::before {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.reading-name {
+  padding-right: 1rem;
+  text-wrap: pretty;
+}
+
+.reading.moved .reading-name {
+  font-weight: 600;
+}
+
+/* Numbers end at the same place in every row, and units begin there. */
+.reading-value {
+  display: flex;
+  grid-column: 2 / -1;
+  align-items: baseline;
+  justify-content: end;
+  font: 600 1.75rem/1 var(--condensed);
+  white-space: nowrap;
+}
+
+.reading-value small {
+  color: var(--soft);
+  font-size: 1rem;
+}
+
+.reading-value .to {
+  margin: 0 0.25rem;
+}
+
+.reading-value .reading-unit {
+  width: 2.125rem;
+  padding-left: 0.1875rem;
+}
+
+.reading-value.none {
+  padding-right: 2.125rem;
+  color: var(--soft);
+}
+
+/* From back to front: the line, the usual range, a gap around the dot, the tick, the dot. */
+.reading-track {
+  position: relative;
+  grid-column: 1 / 3;
+  align-self: center;
+  height: 1.25rem;
+  margin-right: 1.25rem;
+  isolation: isolate;
+}
+
+.reading-track::before {
+  content: '';
+  position: absolute;
+  z-index: -3;
+  inset: calc(50% - 0.5px) 0 auto;
+  height: 1px;
+  background: var(--line);
+}
+
+.reading-track > *,
+.reading-course > i {
+  position: absolute;
+  top: 50%;
+  transition: left 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.reading-track > .reading-usual {
+  z-index: -2;
+  width: auto;
+  margin-top: -0.1875rem;
+}
+
+.reading-track > .reading-before {
+  margin: -0.5625rem 0 0 -1px;
+}
+
+.reading-track > .reading-now,
+.reading-course > .reading-now {
+  margin: -0.3125rem 0 0 -0.3125rem;
+}
+
+.reading-track > .reading-now::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin: -0.125rem;
+  border-radius: 50%;
+  background: var(--bay);
+}
+
+.reading-track > .flag,
+.reading-course > .flag {
+  margin: -0.5rem 0 0 -0.5rem;
+}
+
+.reading-swing,
+.reading-course > .reading-swing {
+  margin-top: -0.125rem;
+}
+
+.reading-trend {
+  align-self: center;
+  justify-self: end;
+  margin-right: 2.125rem;
+  overflow: visible;
+}
+
+.reading-trend polyline {
+  fill: none;
+  stroke: color-mix(in oklab, var(--soft) 60%, var(--bay));
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.moved .reading-trend polyline {
+  stroke: var(--ink);
+}
+
+.reading-trend circle {
+  fill: var(--ink);
+}
+
+.reading-words {
+  grid-column: 1 / -1;
+  font-size: 0.9375rem;
+  text-wrap: balance;
+}
+
+/* What a row unfolds into. */
+.reading-more {
+  padding: 0.25rem 0 1.25rem;
+  font-size: 0.9375rem;
+  animation: reading-more var(--calm);
+}
+
+@keyframes reading-more {
+  from {
+    opacity: 0;
+    translate: 0 -0.25rem;
+  }
+}
+
+.reading-more > p {
+  color: var(--soft);
+  text-wrap: pretty;
+}
+
+.reading-more > .quiet {
+  margin-top: 0.5rem;
+}
+
+.reading-past {
+  --day: 6.5rem;
+  --value: 6rem;
+  position: relative;
+  margin-top: 0.75rem;
+}
+
+.reading-past.swings {
+  --value: 8rem;
+}
+
+.reading-past table {
+  position: relative;
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.reading-past tr {
+  height: 1.75rem;
+}
+
+.reading-past :is(th, td) {
+  padding: 0;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.reading-past th:first-child {
+  width: var(--day);
+}
+
+.reading-past td:last-child {
+  width: var(--value);
+}
+
+.reading-past .reading-value {
+  font-size: 1.1875rem;
+}
+
+.reading-past .reading-value small {
+  font-size: 0.9375rem;
+}
+
+.unlike {
+  color: var(--soft);
+}
+
+/* Behind the table, in its middle column. */
+.reading-course {
+  position: absolute;
+  inset: 0 calc(var(--value) + 0.75rem) 0 calc(var(--day) + 0.5rem);
+}
+
+.reading-course > .reading-usual {
+  top: 0;
+  bottom: 0;
+  width: auto;
+  height: auto;
+  background: color-mix(in oklab, var(--line) 45%, transparent);
+}
+
+.reading-course svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.reading-course polyline {
+  fill: none;
+  stroke: var(--soft);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.reading-once {
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin: -0.21875rem 0 0 -0.21875rem;
+  border-radius: 50%;
+  background: var(--soft);
+}
+
+/* The words need the place where the drawing runs. */
+.unlike td > span {
+  position: relative;
+  padding: 0 0.375rem;
+  margin-left: -0.375rem;
+  background: var(--bay);
+}

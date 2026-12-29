@@ -1,0 +1,42 @@
+{
+ "about": {
+  "today": "2026-12-27",
+  "units": "us",
+  "currency": "USD"
+ },
+ "is": "visits",
+ "visits": [
+  {
+   "pages": [
+    0
+   ],
+   "is": "estimate",
+   "on": "2025-11-19",
+   "odometer": 238741.4,
+   "shop": "Lopez & Daughter Auto Repair",
+   "cost": {
+    "amount": 899.65,
+    "currency": "USD"
+   },
+   "jobs": [],
+   "others": [],
+   "meant": [
+    "alignment"
+   ],
+   "notDone": [
+    "alignment"
+   ],
+   "parts": [
+    "Rear struts KYB 335610, 2",
+    "Rear strut mounts SM5479, 2"
+   ],
+   "vinEnd": "0417",
+   "car": {
+    "year": "2008",
+    "make": "Pontiac",
+    "model": "Torrent"
+   },
+   "number": "12874"
+  }
+ ]
+}

@@ -7,7 +7,10 @@ export interface StandIns {
   copied: string;
   /** Everything in the chosen folder, by path. */
   files(): Promise<Record<string, string>>;
-  write(path: string, text: string): Promise<void>;
+  /** The same for files that aren't texts. */
+  bytes(): Promise<Record<string, Uint8Array>>;
+  write(path: string, content: string | Uint8Array<ArrayBuffer>): Promise<void>;
+  remove(path: string): Promise<void>;
 }
 
 declare global {
@@ -40,12 +43,21 @@ if (isSecureContext) {
       for await (const [path, file] of walk(await pick())) found[path] = await file.text();
       return found;
     },
-    async write(path, text) {
+    async bytes() {
+      const found: Record<string, Uint8Array> = {};
+      for await (const [path, file] of walk(await pick())) found[path] = new Uint8Array(await file.arrayBuffer());
+      return found;
+    },
+    async write(path, content) {
       const [folder = '', file = ''] = path.split('/');
       const handle = await (await (await pick()).getDirectoryHandle(folder, { create: true })).getFileHandle(file, { create: true });
       const writer = await handle.createWritable();
-      await writer.write(text);
+      await writer.write(content);
       await writer.close();
+    },
+    async remove(path) {
+      const [folder = '', file = ''] = path.split('/');
+      await (await (await pick()).getDirectoryHandle(folder)).removeEntry(file);
     },
   };
 

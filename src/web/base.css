@@ -1,0 +1,549 @@
+/*
+ * Colors, type and the basic elements. The look comes from California's
+ * license plates and highway signs, like the typeface.
+ */
+
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/barlow/files/barlow-latin-ext-400-normal.woff2') format('woff2');
+  unicode-range: U+100-130, U+132-151, U+154-24F, U+259, U+1E00-1E9F, U+1EF2-1EFF, U+20A3, U+20BA, U+20BD, U+2113;
+}
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/barlow/files/barlow-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2000-206F, U+20AC, U+2122, U+2212, U+2215;
+}
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 500;
+  font-display: swap;
+  src: url('@fontsource/barlow/files/barlow-latin-ext-500-normal.woff2') format('woff2');
+  unicode-range: U+100-130, U+132-151, U+154-24F, U+259, U+1E00-1E9F, U+1EF2-1EFF, U+20A3, U+20BA, U+20BD, U+2113;
+}
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 500;
+  font-display: swap;
+  src: url('@fontsource/barlow/files/barlow-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2000-206F, U+20AC, U+2122, U+2212, U+2215;
+}
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/barlow/files/barlow-latin-ext-600-normal.woff2') format('woff2');
+  unicode-range: U+100-130, U+132-151, U+154-24F, U+259, U+1E00-1E9F, U+1EF2-1EFF, U+20A3, U+20BA, U+20BD, U+2113;
+}
+@font-face {
+  font-family: 'Barlow';
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/barlow/files/barlow-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2000-206F, U+20AC, U+2122, U+2212, U+2215;
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-ext-600-normal.woff2') format('woff2');
+  unicode-range: U+100-130, U+132-151, U+154-24F, U+259, U+1E00-1E9F, U+1EF2-1EFF, U+20A3, U+20BA, U+20BD, U+2113;
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2000-206F, U+20AC, U+2122, U+2212, U+2215;
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* The floor of the 3D stage fades into this color, so text stands on it without a panel. */
+  --bay: light-dark(#dfe0de, #16181b);
+  /* Fields, menus and labels in the stage. */
+  --raised: light-dark(#ebecea, #202327);
+  --line: light-dark(#b7bab7, #3b3f45);
+  --ink: light-dark(#15171a, #f1f2ef);
+  --soft: light-dark(#4f5459, #a7acb1);
+
+  /* Only for what needs a look, and never without a word or the diamond. */
+  --amber: #ffb020;
+
+  --condensed: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --bar: 3rem;
+  --column: clamp(20rem, 44vw, 26rem);
+  /* How much room a scrollbar takes. */
+  --scrollbar: 0px;
+  --quick: 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  --calm: 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* Behind a row the pointer is on. */
+  --hover: color-mix(in oklab, var(--ink) 7%, transparent);
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bay);
+  color: var(--ink);
+  font: 400 1rem/1.45 Barlow, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1,
+h2 {
+  font-family: var(--condensed);
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: 3.25rem;
+  line-height: 0.94;
+  letter-spacing: -0.005em;
+}
+
+h2 {
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+
+h3 {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* The sentence that says how the car is. */
+.verdict {
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.soft {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+p,
+li,
+dd {
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Only a starting point for whoever listens or uses the keyboard, not a control. */
+[tabindex='-1']:not([role='tab']):focus-visible {
+  outline: none;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.625rem;
+  padding: 0.25rem 1.125rem;
+  border: 1.5px solid var(--line);
+  border-radius: 0.375rem;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  line-height: 1.15;
+  text-decoration: none;
+  transition: background-color var(--quick), border-color var(--quick);
+}
+
+.button:hover {
+  border-color: var(--ink);
+}
+
+.button.main {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bay);
+}
+
+.button.main:hover {
+  background: color-mix(in oklab, var(--ink) 84%, var(--bay));
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* A button inside a sentence or a row. */
+.quiet {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+}
+
+.quiet:hover {
+  text-decoration-color: currentColor;
+}
+
+/* A finger needs more room than a pointer. */
+@media (pointer: coarse) {
+  :is(.quiet, summary) {
+    position: relative;
+  }
+
+  :is(.quiet, summary)::after {
+    content: '';
+    position: absolute;
+    inset: -0.5rem;
+  }
+}
+
+/* What must not break at its hyphen: '12-volt', '5-31'. */
+.whole {
+  white-space: nowrap;
+}
+
+/* One of a few. For buttons with aria-pressed and for links with aria-current. */
+.segments {
+  display: inline-flex;
+  border: 1.5px solid var(--line);
+  border-radius: 0.375rem;
+}
+
+.segments > * {
+  min-height: 2.125rem;
+  padding: 0.25rem 0.875rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: none;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.segments > [aria-pressed='true'],
+.segments > [aria-current='true'] {
+  background: var(--ink);
+  color: var(--bay);
+}
+
+
+.tabs {
+  display: flex;
+  gap: clamp(0.5rem, 25cqi - 3.75rem, 1.5rem);
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs > * {
+  margin-bottom: -1px;
+  padding: 0.625rem 0;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--soft);
+  font: 600 1.25rem/1 var(--condensed);
+  white-space: nowrap;
+}
+
+.tabs > :hover {
+  color: var(--ink);
+}
+
+.tabs > [aria-selected='true'] {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+label,
+legend {
+  font-weight: 600;
+}
+
+input:where([type='text'], [type='search'], [type='date'], :not([type])),
+textarea,
+select {
+  width: 100%;
+  min-height: 2.625rem;
+  padding: 0.5rem 0.75rem;
+  border: 1.5px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--raised);
+  color: inherit;
+  font: inherit;
+}
+
+/* The browser would make it too faint to read. */
+::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+
+/* The browser would draw it blue. */
+::-webkit-search-cancel-button {
+  width: 0.75rem;
+  height: 0.75rem;
+  background:
+    linear-gradient(45deg, transparent calc(50% - 1px), currentColor 0 calc(50% + 1px), transparent 0),
+    linear-gradient(-45deg, transparent calc(50% - 1px), currentColor 0 calc(50% + 1px), transparent 0);
+  appearance: none;
+  cursor: pointer;
+}
+
+textarea {
+  resize: vertical;
+}
+
+/* Needs a look: a road warning sign, with its number inside or empty and small. */
+.flag {
+  --side: 1.75rem;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--side);
+  height: var(--side);
+  isolation: isolate;
+  color: #17130a;
+  font: 600 calc(var(--side) * 0.62) / 1 var(--condensed);
+}
+
+.flag::before {
+  content: '';
+  grid-area: 1 / 1;
+  z-index: -1;
+  width: 72%;
+  height: 72%;
+  rotate: 45deg;
+  border-radius: 12%;
+  background: var(--amber);
+  box-shadow: inset 0 0 0 1px var(--amber), inset 0 0 0 2.5px #17130a;
+}
+
+.flag > * {
+  grid-area: 1 / 1;
+}
+
+.flag.small {
+  --side: 1rem;
+}
+
+.flag.small::before {
+  box-shadow: inset 0 0 0 1.5px #17130a;
+}
+
+/* Nothing stands out. Dashed: the car didn't say. */
+.ring {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1.5px solid var(--soft);
+  border-radius: 50%;
+}
+
+.ring.dashed {
+  border-style: dashed;
+}
+
+.plate {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 1.875rem;
+  padding: 0.05rem 0.875rem 0;
+  border-radius: 0.3125rem;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--line);
+  color: var(--soft);
+  font: 600 1.125rem/1 var(--condensed);
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.plate:hover {
+  color: var(--ink);
+}
+
+/* The car in front: a real plate, white with an embossed rim, at night and by day. */
+.plate[aria-current] {
+  background: #f4f3ee;
+  box-shadow: inset 0 0 0 1.5px #f4f3ee, inset 0 0 0 2.75px #8d9196;
+  color: #1b2430;
+}
+
+/* As an answer, as tall as the buttons beside it. */
+.plate.to-press {
+  height: 2.625rem;
+  padding-inline: 1.125rem;
+  color: var(--ink);
+  font-size: 1.375rem;
+}
+
+.plate.to-press:hover {
+  background: #f4f3ee;
+  box-shadow: inset 0 0 0 1.5px #f4f3ee, inset 0 0 0 2.75px #8d9196;
+  color: #1b2430;
+}
+
+.plate .flag {
+  position: absolute;
+  top: -0.375rem;
+  right: -0.375rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+@property --thumb {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
+/*
+ * Where there is a mouse, a scrollbar is a thin line that only shows while the
+ * pointer is there or something moves. It keeps its room, so nothing jumps.
+ * Phones and high contrast stay with what the system draws.
+ */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  :root {
+    --scrollbar: 0.625rem;
+  }
+
+  html,
+  .column,
+  textarea {
+    --thumb: transparent;
+  }
+
+  html,
+  .column {
+    transition: --thumb 240ms;
+  }
+
+  :is(html, .column, textarea):is(:hover, [data-scrolling]) {
+    --thumb: var(--line);
+  }
+
+  ::-webkit-scrollbar {
+    width: var(--scrollbar);
+    height: var(--scrollbar);
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 1rem;
+    background: var(--thumb) padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:is(:hover, :active) {
+    background-color: var(--soft);
+  }
+
+  /* Firefox */
+  @supports not selector(::-webkit-scrollbar) {
+    html,
+    .column,
+    textarea {
+      scrollbar-color: var(--thumb) transparent;
+      scrollbar-width: thin;
+    }
+  }
+}
+
+/* High contrast in Windows drops backgrounds, and with them the diamonds and what is chosen. */
+@media (forced-colors: active) {
+  .flag {
+    forced-color-adjust: none;
+  }
+
+  .segments > [aria-pressed='true'],
+  .segments > [aria-current='true'] {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .tabs > :not([aria-selected='true']) {
+    border-color: Canvas;
+  }
+
+  [aria-disabled='true'] {
+    color: GrayText;
+  }
+
+  /* The large line would paint over the small one above it. */
+  .car-title {
+    color: CanvasText;
+    forced-color-adjust: none;
+  }
+}

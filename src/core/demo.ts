@@ -1,7 +1,9 @@
 import { runCheckUp } from './checkup.ts';
+import { civicLog, torrentLog } from './demo-logs.ts';
 import type { Link } from './elm.ts';
+import { guessLooks } from './looks.ts';
 import { pretendLink, type PretendCar } from './pretend.ts';
-import { carId, newCar, newNote, type GloveboxRecord } from './records.ts';
+import { carId, newCar, type Entry, type GloveboxRecord } from './records.ts';
 
 /**
  * Two made-up histories for trying Glovebox without an adapter. They run
@@ -10,8 +12,9 @@ import { carId, newCar, newNote, type GloveboxRecord } from './records.ts';
 
 interface Story {
   name: string;
+  paint: string;
   visits: { daysAgo: number; hour: number; car: PretendCar }[];
-  notes: { daysAgo: number; text: string }[];
+  log: (car: string, now: Date) => Entry[];
 }
 
 /** An intake hose that wasn't put back properly after a new air filter, getting worse. */
@@ -91,6 +94,7 @@ const LEAN = { stored: ['P0171'], pending: ['P0171'], permanent: [] };
 const STORIES: Story[] = [
   {
     name: '2008 Pontiac Torrent',
+    paint: '#8d1b1f',
     visits: [
       { daysAgo: 148, hour: 17, car: torrent(0, {}, { 0x21: 0, 0x2f: 62, 0x30: 96, 0x31: 3120, 0x46: 27 }) },
       { daysAgo: 97, hour: 10, car: torrent(0.3, {}, { 0x21: 0, 0x2f: 34, 0x30: 158, 0x31: 5010, 0x46: 21 }) },
@@ -109,16 +113,17 @@ const STORIES: Story[] = [
         ),
       },
     ],
-    notes: [{ daysAgo: 121, text: 'Changed the air filter. Had to pull the intake hose off to get at it.' }],
+    log: torrentLog,
   },
   {
     name: '2026 Honda Civic Hybrid',
+    paint: '#b4b8bb',
     visits: [
       { daysAgo: 83, hour: 12, car: civic({}, { 0x0c: 0, 0x04: 0, 0x0b: 99, 0x10: 0, 0x2f: 90, 0x30: 41, 0x31: 1190, 0x46: 22, 0xa6: 1210 }) },
       { daysAgo: 39, hour: 16, car: civic({}, { 0x2f: 55, 0x30: 118, 0x31: 3850, 0x46: 11, 0xa6: 3870 }) },
       { daysAgo: 6, hour: 11, car: civic({ software: ['PRETEND-HYBRID-2'] }, { 0x07: -1.6, 0x2f: 78, 0x30: 163, 0x31: 5390, 0x46: 4, 0xa6: 5410 }) },
     ],
-    notes: [{ daysAgo: 20, text: 'First oil change at the dealer. They said they also updated the software.' }],
+    log: civicLog,
   },
 ];
 
@@ -129,15 +134,15 @@ export async function demoRecords(now = new Date()): Promise<GloveboxRecord[]> {
     at.setHours(hour, 20, 0, 0);
     return at;
   };
-  const cars = STORIES.map(async ({ name, visits, notes }): Promise<GloveboxRecord[]> => {
+  const cars = STORIES.map(async ({ name, paint, visits, log }): Promise<GloveboxRecord[]> => {
     const id = carId(name);
     const checkUps = visits.map(({ daysAgo, hour, car }) =>
       runCheckUp(pretendLink(car), { car: id, pretend: true, at: day(daysAgo, hour), watch: 0 }),
     );
     return [
-      { ...newCar(name, day(160, 12)), pretend: true },
+      { ...newCar(name, day(160, 12)), looks: { ...guessLooks(name), paint }, pretend: true },
       ...(await Promise.all(checkUps)),
-      ...notes.map(({ daysAgo, text }) => newNote(id, text, 'owner', day(daysAgo, 19))),
+      ...log(id, now),
     ];
   });
   return (await Promise.all(cars)).flat();

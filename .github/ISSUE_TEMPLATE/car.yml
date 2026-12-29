@@ -27,8 +27,8 @@ body:
   - type: input
     id: device
     attributes:
-      label: Which device and browser?
-      placeholder: Windows laptop with Chrome
+      label: Where did Glovebox run?
+      placeholder: The app on a Windows laptop, or Chrome on an Android phone
     validations:
       required: true
   - type: dropdown
@@ -53,6 +53,6 @@ body:
     attributes:
       label: Raw data
       description: |
-        After a check-up, open "How this check-up was made" on the car's page and press "Copy the raw data". After an error, press "Copy the details".
+        After a check-up, open the "Check-ups" tab, then "How this check-up was made" at the end, and press "Copy the raw data". After an error, press "Copy the details".
         Glovebox leaves the VIN out, but please look it over before you post it.
       render: text

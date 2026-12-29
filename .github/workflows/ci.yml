@@ -16,7 +16,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -30,10 +30,15 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npx install-electron --no
       - run: npm run build
-      - run: npm test
+      - name: Test, with a screen for the desktop app
+        run: |
+          # Ubuntu blocks what Chromium's sandbox is built on, except for programs it knows.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          xvfb-run --auto-servernum npm test
       - name: Test the finished connector on the oldest Node.js
-        run: node --test test/mcp.test.ts
+        run: node --test test/mcp*.test.ts
         env:
           GLOVEBOX_MCP: dist/glovebox-mcp.mjs
           GLOVEBOX_NODE: ${{ steps.oldest.outputs.node }}
