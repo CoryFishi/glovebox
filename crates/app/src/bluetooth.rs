@@ -97,6 +97,7 @@ struct Line {
 pub struct Bluetooth {
     news: Teller,
     radio: Radio,
+    ended: AtomicBool,
     search: Arc<Mutex<Option<Search>>>,
     /// By the number the page has given them.
     lines: Mutex<HashMap<u32, Line>>,
@@ -113,7 +114,7 @@ fn lock<T>(it: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Bluetooth {
     pub fn new(news: Teller) -> Self {
-        Self { news, radio: Radio::new(), search: Arc::default(), lines: Mutex::default() }
+        Self { news, radio: Radio::new(), ended: AtomicBool::new(false), search: Arc::default(), lines: Mutex::default() }
     }
 
     /// Says what is around, again and again, and waits until one of them is picked. `None` if the search was ended without a
@@ -126,11 +127,16 @@ impl Bluetooth {
         let current = self.search.clone();
         let mine = around.clone();
         let searching = || {
-            if !self.radio.is_on() {
-                return Err("no-bluetooth");
+            let running = || lock(&self.search).as_ref().is_some_and(|now| Arc::ptr_eq(&now.around, &around));
+            if self.ended.load(Ordering::Acquire) {
+                return Ok(None);
             }
+            let on = self.radio.is_on(|| !running());
             if let Ok(answer) = picked.try_recv() {
                 return answer;
+            }
+            if !on {
+                return Err("no-bluetooth");
             }
             self.news.tell("bluetooth.devices", Vec::<Device>::new());
             let news = self.news.clone();
@@ -188,6 +194,10 @@ impl Bluetooth {
     /// Connects to a device that was found. `number` is how the page calls the connection.
     pub fn connect(&self, number: u32, id: &str) -> Result<(), String> {
         let is_over = self.begin_line(number);
+        if self.ended.load(Ordering::Acquire) {
+            self.close(number);
+            return Err("cancelled".into());
+        }
         let made = self.reach(number, id, &is_over);
         self.finish_line(number, is_over, made)
     }
@@ -279,6 +289,7 @@ impl Bluetooth {
 
     /// Ends everything.
     pub fn end(&self) {
+        self.ended.store(true, Ordering::Release);
         self.cancel();
         let lines: Vec<_> = lock(&self.lines).drain().collect();
         for (_, line) in &lines {
@@ -310,6 +321,7 @@ mod tests {
         let bluetooth = Bluetooth::new(Teller::default());
         let old = bluetooth.begin_line(1);
         bluetooth.end();
+        assert_eq!(bluetooth.search(false), Ok(None));
         let current = bluetooth.begin_line(1);
         assert!(bluetooth.finish_line(1, old, Err("too late".into())).is_err());
         assert!(Arc::ptr_eq(&lock(&bluetooth.lines)[&1].is_over, &current));

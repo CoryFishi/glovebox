@@ -39,11 +39,10 @@ export function desktopApp(): Desktop {
     phone = answer.then(() => {}, () => {});
     return answer;
   }
-  // A late answer to the previous page must not match a new connection.
-  let connections = crypto.getRandomValues(new Uint32Array(1))[0]!;
+  let connections = 0;
 
   async function connect(id: string, signal?: AbortSignal): Promise<Link> {
-    const number = (connections = (connections + 1) >>> 0);
+    const number = (connections += 1);
     const close = () => ask<void>('bluetooth.close', { number });
     const hangUp = () => void close();
     signal?.addEventListener('abort', hangUp, { once: true });

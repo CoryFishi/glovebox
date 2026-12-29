@@ -23,7 +23,12 @@ impl Teller {
 
 /// The page wants to hear the news. One that has loaded anew takes the place of the one before.
 #[tauri::command]
-pub fn listen(app: State<'_, App>, page: Channel<Value>) {
+pub fn listen(webview: tauri::Webview, app: State<'_, App>, page: Channel<Value>) {
+    if webview.label() != crate::window::MAIN {
+        return;
+    }
+    let previous = app.page().news.0.lock().unwrap_or_else(PoisonError::into_inner).replace(page.clone());
+    drop(previous);
     let previous = app.news.0.lock().unwrap_or_else(PoisonError::into_inner).replace(page);
     drop(previous);
 }

@@ -58,11 +58,13 @@ pub fn open(app: &AppHandle, data: &Path) -> tauri::Result<()> {
         .on_download(|_, _| false)
         .on_page_load(|window, load| {
             // This is the thread of the window, which has to go on.
-            let (app, event) = (window.app_handle().clone(), load.event());
-            thread::spawn(move || match event {
+            let app = window.app_handle().clone();
+            match load.event() {
                 PageLoadEvent::Started => app.state::<App>().page_is_gone(),
-                PageLoadEvent::Finished => app.state::<App>().tidy_up(),
-            });
+                PageLoadEvent::Finished => {
+                    thread::spawn(move || app.state::<App>().tidy_up());
+                }
+            }
         })
         .build()?;
     window.set_background_color(Some(bay(window.theme()?)))?;

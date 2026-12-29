@@ -84,7 +84,7 @@ impl Radio {
     pub const fn new() -> Self {
         Self
     }
-    pub fn is_on(&self) -> bool {
+    pub fn is_on(&self, _: impl Fn() -> bool) -> bool {
         said("bluetooth.json")["on"] == true
     }
     pub fn search(&self, tell: Box<dyn Fn(Found) + Send + Sync>) -> Result<Looking, String> {

@@ -22,13 +22,17 @@ use serde_json::{Value, json};
 use std::{
     env,
     path::Path,
-    sync::{Arc, Once},
+    sync::{
+        Arc, Mutex, Once, PoisonError,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread,
     time::Duration,
 };
 use tauri::{
     Manager, Webview,
-    ipc::{InvokeBody, InvokeResponseBody, Request, Response},
+    ipc::{Invoke, InvokeBody, InvokeResponseBody},
 };
 
 /// Everything the app works with.
@@ -36,22 +40,52 @@ pub struct App {
     pub folder: Arc<RecordFolder>,
     pub news: Teller,
     inbox: Inbox,
+    page: Mutex<Option<Arc<Page>>>,
+    writes: Writes,
+    tidied: Once,
+}
+
+/// A reload gets its own connections and its own channel, even if a worker is still finishing an old request.
+pub struct Page {
+    pub news: Teller,
+    retired: AtomicBool,
     phone: Phone,
     bluetooth: Bluetooth,
-    tidied: Once,
+}
+
+impl Page {
+    fn new(folder: Arc<RecordFolder>) -> Self {
+        let news = Teller::default();
+        let (here, over) = (news.clone(), news.clone());
+        let phone = Phone::new(folder, move || here.tell("phone.here", ()), move || over.tell("phone.closed", ()), system::phone_host());
+        Self { phone, bluetooth: Bluetooth::new(news.clone()), news, retired: AtomicBool::new(false) }
+    }
+    fn close(&self) {
+        self.retired.store(true, Ordering::Release);
+        self.bluetooth.end();
+        self.phone.close();
+    }
 }
 
 impl App {
     pub fn new(folder: Arc<RecordFolder>, news: Teller) -> Self {
-        let (here, over) = (news.clone(), news.clone());
-        let phone = Phone::new(folder.clone(), move || here.tell("phone.here", ()), move || over.tell("phone.closed", ()), system::phone_host());
-        Self { folder, inbox: Inbox::default(), phone, bluetooth: Bluetooth::new(news.clone()), news, tidied: Once::new() }
+        Self { folder, inbox: Inbox::default(), page: Mutex::default(), news, tidied: Once::new(), writes: Writes::new() }
+    }
+
+    pub fn page(&self) -> Arc<Page> {
+        self.page.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert_with(|| Arc::new(Page::new(self.folder.clone()))).clone()
     }
 
     /// A page that loads anew or has crashed shows no code any more and listens to no adapter, and can't say so.
     pub fn page_is_gone(&self) {
-        self.bluetooth.end();
-        self.phone.close();
+        let old = self.page.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(old) = old {
+            let pending = self.writes.begin();
+            thread::spawn(move || {
+                let _write = pending;
+                old.close();
+            });
+        }
     }
 
     /// Once after the start, when nobody waits for it: what was deleted long ago goes into the Recycle Bin.
@@ -61,11 +95,15 @@ impl App {
 
     /// Comes back once everything is where it belongs.
     pub fn close(&self) {
-        self.page_is_gone();
+        self.writes.finish();
+        let page = self.page.lock().unwrap_or_else(PoisonError::into_inner).take();
+        if let Some(page) = page {
+            page.close();
+        }
         self.folder.close();
     }
 
-    fn answer(&self, question: &str, given: &Value, content: Option<&[u8]>, asker: &Webview) -> Done<InvokeResponseBody> {
+    fn answer(&self, page: &Page, question: &str, given: &Value, content: Option<&[u8]>, asker: &Webview) -> Done<InvokeResponseBody> {
         let folder = &self.folder;
         match question {
             "records.load" => {
@@ -87,7 +125,7 @@ impl App {
             "inbox.list" => {
                 let ready = self.inbox.list(&folder.inbox());
                 if ready.look_again {
-                    let news = self.news.clone();
+                    let news = page.news.clone();
                     thread::spawn(move || {
                         thread::sleep(Duration::from_millis(STILL as u64));
                         news.tell("inbox.changed", ());
@@ -105,7 +143,7 @@ impl App {
                 folder.in_turn(|_| {
                     self.inbox.done(&folder.inbox(), name, &system::to_bin)?;
                     // A phone can reuse the name as soon as the next upload gets its turn.
-                    self.phone.forget(name);
+                    page.phone.forget(name);
                     Ok::<_, Trouble>(())
                 })?;
                 nothing()
@@ -115,13 +153,20 @@ impl App {
                 system::open_path(&folder.inbox())?;
                 nothing()
             }
-            "phone.open" => say(self.phone.open()?),
+            "phone.open" => {
+                let addresses = page.phone.open()?;
+                if page.retired.load(Ordering::Acquire) {
+                    page.phone.close();
+                    return nothing();
+                }
+                say(addresses)
+            }
             "phone.close" => {
-                self.phone.close();
+                page.phone.close();
                 nothing()
             }
             "phone.say" => {
-                self.phone.say(name_in(given)?, text_in(given)?);
+                page.phone.say(name_in(given)?, text_in(given)?);
                 nothing()
             }
             "phone.firewall" => say(env::current_exe().ok().and_then(|program| firewall_for(&program))),
@@ -151,25 +196,25 @@ impl App {
                 nothing()
             }
             "connector" => say(claude::connector(&folder.path())),
-            "bluetooth.search" => say(self.bluetooth.search(given == true)?),
+            "bluetooth.search" => say(page.bluetooth.search(given == true)?),
             "bluetooth.pick" => {
-                self.bluetooth.pick(given.as_str().unwrap_or_default());
+                page.bluetooth.pick(given.as_str().unwrap_or_default());
                 nothing()
             }
             "bluetooth.cancel" => {
-                self.bluetooth.cancel();
+                page.bluetooth.cancel();
                 nothing()
             }
             "bluetooth.connect" => {
-                self.bluetooth.connect(number_in(given)?, given["id"].as_str().unwrap_or_default())?;
+                page.bluetooth.connect(number_in(given)?, given["id"].as_str().unwrap_or_default())?;
                 nothing()
             }
             "bluetooth.write" => {
-                self.bluetooth.write(number_in(given)?, text_in(given)?)?;
+                page.bluetooth.write(number_in(given)?, text_in(given)?)?;
                 nothing()
             }
             "bluetooth.close" => {
-                self.bluetooth.close(number_in(given)?);
+                page.bluetooth.close(number_in(given)?);
                 nothing()
             }
             "window.minimize" | "window.maximize" | "window.close" => {
@@ -198,21 +243,70 @@ impl App {
 }
 
 /// The question stands in the head of the request and so does what belongs to it, because the content of a file comes as it is.
-#[tauri::command]
-pub async fn ask(webview: Webview, request: Request<'_>) -> Result<Response, String> {
+pub fn ask(Invoke { message, resolver, .. }: Invoke<tauri::Wry>) {
+    let webview = message.webview();
     if webview.label() != window::MAIN {
-        return Err("Only the page of the app may ask.".into());
+        return resolver.reject("Only the page of the app may ask.");
     }
-    let head = |name: &str| request.headers().get(name).map(|text| percent_decode_str(text.to_str().unwrap_or_default()).decode_utf8_lossy().into_owned());
-    let question = head("glovebox-question").unwrap_or_default();
-    let given = head("glovebox-given").and_then(|given| serde_json::from_str(&given).ok());
-    let (given, content) = match request.body() {
-        InvokeBody::Raw(content) => (given.unwrap_or_default(), Some(content.clone())),
-        InvokeBody::Json(body) => (given.unwrap_or_else(|| body["given"].clone()), None),
+    let question = message.headers().get("glovebox-question").and_then(|text| text.to_str().ok()).unwrap_or_default().to_owned();
+    // Count writes here, before a worker is scheduled. The last window can close in between.
+    let app = webview.state::<App>();
+    let page = app.page();
+    let pending = match question.as_str() {
+        "records.save" | "records.remove" | "papers.keep" | "inbox.put" | "inbox.done" | "copy.save" | "folder.choose" | "claude.ask" | "phone.open"
+        | "phone.close" => {
+            let Some(write) = app.writes.begin() else { return resolver.reject("Glovebox is closing.") };
+            Some(write)
+        }
+        _ => None,
     };
-    let answering =
-        tauri::async_runtime::spawn_blocking(move || webview.state::<App>().answer(&question, &given, content.as_deref(), &webview).map_err(in_words));
-    Ok(Response::new(answering.await.map_err(|error| error.to_string())??))
+    let answering = tauri::async_runtime::spawn_blocking(move || {
+        let _write = pending;
+        let given =
+            message.headers().get("glovebox-given").and_then(|value| serde_json::from_str(&percent_decode_str(value.to_str().ok()?).decode_utf8().ok()?).ok());
+        let (given, content) = match message.payload() {
+            InvokeBody::Raw(content) => (given.unwrap_or_default(), Some(content.as_slice())),
+            InvokeBody::Json(body) => (given.unwrap_or_else(|| body["given"].clone()), None),
+        };
+        webview.state::<App>().answer(&page, &question, &given, content, &webview).map_err(in_words)
+    });
+    resolver.respond_async_serialized(async move { answering.await.map_err(|error| error.to_string())?.map_err(Into::into) });
+}
+
+/// Each accepted write holds a sender. Dropping the last one releases the shutdown thread.
+struct Writes {
+    open: Mutex<Option<mpsc::Sender<()>>>,
+    done: Mutex<mpsc::Receiver<()>>,
+}
+impl Writes {
+    fn new() -> Self {
+        let (open, done) = mpsc::channel();
+        Self { open: Mutex::new(Some(open)), done: Mutex::new(done) }
+    }
+    fn begin(&self) -> Option<mpsc::Sender<()>> {
+        self.open.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+    fn finish(&self) {
+        self.open.lock().unwrap_or_else(PoisonError::into_inner).take();
+        let _ = self.done.lock().unwrap_or_else(PoisonError::into_inner).recv();
+    }
+}
+
+#[test]
+fn closing_waits_for_every_accepted_write_including_ones_still_queued() {
+    let writes = Writes::new();
+    let first = writes.begin().unwrap();
+    let queued = writes.begin().unwrap();
+    thread::scope(|scope| {
+        let closing = scope.spawn(|| writes.finish());
+        while writes.begin().is_some() {
+            thread::yield_now();
+        }
+        drop(first);
+        assert!(!closing.is_finished());
+        drop(queued);
+        closing.join().unwrap();
+    });
 }
 
 fn say(answer: impl serde::Serialize) -> Done<InvokeResponseBody> {

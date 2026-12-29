@@ -7,7 +7,7 @@ use crate::{
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, PoisonError, mpsc},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use windows::{
     Devices::{
@@ -89,10 +89,12 @@ impl Radio {
     }
 
     /// Whether this computer has Bluetooth and it is switched on.
-    pub fn is_on(&self) -> bool {
-        let state = || -> windows::core::Result<bool> {
-            let adapter = BluetoothAdapter::GetDefaultAsync()?.join()?;
-            Ok(adapter.IsLowEnergySupported()? && adapter.GetRadioAsync()?.join()?.State()? == RadioState::On)
+    pub fn is_on(&self, cancelled: impl Fn() -> bool) -> bool {
+        let until = Instant::now() + Duration::from_secs(15);
+        let stop = || cancelled() || Instant::now() >= until;
+        let state = || -> Result<bool, String> {
+            let adapter = wait_until(BluetoothAdapter::GetDefaultAsync(), stop)?;
+            Ok(adapter.IsLowEnergySupported().map_err(words)? && wait_until(adapter.GetRadioAsync(), stop)?.State().map_err(words)? == RadioState::On)
         };
         state().unwrap_or(false)
     }
