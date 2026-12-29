@@ -283,8 +283,8 @@ pub fn file_apart(stack: &Papers, now: &CarNow, about: &About) -> Answer<Anew> {
         left.retain(|_, e| !matches!(e,Entry::Todo(t) if is_in_vain(t,&works)));
         let main = others.iter().find(|e| is_main(e));
         for outcome in &filing.outcomes {
-            result.outcomes.push(match outcome {
-                Filed { entry, known, reminders, matter, papers } => Filed {
+            result.outcomes.push(match (outcome, main) {
+                (Filed { entry, known, reminders, matter, papers }, _) => Filed {
                     papers: papers.clone(),
                     matter: matter.clone(),
                     entry: left.get(entry.id()).unwrap_or(entry).clone(),
@@ -292,13 +292,9 @@ pub fn file_apart(stack: &Papers, now: &CarNow, about: &About) -> Answer<Anew> {
                     reminders: reminders.iter().filter(|t| left.contains_key(&t.id)).cloned().collect(),
                 },
                 // What the photo doesn't say, its entry knows.
-                Asks { matter, papers, .. } if main.is_some() && filing.outcomes.len() == 1 => Filed {
-                    papers: papers.clone(),
-                    matter: matter.clone(),
-                    entry: main.cloned().unwrap_or_else(|| unreachable!()),
-                    known: true,
-                    reminders: vec![],
-                },
+                (Asks { matter, papers, .. }, Some(main)) if filing.outcomes.len() == 1 => {
+                    Filed { papers: papers.clone(), matter: matter.clone(), entry: main.clone(), known: true, reminders: vec![] }
+                }
                 _ => outcome.clone(),
             })
         }
