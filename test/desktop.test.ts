@@ -18,7 +18,7 @@ import { isReadOnly } from '../src/core/guard.ts';
 import type { Change } from '../src/core/versions.ts';
 import type { DesktopShelf } from '../src/web/desktop-shelf.ts';
 import type { Desktop } from '../src/web/desktop.ts';
-import { follow, give, goTo, heading, isDrawn, openFirst, press, says, SLOW, soon } from './in-chrome.ts';
+import { follow, give, goTo, heading, isDrawn, openFirst, press, says, SLOW, soon, takesFrom } from './in-chrome.ts';
 
 /**
  * The finished desktop app, always with a data folder of its own. Most of it
@@ -70,7 +70,7 @@ describe('the desktop app', { skip: process.platform !== 'win32' && 'the app is 
     await build({ mode: 'app', logLevel: 'error', build: { outDir: pages, emptyOutDir: true } });
     // The parts of the page that use the app, so that a test can call them inside the page.
     const entry = ['desktop', 'desktop-shelf', 'bluetooth'].map((part) => `src/web/${part}.ts`);
-    await build({ configFile: false, publicDir: false, logLevel: 'error', build: { outDir: join(pages, 'parts'), lib: { entry, formats: ['es'] } } });
+    await build({ configFile: false, publicDir: false, logLevel: 'error', plugins: [takesFrom(join(pages, 'assets'))], build: { outDir: join(pages, 'parts'), lib: { entry, formats: ['es'] } } });
     await writeFile(join(pages, 'parts', 'test.js'), "import { desktop } from './desktop.js';\nwindow.glovebox = desktop;\n");
     await writeFile(join(pages, 'parts', 'empty.html'), '<!doctype html><title>Test</title><script type="module" src="test.js"></script>');
     await app;

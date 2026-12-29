@@ -59,7 +59,7 @@ interface Setting {
 }
 
 /** The pretend car needs the core too, and takes it from the page it is in. */
-const takesFrom = (assets: string): Plugin => ({
+export const takesFrom = (assets: string): Plugin => ({
   name: 'takes-from-page',
   enforce: 'pre',
   async transform(code) {
