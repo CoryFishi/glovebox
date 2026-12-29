@@ -26,7 +26,7 @@ use crate::{
     garage::{Found, Tell, say},
     papers::{Meant, Taken, about_in, key_of_page, keys_at, known_by, meant_by, open_in, take},
     pen::Pen,
-    pending::{all_places, going_along, left_behind, open_again, open_there, work_lost},
+    pending::{going_along, left_behind, open_there, work_lost},
     settling::{reopen, settled_text},
 };
 use glovebox_core::{
@@ -34,6 +34,7 @@ use glovebox_core::{
     js::Date,
     now::CarNow,
     papers::{
+        file_paper::{all_places, open_again},
         stack::stack_of,
         twins::{Read, twin_of},
     },
@@ -108,7 +109,7 @@ fn keep_paper(p: &Same<Paper>, kept: bool, now: &Found, pen: &mut Pen) -> Done<T
 }
 /// One of several receipts in a file. If two are on that page, both.
 fn keep_page(p: &Same<Paper>, page: usize, kept: bool, now: &Found, pen: &mut Pen) -> Done<Tell> {
-    let about = about_in(now)?;
+    let about = about_in(now);
     let open = open_in(p, now, &about)?;
     let places = open.iter().copied().filter(|n| n.floor() as usize == page).collect::<Vec<_>>();
     if places.is_empty() == kept {
@@ -122,7 +123,7 @@ fn keep_page(p: &Same<Paper>, page: usize, kept: bool, now: &Found, pen: &mut Pe
     let changed = if kept {
         take(&Taken { paper: p.clone(), open, places, unused: entries_from(p, now).is_empty() }, pen)?
     } else {
-        let places = all_places(&open, &open_again(page, p, now, &about, Date::now())?)?;
+        let places = all_places(open.into_iter().chain(open_again(page as f64, p, now, &about, Date::now())?));
         pen.paper(p, |one| {
             one.open = Some(places);
             one.kept = None;
@@ -146,7 +147,7 @@ fn move_paper(p: &Same<Paper>, kept: Option<bool>, confirmed: bool, now: &Found,
             expect_fits(e, now)?;
         }
     }
-    let about = about_in(now)?;
+    let about = about_in(now);
     let places = open_there(&along, &old, &about)?;
     let stays = left_behind(&along, &old, &about)?;
     let mut ids = HashMap::<String, String>::new();

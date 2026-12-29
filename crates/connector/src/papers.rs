@@ -5,13 +5,17 @@ use crate::{
     garage::{Everything, Found},
     inputs::{Args, some},
     pen::Pen,
-    pending::{open_on, place_for},
 };
 use glovebox_core::{
     days::may_be_same,
     js::{Date, text},
     now::CarNow,
-    papers::{matters::about_for, paper::About, stack::stack_of},
+    papers::{
+        file_paper::{open_on, place_for},
+        matters::about_for,
+        paper::About,
+        stack::stack_of,
+    },
     re,
     records::{CarRecord, Entry, INBOX, Kind, Paper, cars_in, file_path, is_inbox, only, papers_in},
     same::Same,
@@ -188,8 +192,8 @@ pub struct Taken {
     pub places: Vec<f64>,
     pub unused: bool,
 }
-pub fn about_in(now: &Found) -> Done<About> {
-    Ok(about_for(&now.all.records, now.units, &now.care.today, &crate::locale()))
+pub fn about_in(now: &Found) -> About {
+    about_for(&now.all.records, now.units, &now.care.today, &crate::locale())
 }
 pub fn open_in(p: &Same<Paper>, now: &CarNow, about: &About) -> Done<Vec<f64>> {
     let open = open_on(p, now, about, Date::now())?;
@@ -227,7 +231,7 @@ pub fn papers_for(a: &Args, facts: &Value, now: &Found) -> Done<Vec<Behind>> {
     Ok(found)
 }
 fn behind_of(p: Same<Paper>, file: Option<NewFile>, page: Option<usize>, facts: &Value, now: &Found) -> Done<Behind> {
-    let about = about_in(now)?;
+    let about = about_in(now);
     let other = p.car != now.car.id;
     let car = car_of(&p, &now.all);
     let its = now.cars_now(&p.car)?;
@@ -254,7 +258,8 @@ fn behind_of(p: Same<Paper>, file: Option<NewFile>, page: Option<usize>, facts: 
     let taken = if places.is_empty() {
         None
     } else {
-        let place = place_for(facts, &places, &p, &its, &about, Date::now())?;
+        let facts = serde_json::from_value(facts.clone()).map_err(|_| "This doesn’t fit into the log, so nothing was saved. Please check the values.")?;
+        let place = place_for(&facts, &places, &p, &its, &about, Date::now())?;
         let unused = other && !now.all.records.iter().filter_map(|r| r.entry()).any(|e| papers_in(e).contains(&p.id));
         Some(Taken { paper: p.clone(), open, places: vec![place], unused })
     };

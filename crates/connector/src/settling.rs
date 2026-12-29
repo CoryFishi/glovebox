@@ -1,5 +1,5 @@
 //! What work does to the problems in the log and to the shopping list.
-use crate::{answers::join, finding::key_of, garage::Found, pen::Pen, pending::open_without, problems::pick_problem};
+use crate::{answers::join, finding::key_of, garage::Found, pen::Pen, problems::pick_problem};
 use glovebox_core::{
     days::{format_on, last_day_of},
     finder::{
@@ -9,6 +9,7 @@ use glovebox_core::{
     fixes::noticed_after,
     js::text,
     logbook::name_of,
+    papers::file_paper::open_without,
     records::{Entry, Kind, Todo, Work},
     same::Same,
     words::first_line,
@@ -47,7 +48,7 @@ pub fn settle(now: &Found, pen: &mut Pen, before: Option<&Work>, after: &Work) -
 /// Opens the problems and reminders again that only these entries had settled.
 pub fn reopen(gone: &[Entry], others: &[Entry], now: &glovebox_core::now::CarNow, pen: &mut Pen) -> Done<Vec<Entry>> {
     let mut changes = vec![];
-    for changed in open_without(gone, others, now)? {
+    for changed in open_without(gone, others, now) {
         if let Some(entry) = others.iter().find(|e| e.id() == changed.id()) {
             match entry {
                 Entry::Todo(_) => changes.push(pen.change(entry, json!({"done":null}))?),

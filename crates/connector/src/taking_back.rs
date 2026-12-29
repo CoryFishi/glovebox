@@ -84,7 +84,7 @@ pub fn delete_one(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
     if !is_open_to_claude(&entry, now) {
         return Err("The owner wrote this entry, so only they can delete it, in Glovebox.".into());
     }
-    let open = open_without_its(&entry, now, &about_in(now)?)?;
+    let open = open_without_its(&entry, now, &about_in(now))?;
     pen.remove(entry.clone().into())?;
     for p in &now.papers {
         if let Some(left) = open.get(&p.id) {
