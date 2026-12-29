@@ -22,6 +22,7 @@ jobs:
           cache: npm
       - run: rustup update stable
       - run: npm ci
+      - run: npm run core
       - run: npx vite build --mode app --outDir release/page --emptyOutDir
       - run: node tools/probe/make.mjs
       - run: node --test --test-name-pattern="^probe$" test/zz-probe.test.ts
