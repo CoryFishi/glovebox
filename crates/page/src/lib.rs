@@ -84,4 +84,3 @@ pub extern "C" fn keep() {
 pub extern "C" fn forget(number: u32) {
     kept::drop(number);
 }
-

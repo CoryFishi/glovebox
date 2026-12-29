@@ -146,7 +146,9 @@ pub fn last_touched(path: &Path) -> Done<f64> {
 #[cfg(windows)]
 fn changed_at(path: &Path, _: &Metadata) -> Option<f64> {
     use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
-    use windows_sys::Win32::Storage::FileSystem::{FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, FileBasicInfo, GetFileInformationByHandleEx};
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, FileBasicInfo, GetFileInformationByHandleEx,
+    };
     let file = OpenOptions::new().access_mode(FILE_READ_ATTRIBUTES).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(path).ok()?;
     let mut info = FILE_BASIC_INFO::default();
     // SAFETY: the handle is open during the call, and `info` has the size that is named.
