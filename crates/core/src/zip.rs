@@ -253,7 +253,7 @@ const SUMS: [u32; 256] = {
     sums
 };
 /// CRC-32
-fn checksum(bytes: &[u8]) -> u32 {
+pub(crate) fn checksum(bytes: &[u8]) -> u32 {
     !bytes.iter().fold(!0u32, |sum, &b| SUMS[((sum ^ u32::from(b)) & 0xff) as usize] ^ (sum >> 8))
 }
 pub(crate) fn file_pairs(g: &mut Given) -> Result<Vec<(String, Vec<u8>)>, String> {
