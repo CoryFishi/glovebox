@@ -62,10 +62,14 @@ type Jobs = &'static [&'static str];
 enum Special {
     #[default]
     Regular,
+    /// A size alone says that somebody has bought the tire, but '235/65R17 rotation' doesn't.
     Sized,
+    /// Many of them are for the engine. One can be for the oil pan, or for a hole in a tire.
     Plugs,
+    /// To some makers this is the filter of the engine, and to others the one of the cabin.
     Either,
 }
+/// What is renewed when it is replaced, and what a service or a flush of it means as well.
 /// Alone: only if nothing else stands in the line, because the word is on many forms as well.
 #[derive(Clone, Copy, Default)]
 struct Meaning {
@@ -81,34 +85,50 @@ impl Meaning {
         [Replace, Named, Service, Flush, Charge].iter().any(|&d| self.get(d).is_some())
     }
 }
+/// Every rule starts at a word boundary in the plain text. Skip it if no word starts with any of its possible first signs.
+struct WordRule {
+    initials: u128,
+    rule: Re,
+}
+impl WordRule {
+    fn new(first: &str, pattern: &str, flags: &str) -> Self {
+        Self { initials: first.bytes().fold(0, |bits, b| bits | (1u128 << b)), rule: Re::new(pattern, flags) }
+    }
+}
+
 /// What a line can be about, in plain words. The first one that fits takes its words along, so what only sounds like a
 /// job stands before it: an oil pan is no oil, and a brake light is no brake.
-static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
+static THINGS: LazyLock<Vec<(WordRule, Meaning)>> = LazyLock::new(|| {
     vec![
-        (Re::new(r"(?<![^ ])(?:check engine(?: light)?)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
+        (WordRule::new("c", r"(?<![^ ])(?:check engine(?: light)?)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
         (
-            Re::new(r"(?<![^ ])(?:(?:battery|coolant|temperature|engine|abs|traction|maintenance|service) (?:warning )?light)(?![^ ])", "g"),
+            WordRule::new("abcemst", r"(?<![^ ])(?:(?:battery|coolant|temperature|engine|abs|traction|maintenance|service) (?:warning )?light)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:engine )?oil (?:or|and|&|\/) (?:other |any )?(?:fluid )?leak)(?![^ ])", "g"),
+            WordRule::new("eo", r"(?<![^ ])(?:(?:engine )?oil (?:or|and|&|\/) (?:other |any )?(?:fluid )?leak)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:engine )?oil level(?! (?:sensor|sender|switch|gauge|light|lamp|indicator|float)))(?![^ ])", "g"),
+            WordRule::new("eo", r"(?<![^ ])(?:(?:engine )?oil level(?! (?:sensor|sender|switch|gauge|light|lamp|indicator|float)))(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Top, &["oil-top-up"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "eo",
                 r"(?<![^ ])(?:(?:engine )?oil (?:filter )?(?:pan|leak|pressure|cooler|light|lamp|level|life|drain|plug|cap|filler|pump|seal|gasket|housing|line|sensor|switch|disposal|fee|consumption|monitor|separator|stain|spill|undercoat|recycle|absorbent|funnel|wrench|additive|treatment|filter wrench|city)(?: (?:light|switch|sensor|monitor|gasket|plug|line|fee|pan))*)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
-        (Re::new(r"(?<![^ ])(?:(?:used|waste|gear shift) oil(?: (?:disposal|fee|recycle))*)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
+        (
+            WordRule::new("guw", r"(?<![^ ])(?:(?:used|waste|gear shift) oil(?: (?:disposal|fee|recycle))*)(?![^ ])", "g"),
+            Meaning { special: Special::Regular, jobs: &[] },
+        ),
         // 'Changed oil in rear differential'
         (
-            Re::new(
+            WordRule::new(
+                "fglo",
                 r"(?<![^ ])(?:(?:gear )?(?:oil|fluid|lube|lubricant) (?:in|of|for|to|from)(?: (?:the|both|all|front|rear|center|and|&))* (?:differential|transfer case|axle|rear end)(?:(?: ?(?:,|\/|and|&|the|front|rear))+ ?(?:differential|transfer case|axle))*)(?![^ ])",
                 "g",
             ),
@@ -118,7 +138,7 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:oil|fluid|lube) (?:in|of|for|to|from)(?: (?:the|auto|automatic|manual))* transmission)(?![^ ])", "g"),
+            WordRule::new("flo", r"(?<![^ ])(?:(?:oil|fluid|lube) (?:in|of|for|to|from)(?: (?:the|auto|automatic|manual))* transmission)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[
@@ -130,142 +150,169 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "eo",
                 r"(?<![^ ])(?:(?:engine )?oil(?=(?: ?(?:,|and|&|\/))+ ?(?:coolant|transmission|fuel|water|turbo|vacuum|power steering|brake)(?: [a-z]+)? (?:line|hose|cooler|pipe|tube)(?: |$)))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "ce",
                 r"(?<![^ ])(?:(?:engine )?coolant(?=(?: ?(?:,|and|&|\/))+ ?(?:heater|radiator|oil|transmission|fuel|vacuum|brake|bypass)(?: [a-z]+)? (?:line|hose|pipe|tube)(?: |$)))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "p",
                 r"(?<![^ ])(?:power steering(?=(?: ?(?:,|and|&|\/))+ ?(?:ac|alternator|serpentine|drive|fan|timing|water|brake|transmission|fuel|coolant|heater|radiator)(?: [a-z]+)? (?:belt|hose|line|pump|cooler|seal)(?: |$)))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
+        // 'Battery and starter cables', 'oil and coolant lines': none of them is a battery or oil.
         (
-            Re::new(r"(?<![^ ])(?:battery(?=(?: ?(?:,|and|&|\/))+ ?(?:starter|alternator|solenoid)(?: [a-z]+)? (?:cable|wire)(?: |$)))(?![^ ])", "g"),
+            WordRule::new(
+                "b",
+                r"(?<![^ ])(?:battery(?=(?: ?(?:,|and|&|\/))+ ?(?:starter|alternator|solenoid)(?: [a-z]+)? (?:cable|wire)(?: |$)))(?![^ ])",
+                "g",
+            ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:wiper(?=(?: ?(?:,|and|&|\/))+ ?(?:washer|window|door|head light|turn)(?: [a-z]+)? (?:motor|switch)(?: |$)))(?![^ ])", "g"),
+            WordRule::new(
+                "w",
+                r"(?<![^ ])(?:wiper(?=(?: ?(?:,|and|&|\/))+ ?(?:washer|window|door|head light|turn)(?: [a-z]+)? (?:motor|switch)(?: |$)))(?![^ ])",
+                "g",
+            ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
-        (Re::new(r"(?<![^ ])(?:oil undercoat)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
-        (Re::new(r"(?<![^ ])(?:leak (?:engine )?oil)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
-        (Re::new(r"(?<![^ ])(?:gas ?,? oil ?,? ?(?:&|and)? ?lube)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
+        (WordRule::new("o", r"(?<![^ ])(?:oil undercoat)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
+        (WordRule::new("l", r"(?<![^ ])(?:leak (?:engine )?oil)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
+        (WordRule::new("g", r"(?<![^ ])(?:gas ?,? oil ?,? ?(?:&|and)? ?lube)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
         (
-            Re::new(
+            WordRule::new(
+                "cdefghrt",
                 r"(?<![^ ])(?:(?:(?:coolant|radiator|transmission|differential|transfer case|engine) )?(?:drain|freeze|glow|heater) plug(?: (?:gasket|washer))?)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         // 'PLUG,ENG OIL DRN'
+        // Catalogs and dealers name the thing first: 'FILTER-FUEL', 'BELT, TIMING', 'PLUGS, SPARK'. Behind another word it is only the next one of a list: 'fan belt, timing'.
         (
-            Re::new(
+            WordRule::new(
+                "p",
                 r"(?<![^ ])(?:(?<=^|(?:[|;:).]|\d[a-z]*|replace|new|each|and|&) )(?:plug)(?: (?:kit|set|sub|asm|assembly)){0,3}(?: ?[,-])? (?:(?:(?:engine|oil|coolant|radiator|transmission|differential|transfer case|axle|fluid) )*(?:drain|fill|filler|freeze|glow|heater|hole))(?= ?(?:$|[|(.]|[a-z]{1,3}\d|\d{4})))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:washer(?=(?: [.:|;,-])* (?:fill|topoff)(?: |$)))(?![^ ])", "g"),
+            WordRule::new("w", r"(?<![^ ])(?:washer(?=(?: [.:|;,-])* (?:fill|topoff)(?: |$)))(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Top, &["washer-fluid"]), (Set, &["washer-fluid"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?<=(?:fill|topoff) (?:the |up )?)washer(?! [a-z]))(?![^ ])", "g"),
+            WordRule::new("w", r"(?<![^ ])(?:(?<=(?:fill|topoff) (?:the |up )?)washer(?! [a-z]))(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Top, &["washer-fluid"]), (Set, &["washer-fluid"])] },
         ),
-        (Re::new(r"(?<![^ ])(?:(?:brake|break) (?:light|lamp|tail light) switch)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
+        (WordRule::new("b", r"(?<![^ ])(?:(?:brake|break) (?:light|lamp|tail light) switch)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
         (
-            Re::new(
+            WordRule::new(
+                "bfhlt",
                 r"(?<![^ ])(?:(?:head light|tail light|fog light|brake light|break light|light|lamp) (?:assembly|housing|lens|restore|restoration|module|ballast|bracket|switch|relay|harness))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:parking|emergency|hand) brake(?: (?:cable|shoe))?)(?![^ ])", "g"),
+            WordRule::new("ehp", r"(?<![^ ])(?:(?:parking|emergency|hand) brake(?: (?:cable|shoe))?)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Check, &["brake-check"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "b",
                 r"(?<![^ ])(?:brake (?:line|hose|pedal|master cylinder|booster|cleaner|dust|hardware|sensor|cable|controller|assist|wheel cylinder|caliper|fluid leak)(?: (?:kit|sensor))?)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
-        (Re::new(r"(?<![^ ])(?:(?:master|wheel|slave) cylinder)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
+        (WordRule::new("msw", r"(?<![^ ])(?:(?:master|wheel|slave) cylinder)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
         (
-            Re::new(
+            WordRule::new(
+                "b",
                 r"(?<![^ ])(?:battery (?:cable|terminal|tray|hold down|clamp|fee|core|connection|post|protector|cover|box|maintainer|charger|disposal|recycle)(?: (?:fee|charge|end))*)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
-        (Re::new(r"(?<![^ ])(?:(?:hybrid|hv|high voltage|traction) battery(?: pack)?)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
         (
-            Re::new(
+            WordRule::new("ht", r"(?<![^ ])(?:(?:hybrid|hv|high voltage|traction) battery(?: pack)?)(?![^ ])", "g"),
+            Meaning { special: Special::Regular, jobs: &[] },
+        ),
+        (
+            WordRule::new(
+                "acdgorstw",
                 r"(?<![^ ])(?:(?:(?:tpms|tire pressure|tire|wheel) )?(?:sensor|alarm|remote start|remote starter|dash ?cam|camera|tracker|gps|opener) battery)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "b",
                 r"(?<![^ ])(?:battery (?:in|for|of|inside) (?:(?:the|his|her|their|a|both|customer|spare|car) )*(?:key fob|smart key|key|fob|remote(?! start)|transmitter))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["key-battery"]), (Service, &["key-battery"]), (Named, &["key-battery"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:key fob|key|fob|remote|smart key|transmitter) battery)(?![^ ])", "g"),
+            WordRule::new("fkrst", r"(?<![^ ])(?:(?:key fob|key|fob|remote|smart key|transmitter) battery)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["key-battery"]), (Service, &["key-battery"]), (Named, &["key-battery"])] },
         ),
         // 'BATTERY, TRANSMITTER CR2450' and 'BATTERY,KEYLESS ENTRY'
         (
-            Re::new(
+            WordRule::new(
+                "b",
                 r"(?<![^ ])(?:battery ?[,(]? ?(?:for )?(?:key fob|smart key|key(?! (?:in|at|on|under|inside|left|drop)(?![^ ]))|fob|remote(?! start)|transmitter|keyless(?: entry)?(?: (?:transmitter|remote|fob))?)(?: cr ?\d{4})?)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["key-battery"]), (Service, &["key-battery"]), (Named, &["key-battery"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:battery ?[,(]? ?(?:(?:lithium|coin|cell|3 ?v) )*cr ?\d{4})(?![^ ])", "g"),
+            WordRule::new("b", r"(?<![^ ])(?:battery ?[,(]? ?(?:(?:lithium|coin|cell|3 ?v) )*cr ?\d{4})(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["key-battery"]), (Service, &["key-battery"]), (Named, &["key-battery"])] },
         ),
-        (Re::new(r"(?<![^ ])(?:onstar (?:back ?up )?battery|battery ?,? ?onstar)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
+        (WordRule::new("bo", r"(?<![^ ])(?:onstar (?:back ?up )?battery|battery ?,? ?onstar)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
         (
-            Re::new(r"(?<![^ ])(?:(?:key fob|key|remote|fob|transmitter) (?:battery )?cr ?\d{4})(?![^ ])", "g"),
-            Meaning { special: Special::Regular, jobs: &[(Replace, &["key-battery"]), (Service, &["key-battery"]), (Named, &["key-battery"])] },
-        ),
-        (
-            Re::new(r"(?<![^ ])(?:cr ?(?:1[26]\d\d|20(?:16|25|32)|24(?:30|50))(?: battery)?)(?![^ ])", "g"),
+            WordRule::new("fkrt", r"(?<![^ ])(?:(?:key fob|key|remote|fob|transmitter) (?:battery )?cr ?\d{4})(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["key-battery"]), (Service, &["key-battery"]), (Named, &["key-battery"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:wiper arm ?(?:and|&|,|\/) ?(?:wiper )?blade)(?![^ ])", "g"),
+            WordRule::new("c", r"(?<![^ ])(?:cr ?(?:1[26]\d\d|20(?:16|25|32)|24(?:30|50))(?: battery)?)(?![^ ])", "g"),
+            Meaning { special: Special::Regular, jobs: &[(Replace, &["key-battery"]), (Service, &["key-battery"]), (Named, &["key-battery"])] },
+        ),
+        (
+            WordRule::new("w", r"(?<![^ ])(?:wiper arm ?(?:and|&|,|\/) ?(?:wiper )?blade)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["wipers"]), (Named, &["wipers"])] },
         ),
-        (Re::new(r"(?<![^ ])(?:wiper (?:motor|arm|transmission|linkage|switch|module|relay))(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
         (
-            Re::new(r"(?<![^ ])(?:(?:windshield |wiper |window )?washer (?:tank|reservoir|bottle))(?![^ ])", "g"),
-            Meaning { special: Special::Regular, jobs: &[(Top, &["washer-fluid"]), (Set, &["washer-fluid"])] },
-        ),
-        (
-            Re::new(r"(?<![^ ])(?:(?:windshield |wiper |window )?washer (?:pump|nozzle|hose|jet|motor|leak))(?![^ ])", "g"),
+            WordRule::new("w", r"(?<![^ ])(?:wiper (?:motor|arm|transmission|linkage|switch|module|relay))(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:windshield )?(?:washer|wash) (?:fluid|solvent|fl))(?![^ ])", "g"),
+            WordRule::new("w", r"(?<![^ ])(?:(?:windshield |wiper |window )?washer (?:tank|reservoir|bottle))(?![^ ])", "g"),
+            Meaning { special: Special::Regular, jobs: &[(Top, &["washer-fluid"]), (Set, &["washer-fluid"])] },
+        ),
+        (
+            WordRule::new("w", r"(?<![^ ])(?:(?:windshield |wiper |window )?washer (?:pump|nozzle|hose|jet|motor|leak))(?![^ ])", "g"),
+            Meaning { special: Special::Regular, jobs: &[] },
+        ),
+        (
+            WordRule::new("w", r"(?<![^ ])(?:(?:windshield )?(?:washer|wash) (?:fluid|solvent|fl))(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[
@@ -279,7 +326,7 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:wiper fluid)(?![^ ])", "g"),
+            WordRule::new("w", r"(?<![^ ])(?:wiper fluid)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[
@@ -293,35 +340,38 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "a",
                 r"(?<![^ ])(?:air (?:bag|pump|flow|hose|tube|duct|compressor|suspension|spring|shock|ride|intake hose|box|gun|line|door)(?: (?:light|sensor|module))*)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "t",
                 r"(?<![^ ])(?:tire (?:repair|patch|plug|gauge|disposal|fee|tax|recycle|hazard|protection|sealant|shine|tread|wear|warranty|certificate|storage|scrap|iron|rod)(?: (?:fee|tax|plan|warranty|kit|depth))*)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "t",
                 r"(?<![^ ])(?:(?:tpms|tire pressure(?: monitor)?|tire) (?:sensor|valve|kit|service kit|rebuild kit|repair kit|module|stem)(?: kit)?)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         // Whatever stands between them, a kit is only a part.
-        (Re::new(r"(?<![^ ])(?:tpms (?:[a-z]+ ){0,3}kit)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
+        (WordRule::new("t", r"(?<![^ ])(?:tpms (?:[a-z]+ ){0,3}kit)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
         (
-            Re::new(r"(?<![^ ])(?:tpms (?:programmable|universal|smart|multi application) sensor)(?![^ ])", "g"),
+            WordRule::new("t", r"(?<![^ ])(?:tpms (?:programmable|universal|smart|multi application) sensor)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
-        (Re::new(r"(?<![^ ])(?:valve stem)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
+        (WordRule::new("v", r"(?<![^ ])(?:valve stem)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
         (
-            Re::new(r"(?<![^ ])(?:(?:tpms|tire pressure(?: monitor)?(?: system| light)?|tire light|tire inflation|low tire))(?![^ ])", "g"),
+            WordRule::new("lt", r"(?<![^ ])(?:(?:tpms|tire pressure(?: monitor)?(?: system| light)?|tire light|tire inflation|low tire))(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[
@@ -334,47 +384,55 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
                 ],
             },
         ),
-        (Re::new(r"(?<![^ ])(?:air check)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[(Named, &["tire-pressure"])] }),
+        (WordRule::new("a", r"(?<![^ ])(?:air check)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[(Named, &["tire-pressure"])] }),
         (
-            Re::new(r"(?<![^ ])(?:tire (?:condition|wear)? ?(?:and|&) (?:air )?(?:pressure|inflation))(?![^ ])", "g"),
+            WordRule::new("t", r"(?<![^ ])(?:tire (?:condition|wear)? ?(?:and|&) (?:air )?(?:pressure|inflation))(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Check, &["tire-pressure"]), (Set, &["tire-pressure"]), (Named, &["tire-pressure"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:wheel (?:bearing|hub|lock|nut|stud|speed sensor|seal|weight|cover|cap|well|liner)(?: assembly)?)(?![^ ])", "g"),
+            WordRule::new("w", r"(?<![^ ])(?:wheel (?:bearing|hub|lock|nut|stud|speed sensor|seal|weight|cover|cap|well|liner)(?: assembly)?)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Check, &["chassis-check"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:timing|cam|balance) (?:chain|cover|tensioner|gear|advance)(?: (?:cover|gasket|tensioner|kit))*)(?![^ ])", "g"),
+            WordRule::new(
+                "bct",
+                r"(?<![^ ])(?:(?:timing|cam|balance) (?:chain|cover|tensioner|gear|advance)(?: (?:cover|gasket|tensioner|kit))*)(?![^ ])",
+                "g",
+            ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "abcdfmpstv",
                 r"(?<![^ ])(?:(?:(?:serpentine|drive|accessory|fan|alternator|timing|cam|v|multi rib|poly v|power steering|ac) )?belt (?:tensioner|idler|pulley)(?: (?:pulley|assembly))*)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
-        (Re::new(r"(?<![^ ])(?:(?:seat|safety) belt)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[(Check, &["seat-belts"])] }),
+        (WordRule::new("s", r"(?<![^ ])(?:(?:seat|safety) belt)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[(Check, &["seat-belts"])] }),
         (
-            Re::new(
+            WordRule::new(
+                "bct",
                 r"(?<![^ ])(?:(?:(?:timing|cam) ?belt|t ?\/? ?belt)(?: kit)?|(?<=^|(?:[|;:).]|\d[a-z]*|replace|new|each|and|&) )(?:belt)(?: (?:kit|set|sub|asm|assembly)){0,3}(?: ?[,-])? (?:timing|cam)(?= ?(?:$|[|(.]|[a-z]{1,3}\d|\d{4})))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["timing-belt"]), (Service, &["timing-belt"]), (Named, &["timing-belt"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "ct",
                 r"(?<![^ ])(?:(?:timing|cam)(?=(?: ?(?:,|and|&|\/))+ ?(?:serpentine|drive|accessory(?: drive)?|fan|alternator|generator|v(?: rib)?|multi rib|poly (?:v|rib)|power steering(?: pump)?|ac(?: compressor)?|compressor|water pump|air pump) belt(?: |$)))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["timing-belt"]), (Service, &["timing-belt"]), (Named, &["timing-belt"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:serpentine|(?<!wheel )drive|accessory)(?=(?: ?(?:,|and|&|\/))+ ?(?:timing|cam) belt(?: |$)))(?![^ ])", "g"),
+            WordRule::new("ads", r"(?<![^ ])(?:(?:serpentine|(?<!wheel )drive|accessory)(?=(?: ?(?:,|and|&|\/))+ ?(?:timing|cam) belt(?: |$)))(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["drive-belt"]), (Service, &["drive-belt"]), (Named, &["drive-belt"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "abcdfgmpsvw",
                 r"(?<![^ ])(?:(?:serpentine|drive|accessory(?: drive)?|fan|alternator|generator|v(?: rib)?|multi rib|poly (?:v|rib)|power steering(?: pump)?|ac(?: compressor)?|compressor|water pump|air pump) belt(?: (?:and|&) tensioner)?|(?<=^|(?:[|;:).]|\d[a-z]*|replace|new|each|and|&) )(?:belt)(?: (?:kit|set|sub|asm|assembly)){0,3}(?: ?[,-])? (?:(?:serpentine|drive|accessory(?: drive)?|fan|alternator|generator|v(?: rib)?|multi rib|poly (?:v|rib)|power steering(?: pump)?|ac(?: compressor)?|compressor|water pump|air pump)(?: (?:and|&) (?:serpentine|drive|accessory(?: drive)?|fan|alternator|generator|v(?: rib)?|multi rib|poly (?:v|rib)|power steering(?: pump)?|ac(?: compressor)?|compressor|water pump|air pump))*)(?= ?(?:$|[|(.]|[a-z]{1,3}\d|\d{4})))(?![^ ])",
                 "g",
             ),
@@ -384,22 +442,28 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:serpentine)(?![^ ])", "g"),
+            WordRule::new("s", r"(?<![^ ])(?:serpentine)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[(Replace, &["drive-belt"]), (Service, &["drive-belt"]), (Named, &["drive-belt"]), (Check, &["belt-check"])],
             },
         ),
-        (Re::new(r"(?<![^ ])(?:belt)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[(Replace, &["drive-belt"]), (Check, &["belt-check"])] }),
         (
-            Re::new(
+            WordRule::new("b", r"(?<![^ ])(?:belt)(?![^ ])", "g"),
+            Meaning { special: Special::Regular, jobs: &[(Replace, &["drive-belt"]), (Check, &["belt-check"])] },
+        ),
+        // 'Engine and transmission fluid' are two fluids.
+        (
+            WordRule::new(
+                "em",
                 r"(?<![^ ])(?:(?:engine|motor)(?=(?:(?: ?(?:,|and|&|\/))+ ?(?:front|rear|auto|automatic|manual|engine|motor|transmission|differential|transfer case|axle|power steering|brake|clutch|gear)(?: (?:front|rear|auto|automatic|manual|engine|motor|transmission|differential|transfer case|axle|power steering|brake|clutch|gear))*)+ (?:fluid|oil)(?! leak)(?: |$)))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["oil"]), (Flush, &["oil"]), (Service, &["oil"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "amt",
                 r"(?<![^ ])(?:(?:auto |automatic |manual )?transmission(?=(?:(?: ?(?:,|and|&|\/))+ ?(?:front|rear|auto|automatic|manual|engine|motor|transmission|differential|transfer case|axle|power steering|brake|clutch|gear)(?: (?:front|rear|auto|automatic|manual|engine|motor|transmission|differential|transfer case|axle|power steering|brake|clutch|gear))*)+ (?:fluid|oil)(?! leak)(?: |$)))(?![^ ])",
                 "g",
             ),
@@ -409,60 +473,69 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "dt",
                 r"(?<![^ ])(?:(?:differential|transfer case)(?=(?:(?: ?(?:,|and|&|\/))+ ?(?:front|rear|auto|automatic|manual|engine|motor|transmission|differential|transfer case|axle|power steering|brake|clutch|gear)(?: (?:front|rear|auto|automatic|manual|engine|motor|transmission|differential|transfer case|axle|power steering|brake|clutch|gear))*)+ (?:fluid|oil)(?! leak)(?: |$)))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["axle-fluid"]), (Flush, &["axle-fluid"]), (Service, &["axle-fluid"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "p",
                 r"(?<![^ ])(?:power steering(?=(?:(?: ?(?:,|and|&|\/))+ ?(?:front|rear|auto|automatic|manual|engine|motor|transmission|differential|transfer case|axle|power steering|brake|clutch|gear)(?: (?:front|rear|auto|automatic|manual|engine|motor|transmission|differential|transfer case|axle|power steering|brake|clutch|gear))*)+ (?:fluid|oil)(?! leak)(?: |$)))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["steering-fluid"]), (Flush, &["steering-fluid"]), (Service, &["steering-fluid"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "b",
                 r"(?<![^ ])(?:(?:brake|break)(?=(?:(?: ?(?:,|and|&|\/))+ ?(?:front|rear|auto|automatic|manual|engine|motor|transmission|differential|transfer case|axle|power steering|brake|clutch|gear)(?: (?:front|rear|auto|automatic|manual|engine|motor|transmission|differential|transfer case|axle|power steering|brake|clutch|gear))*)+ (?:fluid|oil)(?! leak)(?: |$)))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["brake-fluid"]), (Flush, &["brake-fluid"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:hybrid|inverter|electric drive|power control unit|hev|ev|motor electronics) (?:system )?coolant)(?![^ ])", "g"),
+            WordRule::new(
+                "ehimp",
+                r"(?<![^ ])(?:(?:hybrid|inverter|electric drive|power control unit|hev|ev|motor electronics) (?:system )?coolant)(?![^ ])",
+                "g",
+            ),
             Meaning {
                 special: Special::Regular,
                 jobs: &[(Replace, &["hybrid-coolant"]), (Flush, &["hybrid-coolant"]), (Service, &["hybrid-coolant"]), (Named, &["hybrid-coolant"])],
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:inverter cooling system)(?![^ ])", "g"),
+            WordRule::new("i", r"(?<![^ ])(?:inverter cooling system)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[(Replace, &["hybrid-coolant"]), (Flush, &["hybrid-coolant"]), (Service, &["hybrid-coolant"]), (Named, &["hybrid-coolant"])],
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:coolant|cooling|radiator) (?:system )?(?:conditioner|sealer|stop leak|additive|dye))(?![^ ])", "g"),
+            WordRule::new("cr", r"(?<![^ ])(?:(?:coolant|cooling|radiator) (?:system )?(?:conditioner|sealer|stop leak|additive|dye))(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "cr",
                 r"(?<![^ ])(?:(?:coolant|radiator|cooling) (?:leak|loss|temp|temperature|sensor|hose|cap|fan|pipe|line|thermostat|mount|support|bypass)(?: (?:tank|sensor|switch|hose|motor|assembly))*)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Check, &["cooling-check"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "cr",
                 r"(?<![^ ])(?:(?:coolant|radiator) (?:(?:overflow|recovery|expansion) )?(?:reservoir|tank|bottle|overflow)(?: (?:sensor|hose|cap|tank))*)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Check, &["cooling-check"]), (Top, &["coolant-top-up"]), (Set, &["coolant-top-up"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:dex ?cool(?: coolant)?)(?![^ ])", "g"),
+            WordRule::new("d", r"(?<![^ ])(?:dex ?cool(?: coolant)?)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[
@@ -477,7 +550,7 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:engine )?coolant(?: system)?)(?![^ ])", "g"),
+            WordRule::new("ce", r"(?<![^ ])(?:(?:engine )?coolant(?: system)?)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[
@@ -492,25 +565,27 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
         ),
         // Whoever fills it again has let the old coolant out.
         (
-            Re::new(r"(?<![^ ])(?:cooling system)(?![^ ])", "g"),
+            WordRule::new("c", r"(?<![^ ])(?:cooling system)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Flush, &["coolant"]), (Service, &["coolant"]), (Set, &["coolant"]), (Check, &["cooling-check"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:radiator)(?![^ ])", "g"),
+            WordRule::new("r", r"(?<![^ ])(?:radiator)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[(Flush, &["coolant"]), (Service, &["coolant"]), (Top, &["coolant-top-up"]), (Check, &["cooling-check"])],
             },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "amt",
                 r"(?<![^ ])(?:(?:auto |automatic |manual )?transmission (?:cooler|line|mount|pan|gasket|leak|range|control|module|sensor|solenoid|seal|computer|cable|shift)(?: (?:line|gasket|module|sensor|switch|leak))*)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "p",
                 r"(?<![^ ])(?:power steering (?:pump|hose|rack|leak|line|reservoir|cooler|motor|module|belt|switch|gear)(?: (?:pump|hose|assembly))*)(?![^ ])",
                 "g",
             ),
@@ -518,18 +593,20 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
         ),
         // The ATF in a steering pump or a transfer case is only the kind of its fluid.
         (
-            Re::new(r"(?<![^ ])(?:power steering(?: system)?(?: fluid)?(?: ?,? ?(?:atf|dexron|mercon)(?: (?:ii|iii|v|vi|lv|sp))?)?)(?![^ ])", "g"),
+            WordRule::new("p", r"(?<![^ ])(?:power steering(?: system)?(?: fluid)?(?: ?,? ?(?:atf|dexron|mercon)(?: (?:ii|iii|v|vi|lv|sp))?)?)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["steering-fluid"]), (Flush, &["steering-fluid"]), (Service, &["steering-fluid"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                " &/adflprt",
                 r"(?<![^ ])(?:(?:front|rear|limited slip|transfer case|awd)?(?: ?(?:and|&|\/) ?(?:front|rear))? ?(?:differential|transfer case|rear axle|front axle|power transfer unit|ptu)(?:(?: ?(?:and|&|\/|,))+ ?(?:transfer case|differential))? (?:cover|seal|gasket|leak|mount|bearing|motor|actuator|bushing))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "adghprt",
                 r"(?<![^ ])(?:(?:differential|transfer case|power transfer unit|ptu|haldex|rear axle|axle|gear)(?: (?:fluid|oil|lube))(?: ?,? ?(?:atf|dexron|mercon)(?: (?:ii|iii|v|vi|lv|sp))?)?)(?![^ ])",
                 "g",
             ),
@@ -539,7 +616,8 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "dflo",
                 r"(?<![^ ])(?:(?<=^|(?:[|;:).]|\d[a-z]*|replace|new|each|and|&) )(?:fluid|lubricant|oil)(?: (?:kit|set|sub|asm|assembly)){0,3}(?: ?[,-])? (?:(?:(?:front|rear) )?(?:axle|differential|transfer case|gear))(?= ?(?:$|[|(.]|[a-z]{1,3}\d|\d{4}))|dual pump(?: (?:ii|2))?(?: fluid)?(?: (?:ii|2))?)(?![^ ])",
                 "g",
             ),
@@ -549,25 +627,29 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:differential|transfer case|power transfer unit|ptu|haldex))(?![^ ])", "g"),
+            WordRule::new("dhpt", r"(?<![^ ])(?:(?:differential|transfer case|power transfer unit|ptu|haldex))(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Flush, &["axle-fluid"]), (Service, &["axle-fluid"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:oil ,? ?)?(?:75|80|85) ?w ?-? ?(?:85|90|110|140)(?: gear)?(?: (?:oil|lube))?)(?![^ ])", "g"),
+            WordRule::new("78o", r"(?<![^ ])(?:(?:oil ,? ?)?(?:75|80|85) ?w ?-? ?(?:85|90|110|140)(?: gear)?(?: (?:oil|lube))?)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[(Replace, &["axle-fluid"]), (Flush, &["axle-fluid"]), (Service, &["axle-fluid"]), (Named, &["axle-fluid"])],
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:auto ?-? ?tra[ck]k?(?: (?:ii|2))?(?: fluid)?)(?![^ ])", "g"),
+            WordRule::new("a", r"(?<![^ ])(?:auto ?-? ?tra[ck]k?(?: (?:ii|2))?(?: fluid)?)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[(Replace, &["axle-fluid"]), (Flush, &["axle-fluid"]), (Service, &["axle-fluid"]), (Named, &["axle-fluid"])],
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:auto |automatic |manual )?transmission(?: system)? (?:fluid|oil|filter)(?:(?: ?(?:and|&) ?)filter)?)(?![^ ])", "g"),
+            WordRule::new(
+                "amt",
+                r"(?<![^ ])(?:(?:auto |automatic |manual )?transmission(?: system)? (?:fluid|oil|filter)(?:(?: ?(?:and|&) ?)filter)?)(?![^ ])",
+                "g",
+            ),
             Meaning {
                 special: Special::Regular,
                 jobs: &[
@@ -579,7 +661,8 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "f",
                 r"(?<![^ ])(?:(?<=^|(?:[|;:).]|\d[a-z]*|replace|new|each|and|&) )(?:fluid|filter)(?: (?:kit|set|sub|asm|assembly)){0,3}(?: ?[,-])? (?:(?:(?:a \/|auto|automatic|manual) )?transmission|cvt|dct)(?= ?(?:$|[|(.]|[a-z]{1,3}\d|\d{4})))(?![^ ])",
                 "g",
             ),
@@ -594,11 +677,11 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:auto |automatic |manual )?transmission)(?![^ ])", "g"),
+            WordRule::new("amt", r"(?<![^ ])(?:(?:auto |automatic |manual )?transmission)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Flush, &["transmission-fluid"]), (Service, &["transmission-fluid"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:atf|cvt fluid|dct fluid|mtf|dexron|mercon)(?: (?:ii|iii|v|vi|lv|ulv|sp))?(?: fluid)?)(?![^ ])", "g"),
+            WordRule::new("acdm", r"(?<![^ ])(?:(?:atf|cvt fluid|dct fluid|mtf|dexron|mercon)(?: (?:ii|iii|v|vi|lv|ulv|sp))?(?: fluid)?)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[
@@ -610,65 +693,72 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:cvt|dct))(?![^ ])", "g"),
+            WordRule::new("cd", r"(?<![^ ])(?:(?:cvt|dct))(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Flush, &["transmission-fluid"]), (Service, &["transmission-fluid"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "ae",
                 r"(?<![^ ])(?:(?:(?:engine )?air|engine(?=(?: ?(?:,|and|&|\/))+ ?cabin))(?=(?:(?: ?(?:,|and|&|\/))+ ?(?:engine|air|cabin|pollen|fuel|oil|transmission)(?: (?:engine|air|cabin|pollen|fuel|oil|transmission))*)+ filter(?: |$))|(?<=cabin(?: air)?(?: ?(?:,|and|&|\/))+ ?)engine(?: filter|(?=(?:(?: ?(?:,|and|&|\/))+ ?(?:engine|air|cabin|pollen|fuel|oil|transmission)(?: (?:engine|air|cabin|pollen|fuel|oil|transmission))*)+ filter(?: |$))))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["air-filter"]), (Service, &["air-filter"]), (Named, &["air-filter"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "cp",
                 r"(?<![^ ])(?:(?:cabin|pollen)(?: air)?(?=(?:(?: ?(?:,|and|&|\/))+ ?(?:engine|air|cabin|pollen|fuel|oil|transmission)(?: (?:engine|air|cabin|pollen|fuel|oil|transmission))*)+ filter(?: |$)))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["cabin-filter"]), (Service, &["cabin-filter"]), (Named, &["cabin-filter"])] },
         ),
+        // 'Fuel and air filters', 'air, cabin and oil filters'
         (
-            Re::new(
+            WordRule::new(
+                "f",
                 r"(?<![^ ])(?:fuel(?=(?:(?: ?(?:,|and|&|\/))+ ?(?:engine|air|cabin|pollen|fuel|oil|transmission)(?: (?:engine|air|cabin|pollen|fuel|oil|transmission))*)+ filter(?: |$)))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["fuel-filter"]), (Service, &["fuel-filter"]), (Named, &["fuel-filter"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:engine|air) (?:air )?(?:(?:filter )?(?:and|&|\/)|,) cabin (?:air )?filter)(?![^ ])", "g"),
+            WordRule::new("ae", r"(?<![^ ])(?:(?:engine|air) (?:air )?(?:(?:filter )?(?:and|&|\/)|,) cabin (?:air )?filter)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[(Replace, &["air-filter", "cabin-filter"]), (Service, &["air-filter", "cabin-filter"]), (Named, &["air-filter", "cabin-filter"])],
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:cabin (?:air )?(?:(?:filter )?(?:and|&|\/)|,) (?:engine )?(?:air )?filter)(?![^ ])", "g"),
+            WordRule::new("c", r"(?<![^ ])(?:cabin (?:air )?(?:(?:filter )?(?:and|&|\/)|,) (?:engine )?(?:air )?filter)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[(Replace, &["cabin-filter", "air-filter"]), (Service, &["cabin-filter", "air-filter"]), (Named, &["cabin-filter", "air-filter"])],
             },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "acdhimp",
                 r"(?<![^ ])(?:(?:dust (?:and|&) )?(?:cabin|pollen|hvac|interior|ac|micro|passenger compartment)(?: ventilation)? ?(?:air )?(?:filter|element))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["cabin-filter"]), (Service, &["cabin-filter"]), (Named, &["cabin-filter"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:micro ?filter)(?![^ ])", "g"),
+            WordRule::new("m", r"(?<![^ ])(?:micro ?filter)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["cabin-filter"]), (Service, &["cabin-filter"]), (Named, &["cabin-filter"])] },
         ),
         // 'ELEMENT, CABIN AIR' is what catalogs say.
         (
-            Re::new(
+            WordRule::new(
+                "ef",
                 r"(?<![^ ])(?:(?:filter|element) ?, ?(?:cabin|pollen|hvac|air cabin)(?: air)?|(?<=^|(?:[|;:).]|\d[a-z]*|replace|new|each|and|&) )(?:filter|element)(?: (?:kit|set|sub|asm|assembly)){0,3}(?: ?[,-])? (?:(?:cabin|pollen|hvac|air cabin|passenger compartment)(?: air)?)(?= ?(?:$|[|(.]|[a-z]{1,3}\d|\d{4})))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["cabin-filter"]), (Service, &["cabin-filter"]), (Named, &["cabin-filter"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "f",
                 r"(?<![^ ])(?:(?<=^|(?:[|;:).]|\d[a-z]*|replace|new|each|and|&) )(?:filter)(?: (?:kit|set|sub|asm|assembly)){0,3}(?: ?[,-])? (?:air(?! \( ?engine))(?= ?(?:$|[|(.]|[a-z]{1,3}\d|\d{4})))(?![^ ])",
                 "g",
             ),
@@ -676,59 +766,63 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
         ),
         // 'Replaced oil filter, air, cabin'
         (
-            Re::new(
+            WordRule::new(
+                "ef",
                 r"(?<![^ ])(?:(?:filter|element) ?, ?(?:engine )?air(?= ?(?:$|[,|]|[a-z]?\d))|(?<=^|(?:[|;:).]|\d[a-z]*|replace|new|each|and|&) )(?:filter|element)(?: (?:kit|set|sub|asm|assembly)){0,3}(?: ?[,-])? (?:(?:engine )?air)(?= ?(?:$|[|(.]|[a-z]{1,3}\d|\d{4})))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["air-filter"]), (Service, &["air-filter"]), (Named, &["air-filter"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "f",
                 r"(?<![^ ])(?:filter ?, ?(?:fuel|gas)(?= ?(?:$|[,|]|[a-z]?\d))|(?<=^|(?:[|;:).]|\d[a-z]*|replace|new|each|and|&) )(?:filter)(?: (?:kit|set|sub|asm|assembly)){0,3}(?: ?[,-])? (?:fuel|gas)(?= ?(?:$|[|(.]|[a-z]{1,3}\d|\d{4})))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["fuel-filter"]), (Service, &["fuel-filter"]), (Named, &["fuel-filter"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:engine |intake )?air (?:filter|cleaner|element)(?: (?:element|filter))?)(?![^ ])", "g"),
+            WordRule::new("aei", r"(?<![^ ])(?:(?:engine |intake )?air (?:filter|cleaner|element)(?: (?:element|filter))?)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["air-filter"]), (Service, &["air-filter"]), (Named, &["air-filter"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "dfg",
                 r"(?<![^ ])(?:(?:fuel|gas|diesel)(?: (?:\/ )?(?:water|line|inline))?(?: separator)? filter|(?:fuel|diesel) (?:\/ )?water separator)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["fuel-filter"]), (Service, &["fuel-filter"]), (Named, &["fuel-filter"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:fuel|gas) (?:cap|door|gauge|saver|point|reward|pressure)(?: (?:seal|gasket|sensor|pressure))*)(?![^ ])", "g"),
+            WordRule::new("fg", r"(?<![^ ])(?:(?:fuel|gas) (?:cap|door|gauge|saver|point|reward|pressure)(?: (?:seal|gasket|sensor|pressure))*)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:fuel|gas) (?:pump|injector|injection|tank|rail|system)(?: (?:pump|system|sensor|fee|package))*)(?![^ ])", "g"),
+            WordRule::new("fg", r"(?<![^ ])(?:(?:fuel|gas) (?:pump|injector|injection|tank|rail|system)(?: (?:pump|system|sensor|fee|package))*)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Check, &["exhaust-check"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:fram|super ?tech) ?(?:ph|xg|tg|eg|st) ?\d{4,5}[a-z]?)(?![^ ])", "g"),
+            WordRule::new("fs", r"(?<![^ ])(?:(?:fram|super ?tech) ?(?:ph|xg|tg|eg|st) ?\d{4,5}[a-z]?)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["oil"]), (Service, &["oil"]), (Named, &["oil"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:fram ?ca ?\d{4,5}[a-z]?)(?![^ ])", "g"),
+            WordRule::new("f", r"(?<![^ ])(?:fram ?ca ?\d{4,5}[a-z]?)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["air-filter"]), (Service, &["air-filter"]), (Named, &["air-filter"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:fram ?cf ?\d{4,5}[a-z]?)(?![^ ])", "g"),
+            WordRule::new("f", r"(?<![^ ])(?:fram ?cf ?\d{4,5}[a-z]?)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["cabin-filter"]), (Service, &["cabin-filter"]), (Named, &["cabin-filter"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:oil (?:and |& |\/ ?|, ?)*filter)(?![^ ])", "g"),
+            WordRule::new("o", r"(?<![^ ])(?:oil (?:and |& |\/ ?|, ?)*filter)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[(Replace, &["oil"]), (Flush, &["oil"]), (Service, &["oil"]), (Named, &["oil"]), (Top, &["oil-top-up"])],
             },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "0125bcdefhmops",
                 r"(?<![^ ])(?:(?:(?:engine|motor|synthetic|blend|full|conventional|premium|mobil 1|high mileage|dexos|(?:0|5|10|15|20) ?w ?(?:- ?)?\d\d) )*oil)(?![^ ])",
                 "g",
             ),
@@ -738,36 +832,48 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:0|5|10|15|20) ?w ?(?:- ?)?\d\d)(?![^ ])", "g"),
+            WordRule::new("0125", r"(?<![^ ])(?:(?:0|5|10|15|20) ?w ?(?:- ?)?\d\d)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[(Replace, &["oil"]), (Flush, &["oil"]), (Service, &["oil"]), (Named, &["oil"]), (Top, &["oil-top-up"])],
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:plug|ignition) (?:wire|coil|boot|cable|switch|lock)(?: (?:pack|set|boot))*)(?![^ ])", "g"),
+            WordRule::new("ip", r"(?<![^ ])(?:(?:plug|ignition) (?:wire|coil|boot|cable|switch|lock)(?: (?:pack|set|boot))*)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
-        (Re::new(r"(?<![^ ])(?:spark plug (?:wire|boot|tube|well|cable)(?: (?:set|seal))*)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
         (
-            Re::new(
+            WordRule::new("s", r"(?<![^ ])(?:spark plug (?:wire|boot|tube|well|cable)(?: (?:set|seal))*)(?![^ ])", "g"),
+            Meaning { special: Special::Regular, jobs: &[] },
+        ),
+        (
+            WordRule::new(
+                "ps",
                 r"(?<![^ ])(?:spark plug|(?<=^|(?:[|;:).]|\d[a-z]*|replace|new|each|and|&) )(?:plug)(?: (?:kit|set|sub|asm|assembly)){0,3}(?: ?[,-])? (?:spark)(?= ?(?:$|[|(.]|[a-z]{1,3}\d|\d{4})))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["spark-plugs"]), (Service, &["spark-plugs"]), (Named, &["spark-plugs"])] },
         ),
-        (Re::new(r"(?<![^ ])(?:plug)(?![^ ])", "g"), Meaning { special: Special::Plugs, jobs: &[(Replace, &["spark-plugs"])] }),
-        (Re::new(r"(?<![^ ])(?:throttle body (?:gasket|assembly|motor|sensor|position))(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
+        (WordRule::new("p", r"(?<![^ ])(?:plug)(?![^ ])", "g"), Meaning { special: Special::Plugs, jobs: &[(Replace, &["spark-plugs"])] }),
         (
-            Re::new(r"(?<![^ ])(?:(?:upper |lower )?intake (?:manifold|gasket|plenum|valve|hose|tube|boot|runner)(?: (?:gasket|set))*)(?![^ ])", "g"),
+            WordRule::new("t", r"(?<![^ ])(?:throttle body (?:gasket|assembly|motor|sensor|position))(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:throttle(?: body| plate)?|induction(?: system)?|(?:air )?intake(?: system)?))(?![^ ])", "g"),
+            WordRule::new(
+                "ilu",
+                r"(?<![^ ])(?:(?:upper |lower )?intake (?:manifold|gasket|plenum|valve|hose|tube|boot|runner)(?: (?:gasket|set))*)(?![^ ])",
+                "g",
+            ),
+            Meaning { special: Special::Regular, jobs: &[] },
+        ),
+        (
+            WordRule::new("ait", r"(?<![^ ])(?:(?:throttle(?: body| plate)?|induction(?: system)?|(?:air )?intake(?: system)?))(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Clean, &["throttle-cleaning"]), (Service, &["throttle-cleaning"]), (Flush, &["throttle-cleaning"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "bf",
                 r"(?<![^ ])(?:(?:brake|break) (?:fluid|hydraulic|hydraulic system|hydraulic fluid)|(?<=^|(?:[|;:).]|\d[a-z]*|replace|new|each|and|&) )(?:fluid)(?: (?:kit|set|sub|asm|assembly)){0,3}(?: ?[,-])? (?:brake)(?= ?(?:$|[|(.]|[a-z]{1,3}\d|\d{4})))(?![^ ])",
                 "g",
             ),
@@ -777,54 +883,71 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:brake|break) system)(?![^ ])", "g"),
+            WordRule::new("b", r"(?<![^ ])(?:(?:brake|break) system)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Flush, &["brake-fluid"]), (Check, &["brake-check"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:dot ?[34])(?![^ ])", "g"),
+            WordRule::new("d", r"(?<![^ ])(?:dot ?[34])(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[(Replace, &["brake-fluid"]), (Flush, &["brake-fluid"]), (Service, &["brake-fluid"]), (Named, &["brake-fluid"])],
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:car |auto |12 ?v |12 ?volt |agm )*battery(?: (?:and|&|\/) ?(?:charging|starting)(?: system)?)?)(?![^ ])", "g"),
+            WordRule::new(
+                "1abc",
+                r"(?<![^ ])(?:(?:car |auto |12 ?v |12 ?volt |agm )*battery(?: (?:and|&|\/) ?(?:charging|starting)(?: system)?)?)(?![^ ])",
+                "g",
+            ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["battery"]), (Check, &["battery-check"]), (Named, &["battery"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:(?:starting|starter)(?: ?(?:and|&|\/) ?))?(?:charging|starting)(?: ?(?:and|&|\/) ?charging)? system)(?![^ ])", "g"),
+            WordRule::new(
+                "cs",
+                r"(?<![^ ])(?:(?:(?:starting|starter)(?: ?(?:and|&|\/) ?))?(?:charging|starting)(?: ?(?:and|&|\/) ?charging)? system)(?![^ ])",
+                "g",
+            ),
             Meaning { special: Special::Regular, jobs: &[(Check, &["battery-check"])] },
         ),
-        (Re::new(r"(?<![^ ])(?:(?<=check (?:the )?)charging)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[(Check, &["battery-check"])] }),
         (
-            Re::new(
+            WordRule::new("c", r"(?<![^ ])(?:(?<=check (?:the )?)charging)(?![^ ])", "g"),
+            Meaning { special: Special::Regular, jobs: &[(Check, &["battery-check"])] },
+        ),
+        (
+            WordRule::new(
+                "bcdfhlmrst",
                 r"(?<![^ ])(?:(?:head light|tail light|fog light|brake light|break light|turn signal|marker light|marker|license plate light|license plate|license light|dome light|back up light|reverse light|side marker|map light|corner light|stop light|light|lamp|led)(?: ?(?:and|&|\/) ?(?:tail light|brake light|turn signal))? bulb)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["bulb"]), (Service, &["bulb"]), (Named, &["bulb"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:bulb)(?![^ ])", "g"),
+            WordRule::new("b", r"(?<![^ ])(?:bulb)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["bulb"]), (Service, &["bulb"]), (Named, &["bulb"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:head light )?(?:high|low) beam (?:head light|light|lamp))(?![^ ])", "g"),
+            WordRule::new("hl", r"(?<![^ ])(?:(?:head light )?(?:high|low) beam (?:head light|light|lamp))(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["bulb"]), (Service, &["bulb"]), (Named, &["bulb"])] },
         ),
-        (Re::new(r"(?<![^ ])(?:(?:head light )?(?:high|low) beam)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[(Replace, &["bulb"])] }),
         (
-            Re::new(r"(?<![^ ])(?:(?:head light|tail light|fog light|brake light|break light|turn signal))(?![^ ])", "g"),
+            WordRule::new("hl", r"(?<![^ ])(?:(?:head light )?(?:high|low) beam)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["bulb"])] },
         ),
         (
-            Re::new(
+            WordRule::new("bfht", r"(?<![^ ])(?:(?:head light|tail light|fog light|brake light|break light|turn signal))(?![^ ])", "g"),
+            Meaning { special: Special::Regular, jobs: &[(Replace, &["bulb"])] },
+        ),
+        (
+            WordRule::new(
+                "1379h",
                 r"(?<![^ ])(?:(?:h ?1|h ?4|h ?7|h ?8|h ?9|h ?11|h ?13|h ?16|9003|9004|9005|9006|9007|9012|3157|1157|7443|7440|194)(?: (?:head light|halogen|bulb|lamp|light))+)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["bulb"]), (Service, &["bulb"]), (Named, &["bulb"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "bdfprw",
                 r"(?<![^ ])(?:(?:(?:front|rear|driver|passenger|wind ?shield|back) )*(?:wiper|wipe(?= blade)|wier(?= blade))(?: blade| insert)*)(?![^ ])",
                 "g",
             ),
@@ -832,33 +955,38 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
         ),
         // Honda and GM write 'BLADE, WSW'. On a tire, WSW is a white wall.
         (
-            Re::new(
+            WordRule::new(
+                "b",
                 r"(?<![^ ])(?:(?<=^|(?:[|;:).]|\d[a-z]*|replace|new|each|and|&) )(?:blade)(?: (?:kit|set|sub|asm|assembly)){0,3}(?: ?[,-])? (?:wsw)(?= ?(?:$|[|(.]|[a-z]{1,3}\d|\d{4})))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Replace, &["wipers"]), (Service, &["wipers"]), (Named, &["wipers"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:door |hood |trunk |lift ?gate )*(?:hinge|latch|lock)(?:(?: ?(?:,|\/|and|&))+ ?(?:hinge|latch|lock))*)(?![^ ])", "g"),
+            WordRule::new(
+                "dhlt",
+                r"(?<![^ ])(?:(?:door |hood |trunk |lift ?gate )*(?:hinge|latch|lock)(?:(?: ?(?:,|\/|and|&))+ ?(?:hinge|latch|lock))*)(?![^ ])",
+                "g",
+            ),
             Meaning { special: Special::Regular, jobs: &[(Grease, &["hinges"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:under ?body|under ?carriage|under chassis))(?![^ ])", "g"),
+            WordRule::new("u", r"(?<![^ ])(?:(?:under ?body|under ?carriage|under chassis))(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Wash, &["underbody"]), (Flush, &["underbody"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:ac (?:compressor|condenser|evaporator|system|refrigerant|clutch|line|leak)(?: (?:clutch|system))*)(?![^ ])", "g"),
+            WordRule::new("a", r"(?<![^ ])(?:ac (?:compressor|condenser|evaporator|system|refrigerant|clutch|line|leak)(?: (?:clutch|system))*)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[(Replace, &["air-conditioning"]), (Charge, &["air-conditioning"]), (Service, &["air-conditioning"]), (Mend, &["air-conditioning"])],
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:ac)(?![^ ])", "g"),
+            WordRule::new("a", r"(?<![^ ])(?:ac)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Charge, &["air-conditioning"]), (Service, &["air-conditioning"]), (Mend, &["air-conditioning"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:refrigerant|freon|r ?-? ?134 ?a|r ?-? ?1234 ?yf|r ?-? ?12)(?: refrigerant)?)(?![^ ])", "g"),
+            WordRule::new("fr", r"(?<![^ ])(?:(?:refrigerant|freon|r ?-? ?134 ?a|r ?-? ?1234 ?yf|r ?-? ?12)(?: refrigerant)?)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[
@@ -870,17 +998,21 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
                 ],
             },
         ),
-        (Re::new(r"(?<![^ ])(?:(?:key|remote|fob|smart key|transmitter))(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
+        (WordRule::new("fkrst", r"(?<![^ ])(?:(?:key|remote|fob|smart key|transmitter))(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
         (
-            Re::new(r"(?<![^ ])(?:(?:software|firmware))(?![^ ])", "g"),
+            WordRule::new("fs", r"(?<![^ ])(?:(?:software|firmware))(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Update, &["software"]), (Replace, &["software"]), (Named, &["software"]), (Set, &["software"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:pcm|ecm|tcm|bcm|ecu|control module|module|computer|infotainment|map|maps|navigation)(?: software)?)(?![^ ])", "g"),
+            WordRule::new(
+                "bceimnpt",
+                r"(?<![^ ])(?:(?:pcm|ecm|tcm|bcm|ecu|control module|module|computer|infotainment|map|maps|navigation)(?: software)?)(?![^ ])",
+                "g",
+            ),
             Meaning { special: Special::Regular, jobs: &[(Update, &["software"])] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:snow|winter|summer|seasonal) (?:tire|wheel)(?: ?(?:\/|and|&) ?(?:snow|winter|summer) tire)?)(?![^ ])", "g"),
+            WordRule::new("sw", r"(?<![^ ])(?:(?:snow|winter|summer|seasonal) (?:tire|wheel)(?: ?(?:\/|and|&) ?(?:snow|winter|summer) tire)?)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[
@@ -896,7 +1028,8 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
         ),
         // It lies in the trunk, whoever puts it there.
         (
-            Re::new(
+            WordRule::new(
+                "s",
                 r"(?<![^ ])(?:spare (?:tire|wheel)(?: ?,? ?(?:p|lt)?[12357]\d[05] ?\/ ?\d\d ?\/? ?(?:z?r|-)? ?(?:1[3-9]|2[0-6])(?: \d\d\d?[h-z]r?)?)?)(?![^ ])",
                 "g",
             ),
@@ -904,7 +1037,7 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
         ),
         // Most cars drive on them the whole year. Mounted ones can be new or the ones of last year.
         (
-            Re::new(r"(?<![^ ])(?:all season(?: tire|(?! [a-z])))(?![^ ])", "g"),
+            WordRule::new("a", r"(?<![^ ])(?:all season(?: tire|(?! [a-z])))(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[
@@ -918,12 +1051,12 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:p|lt)?[12357]\d[05] ?\/ ?\d\d ?\/? ?(?:z?r|-)? ?(?:1[3-9]|2[0-6])(?: \d\d\d?[h-z]r?)?)(?![^ ])", "g"),
+            WordRule::new("12357lp", r"(?<![^ ])(?:(?:p|lt)?[12357]\d[05] ?\/ ?\d\d ?\/? ?(?:z?r|-)? ?(?:1[3-9]|2[0-6])(?: \d\d\d?[h-z]r?)?)(?![^ ])", "g"),
             Meaning { special: Special::Sized, jobs: &[(Replace, &["new-tires"]), (Mount, &["new-tires"]), (Named, &["new-tires"])] },
         ),
         // 'Check all tires, 35 lbs'
         (
-            Re::new(r"(?<![^ ])(?:tire(?=.* \d\d ?(?:pressure|lb|lbs|pound)(?: |$)))(?![^ ])", "g"),
+            WordRule::new("t", r"(?<![^ ])(?:tire(?=.* \d\d ?(?:pressure|lb|lbs|pound)(?: |$)))(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[
@@ -937,7 +1070,7 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:tire)(?![^ ])", "g"),
+            WordRule::new("t", r"(?<![^ ])(?:tire)(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[
@@ -951,57 +1084,65 @@ static THINGS: LazyLock<Vec<(Re, Meaning)>> = LazyLock::new(|| {
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:4 |four |2 |two |all )?wheel)(?![^ ])", "g"),
+            WordRule::new("24aftw", r"(?<![^ ])(?:(?:4 |four |2 |two |all )?wheel)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Rotate, &["tire-rotation"]), (Balance, &["wheel-balance"]), (Align, &["alignment"])] },
         ),
-        (Re::new(r"(?<![^ ])(?:(?:4 wd|awd|four wheel drive|all wheel drive))(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
+        (WordRule::new("4af", r"(?<![^ ])(?:(?:4 wd|awd|four wheel drive|all wheel drive))(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[] }),
         (
-            Re::new(
+            WordRule::new(
+                "bcdfrst",
                 r"(?<![^ ])(?:(?:suspension|steering|strut|shock|ball joint|tie rod|cv boot|cv axle|cv joint|control arm|bushing|sway bar|stabilizer|front end|rack|drive ?shaft|chassis)(?: (?:link|end|assembly|system|component|boot|mount))*)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Check, &["chassis-check"]), (Align, &["alignment"])] },
         ),
         (
-            Re::new(
+            WordRule::new(
+                "abcdefghimostvw",
                 r"(?<![^ ])(?:(?:water pump|thermostat|alternator|starter|heater core|(?:engine|motor) mount|head gasket|valve cover|(?:intake|exhaust) manifold|catalytic converter|catalyst|(?:oxygen|o2) sensor|(?:cam|crank) ?(?:shaft)? sensor|blower motor|window (?:regulator|motor)|mirror|door handle|bumper|fender|windshield|glass)(?: (?:gasket|assembly|glass|pulley))*)(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[] },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:exhaust|muffler|tail ?pipe|fuel line)(?: (?:system|leak|pipe|component))*)(?![^ ])", "g"),
+            WordRule::new("efmt", r"(?<![^ ])(?:(?:exhaust|muffler|tail ?pipe|fuel line)(?: (?:system|leak|pipe|component))*)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Check, &["exhaust-check"])] },
         ),
         // 'Reg' alone is regular gas, the regular price or a window regulator.
         (
-            Re::new(
+            WordRule::new(
+                "acdlprv",
                 r"(?<![^ ])(?:(?:vehicle |auto |car )?registration(?: tag)?|(?:vehicle|veh|auto|car|license|plate|dmv) reg|reg(?= (?:fee|renew|sticker|tag|card|tax)))(?![^ ])",
                 "g",
             ),
             Meaning { special: Special::Regular, jobs: &[(Renew, &["registration"]), (Replace, &["registration"]), (Alone, &["registration"])] },
         ),
-        (Re::new(r"(?<![^ ])(?:(?:license )?tag)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[(Renew, &["registration"])] }),
+        (WordRule::new("lt", r"(?<![^ ])(?:(?:license )?tag)(?![^ ])", "g"), Meaning { special: Special::Regular, jobs: &[(Renew, &["registration"])] }),
         (
-            Re::new(r"(?<![^ ])(?:(?:auto |car |vehicle )?insurance (?:premium|renewal|policy))(?![^ ])", "g"),
+            WordRule::new("aciv", r"(?<![^ ])(?:(?:auto |car |vehicle )?insurance (?:premium|renewal|policy))(?![^ ])", "g"),
             Meaning {
                 special: Special::Regular,
                 jobs: &[(Replace, &["insurance"]), (Service, &["insurance"]), (Named, &["insurance"]), (Renew, &["insurance"])],
             },
         ),
         (
-            Re::new(r"(?<![^ ])(?:(?:auto |car |vehicle )?insurance)(?![^ ])", "g"),
+            WordRule::new("aciv", r"(?<![^ ])(?:(?:auto |car |vehicle )?insurance)(?![^ ])", "g"),
             Meaning { special: Special::Regular, jobs: &[(Renew, &["insurance"]), (Alone, &["insurance"])] },
         ),
     ]
 });
 /// They stand for a job all by themselves.
-static WHOLE: LazyLock<Vec<(Re, Jobs, Deed)>> = LazyLock::new(|| {
+static WHOLE: LazyLock<Vec<(WordRule, Jobs, Deed)>> = LazyLock::new(|| {
     vec![
-        (Re::new(r"(?<![^ ])(?:no (?:open |outstanding |safety |known |active )*(?:recall|campaign)(?: (?:found|due|reported))?)(?![^ ])", "g"), &[], Check),
-        (Re::new(r"(?<![^ ])(?:(?:check(?:ed)? for|recall check|check) (?:open |outstanding |safety |any )*recall)(?![^ ])", "g"), &[], Check),
         (
-            Re::new(
+            WordRule::new("n", r"(?<![^ ])(?:no (?:open |outstanding |safety |known |active )*(?:recall|campaign)(?: (?:found|due|reported))?)(?![^ ])", "g"),
+            &[],
+            Check,
+        ),
+        (WordRule::new("cr", r"(?<![^ ])(?:(?:check(?:ed)? for|recall check|check) (?:open |outstanding |safety |any )*recall)(?![^ ])", "g"), &[], Check),
+        (
+            WordRule::new(
+                "cefmors",
                 r"(?<![^ ])(?:(?:safety |open |manufacturer |factory |service |field |emission )*(?:recall|campaign)|(?:safety|service|field|emission|recall) camp|camp(?= (?:# ?|no |number )?[a-z]{0,3}\d))(?![^ ])",
                 "g",
             ),
@@ -1009,42 +1150,54 @@ static WHOLE: LazyLock<Vec<(Re, Jobs, Deed)>> = LazyLock::new(|| {
             Mend,
         ),
         (
-            Re::new(
+            WordRule::new(
+                "l",
                 r"(?<![^ ])(?:lube ?(?:,|\/|&|and|-)? ?(?:engine )?oil ?(?:,|\/|&|and|-)* ?(?:change )?(?:(?:&|and|,|\/)? ?filter)?(?: (?:replace|service))?)(?![^ ])",
                 "g",
             ),
             &["oil"],
             Replace,
         ),
-        (Re::new(r"(?<![^ ])(?:oil ?(?:,|\/|&|and|-)* ?lube ?(?:,|\/|&|and|-)* ?filter(?: (?:replace|service))?)(?![^ ])", "g"), &["oil"], Replace),
+        (WordRule::new("o", r"(?<![^ ])(?:oil ?(?:,|\/|&|and|-)* ?lube ?(?:,|\/|&|and|-)* ?filter(?: (?:replace|service))?)(?![^ ])", "g"), &["oil"], Replace),
         (
-            Re::new(r"(?<![^ ])(?:(?:oil (?:&|and|\/) lube|lof|(?:quick|express|full service|10 minute) lube)(?: (?:replace|service))?)(?![^ ])", "g"),
+            WordRule::new(
+                "1efloq",
+                r"(?<![^ ])(?:(?:oil (?:&|and|\/) lube|lof|(?:quick|express|full service|10 minute) lube)(?: (?:replace|service))?)(?![^ ])",
+                "g",
+            ),
             &["oil"],
             Replace,
         ),
         (
-            Re::new(
+            WordRule::new(
+                "0123456789bcdfghmv",
                 r"(?<![^ ])(?:(?:multi ?(?:- ?)?point|\d\d\d? ?(?:- ?)?(?:point|pt)|courtesy|complimentary|vehicle health|health|digital(?: vehicle)?|bumper to bumper|general|visual|maintenance|full vehicle)(?: (?:multi ?(?:- ?)?point|vehicle|safety|maintenance|visual|car|courtesy|\d\d\d? ?(?:- ?)?point))* (?:check|report)(?: (?:check|report|up))*)(?![^ ])",
                 "g",
             ),
             &["look-over"],
             Check,
         ),
-        (Re::new(r"(?<![^ ])(?:(?:mpi|mpvi|dvi))(?![^ ])", "g"), &["look-over"], Check),
+        (WordRule::new("dm", r"(?<![^ ])(?:(?:mpi|mpvi|dvi))(?![^ ])", "g"), &["look-over"], Check),
         (
-            Re::new(
+            WordRule::new(
+                "adehlmnprstuvwy",
                 r"(?<![^ ])(?:(?:state|nys?|pa|va|tx|ma|nh|me|nc|la|mo|ut|hi|de|ri|vt|wv|annual|yearly|emission|smog|safety|vehicle safety|dot)(?: ?(?:(?:and|&|\/|,) ?)?(?:state|safety|emission|smog|vehicle))* (?:check|certificate|cert)(?: sticker)?)(?![^ ])",
                 "g",
             ),
             &["inspection"],
             Check,
         ),
-        (Re::new(r"(?<![^ ])(?:(?:check|state) sticker)(?![^ ])", "g"), &["inspection"], Check),
-        (Re::new(r"(?<![^ ])(?:(?:check (?:wheel |the |for )*align|(?:wheel )?align check))(?![^ ])", "g"), &[], Check),
-        (Re::new(r"(?<![^ ])(?:(?:computer |high speed |dynamic )*(?:spin|road force|dynamic|computer) balance)(?![^ ])", "g"), &["wheel-balance"], Balance),
-        (Re::new(r"(?<![^ ])(?:(?<!all )season(?:al)? (?:tire |wheel )?(?:swap|change ?over|replace))(?![^ ])", "g"), &["tire-swap"], Swap),
+        (WordRule::new("cs", r"(?<![^ ])(?:(?:check|state) sticker)(?![^ ])", "g"), &["inspection"], Check),
+        (WordRule::new("acw", r"(?<![^ ])(?:(?:check (?:wheel |the |for )*align|(?:wheel )?align check))(?![^ ])", "g"), &[], Check),
         (
-            Re::new(
+            WordRule::new("cdhrs", r"(?<![^ ])(?:(?:computer |high speed |dynamic )*(?:spin|road force|dynamic|computer) balance)(?![^ ])", "g"),
+            &["wheel-balance"],
+            Balance,
+        ),
+        (WordRule::new("s", r"(?<![^ ])(?:(?<!all )season(?:al)? (?:tire |wheel )?(?:swap|change ?over|replace))(?![^ ])", "g"), &["tire-swap"], Swap),
+        (
+            WordRule::new(
+                "stw",
                 r"(?<![^ ])(?:(?:(?:tire|wheel) )?swap(?: (?:the|all|both|4|four|tire|wheel|from))* (?:front (?:to|and|with|for|\/|&|-) rear|rear (?:to|and|with|for|\/|&|-) front|side to side))(?![^ ])",
                 "g",
             ),
@@ -1053,27 +1206,29 @@ static WHOLE: LazyLock<Vec<(Re, Jobs, Deed)>> = LazyLock::new(|| {
         ),
         // Whoever bought new ones has a line for them, and 'swapped tires for new ones' says so.
         (
-            Re::new(r"(?<![^ ])(?:(?:tire|wheel) (?:swap|(?:change|replace) ?over|changeover)(?= |$)(?!.* (?:replace|bought)))(?![^ ])", "g"),
+            WordRule::new("tw", r"(?<![^ ])(?:(?:tire|wheel) (?:swap|(?:change|replace) ?over|changeover)(?= |$)(?!.* (?:replace|bought)))(?![^ ])", "g"),
             &["tire-swap"],
             Swap,
         ),
         (
-            Re::new(
+            WordRule::new(
+                "s",
                 r"(?<![^ ])(?:swap (?:(?:the|all|both|my|4|four|set of) )*(?:tire|wheel)(?! (?:pressure|sensor|valve|stem|mount|balance|rotate|bearing|hub|stud|lock|nut|lug|seal|speed|cylinder))(?= |$)(?!.* (?:replace|bought)))(?![^ ])",
                 "g",
             ),
             &["tire-swap"],
             Swap,
         ),
-        (Re::new(r"(?<![^ ])(?:set of (?:4 |four |2 |two )?(?:replace )?tire)(?![^ ])", "g"), &["new-tires"], Replace),
+        (WordRule::new("s", r"(?<![^ ])(?:set of (?:4 |four |2 |two )?(?:replace )?tire)(?![^ ])", "g"), &["new-tires"], Replace),
         // Behind a comma, the word 'set' has already been taken away.
         (
-            Re::new(r"(?<![^ ])(?:(?:(?:snow|winter|summer|all season) )?tire(?: *[(,.:;-])*(?: ?set| {4,}) of (?:4|four|2|two))(?![^ ])", "g"),
+            WordRule::new("astw", r"(?<![^ ])(?:(?:(?:snow|winter|summer|all season) )?tire(?: *[(,.:;-])*(?: ?set| {4,}) of (?:4|four|2|two))(?![^ ])", "g"),
             &["new-tires"],
             Replace,
         ),
         (
-            Re::new(
+            WordRule::new(
+                "ais",
                 r"(?<![^ ])(?:(?:set|adjust|inflate)(?: (?:all|the|cold|both|air|correct))* pressure(?! (?:plate|regulator|relief|switch|sensor|cap|valve|line|washer)))(?![^ ])",
                 "g",
             ),
@@ -1082,7 +1237,8 @@ static WHOLE: LazyLock<Vec<(Re, Jobs, Deed)>> = LazyLock::new(|| {
         ),
         // Nobody tops up so much.
         (
-            Re::new(
+            WordRule::new(
+                "f",
                 r"(?<![^ ])(?:fill (?:(?:up|with|engine|crankcase|it|the|to|new|replace) )*(?:[3-9]|1\d)(?:\.\d+)? ?(?:quart|qt|liter|l) (?:of )?(?:(?:engine|motor|synthetic|blend|full|conventional|premium|mobil 1|high mileage|dexos|(?:0|5|10|15|20) ?w ?(?:- ?)?\d\d) )*(?:oil|(?:0|5|10|15|20) ?w ?(?:- ?)?\d\d))(?![^ ])",
                 "g",
             ),
@@ -1091,17 +1247,22 @@ static WHOLE: LazyLock<Vec<(Re, Jobs, Deed)>> = LazyLock::new(|| {
         ),
         // 'Set to 35/33 psi'
         (
-            Re::new(r"(?<![^ ])(?:(?:set|adjust|inflate|fill)(?: (?:all|both|each|four|4|front|rear|cold|to|at))* \d\d(?: ?\/ ?\d\d)? ?pressure)(?![^ ])", "g"),
+            WordRule::new(
+                "afis",
+                r"(?<![^ ])(?:(?:set|adjust|inflate|fill)(?: (?:all|both|each|four|4|front|rear|cold|to|at))* \d\d(?: ?\/ ?\d\d)? ?pressure)(?![^ ])",
+                "g",
+            ),
             &["tire-pressure"],
             Set,
         ),
-        (Re::new(r"(?<![^ ])(?:(?:smog|mot)(?: (?:check|test|certificate|cert))?)(?![^ ])", "g"), &["inspection"], Check),
+        (WordRule::new("ms", r"(?<![^ ])(?:(?:smog|mot)(?: (?:check|test|certificate|cert))?)(?![^ ])", "g"), &["inspection"], Check),
         // Lead for the rims, whoever puts it there.
-        (Re::new(r"(?<![^ ])(?:weight(?: (?:kit|set))?(?: ?[,-])? wheel balance)(?![^ ])", "g"), &[], Check),
-        (Re::new(r"(?<![^ ])(?:(?:evac|evacuate)(?: ?(?:,|&|and|\/) ?(?:charge|fill|flush|recover))+)(?![^ ])", "g"), &["air-conditioning"], Charge),
+        (WordRule::new("w", r"(?<![^ ])(?:weight(?: (?:kit|set))?(?: ?[,-])? wheel balance)(?![^ ])", "g"), &[], Check),
+        (WordRule::new("e", r"(?<![^ ])(?:(?:evac|evacuate)(?: ?(?:,|&|and|\/) ?(?:charge|fill|flush|recover))+)(?![^ ])", "g"), &["air-conditioning"], Charge),
         // This lets the air out, and the coolant stays.
         (
-            Re::new(
+            WordRule::new(
+                "bcr",
                 r"(?<![^ ])(?:(?:bleed (?:(?:the|air|from|out|of) )*(?:cooling system|coolant|radiator)|(?:cooling system|coolant|radiator) bleed))(?![^ ])",
                 "g",
             ),
@@ -1109,7 +1270,8 @@ static WHOLE: LazyLock<Vec<(Re, Jobs, Deed)>> = LazyLock::new(|| {
             Check,
         ),
         (
-            Re::new(
+            WordRule::new(
+                "acs",
                 r"(?<![^ ])(?:(?:set|adjust|correct|corrected) (?:(?:the|front|rear|left|right|both|all|wheel) )*(?:toe|camber|caster)(?: ?(?:,|and|&|\/) ?(?:toe|camber|caster))*)(?![^ ])",
                 "g",
             ),
@@ -1117,8 +1279,10 @@ static WHOLE: LazyLock<Vec<(Re, Jobs, Deed)>> = LazyLock::new(|| {
             Align,
         ),
         // Only wheels make an alignment.
+        // What hangs on a car and can be crooked, but has no wheels.
         (
-            Re::new(
+            WordRule::new(
+                "bcdefghlmprstw",
                 r"(?<![^ ])(?:(?:(?:head light|fog light|tail light|light|lamp|beam|door|hood|fender|bumper|trunk|deck ?lid|lid|(?:tail ?|lift ?)?gate|hatch|panel|trim|grille|camera|radar|sensor|belt|pulley|timing(?: mark)?|gear|mirror|window|glass|seat|sunroof|cover|latch|striker|hitch|exhaust|pipe)s?(?: assembly)?)(?: (?:and|&|\/) (?:(?:head light|fog light|tail light|light|lamp|beam|door|hood|fender|bumper|trunk|deck ?lid|lid|(?:tail ?|lift ?)?gate|hatch|panel|trim|grille|camera|radar|sensor|belt|pulley|timing(?: mark)?|gear|mirror|window|glass|seat|sunroof|cover|latch|striker|hitch|exhaust|pipe)s?(?: assembly)?))* (?:(?:was|were|is|are|re|now|not|gap) )*align)(?![^ ])",
                 "g",
             ),
@@ -1126,7 +1290,8 @@ static WHOLE: LazyLock<Vec<(Re, Jobs, Deed)>> = LazyLock::new(|| {
             Check,
         ),
         (
-            Re::new(
+            WordRule::new(
+                "a",
                 r"(?<![^ ])(?:align (?:(?:the|left|right|front|rear|both|all|driver|passenger|upper|lower) )*(?:(?:head light|fog light|tail light|light|lamp|beam|door|hood|fender|bumper|trunk|deck ?lid|lid|(?:tail ?|lift ?)?gate|hatch|panel|trim|grille|camera|radar|sensor|belt|pulley|timing(?: mark)?|gear|mirror|window|glass|seat|sunroof|cover|latch|striker|hitch|exhaust|pipe)s?(?: assembly)?))(?![^ ])",
                 "g",
             ),
@@ -1135,42 +1300,49 @@ static WHOLE: LazyLock<Vec<(Re, Jobs, Deed)>> = LazyLock::new(|| {
         ),
     ]
 });
-static DEEDS: LazyLock<Vec<(Re, Deed)>> = LazyLock::new(|| {
+static DEEDS: LazyLock<Vec<(WordRule, Deed)>> = LazyLock::new(|| {
     vec![
-        (Re::new(r"(?<![^ ])(?:(?:check|diagnose|pressure check|load check))(?![^ ])", "g"), Check),
-        (Re::new(r"(?<![^ ])(?:(?:topoff|add))(?![^ ])", "g"), Top),
-        (Re::new(r"(?<![^ ])(?:(?:drain ?(?:and|&|\/)? ?fill|flush ?(?:and|&|\/)? ?fill|flush|drain|exchange|bleed|dnf))(?![^ ])", "g"), Flush),
-        (Re::new(r"(?<![^ ])(?:(?:remove (?:and|&) )?replace)(?![^ ])", "g"), Replace),
-        (Re::new(r"(?<![^ ])(?:up to(?= \d))(?![^ ])", "g"), Replace),
-        (Re::new(r"(?<![^ ])(?:(?:reused?|same(?= (?:coolant|fluid|oil)(?! (?:type|brand|kind|spec|weight|as)(?: |$)))))(?![^ ])", "g"), Keep),
+        (WordRule::new("cdlp", r"(?<![^ ])(?:(?:check|diagnose|pressure check|load check))(?![^ ])", "g"), Check),
+        (WordRule::new("at", r"(?<![^ ])(?:(?:topoff|add))(?![^ ])", "g"), Top),
+        (WordRule::new("bdef", r"(?<![^ ])(?:(?:drain ?(?:and|&|\/)? ?fill|flush ?(?:and|&|\/)? ?fill|flush|drain|exchange|bleed|dnf))(?![^ ])", "g"), Flush),
+        (WordRule::new("r", r"(?<![^ ])(?:(?:remove (?:and|&) )?replace)(?![^ ])", "g"), Replace),
+        (WordRule::new("u", r"(?<![^ ])(?:up to(?= \d))(?![^ ])", "g"), Replace),
+        (WordRule::new("rs", r"(?<![^ ])(?:(?:reused?|same(?= (?:coolant|fluid|oil)(?! (?:type|brand|kind|spec|weight|as)(?: |$)))))(?![^ ])", "g"), Keep),
         (
-            Re::new(r"(?<![^ ])(?:(?:rni|reinst|reattach(?:ed)?|refit(?:ted)?|put(?= (?:[^ ,;.]+ ){0,5}back(?: |$))|back (?:on|in|together)))(?![^ ])", "g"),
+            WordRule::new(
+                "bpr",
+                r"(?<![^ ])(?:(?:rni|reinst|reattach(?:ed)?|refit(?:ted)?|put(?= (?:[^ ,;.]+ ){0,5}back(?: |$))|back (?:on|in|together)))(?![^ ])",
+                "g",
+            ),
             Again,
         ),
+        // What leaves a part as old as it was.
         (
-            Re::new(
+            WordRule::new(
+                "abcdfgijklmnopqrstuvw",
                 r"(?<![^ ])(?:remove|removal|(?:dis|re)connect(?:ed|ing)?|unplug(?:ged)?|unhooked|unbolted|unclipped|reseated|repositioned|relocated?|moved|lifted|raised|pull(?:ed)?|secured|(?:re)?tighten(?:ed)?|torqued|loosen(?:ed)?|released|(?:re)?routed|(?:re)?gapped|saved(?! \d)|returned|discarded|tossed|recycled?|disposed|stored|jumped|jump ?start(?:ed)?|boosted|isolated|insulated|accessed|ordered(?! (?:by|on|from|date|qty|\d))|quoted|located|sanded|scuffed|shimmed|polished|buffed|centered|straightened|wiped|dried|oiled|sprayed|transferred|vacuumed|tapped|collected|captured|salvaged|inventoried|photographed|documented|(?:took|taken?)(?= (?:[^ ,;.]+ ){0,4}(?:off|out|apart|down)(?: |$))|blown? (?:out|off)|blew|kept|found|noticed|threw|thrown)(?![^ ])",
                 "g",
             ),
             Handle,
         ),
-        (Re::new(r"(?<![^ ])(?:service)(?![^ ])", "g"), Service),
-        (Re::new(r"(?<![^ ])(?:clean)(?![^ ])", "g"), Clean),
-        (Re::new(r"(?<![^ ])(?:(?:repair|patch|rebuild|resurface|weld))(?![^ ])", "g"), Mend),
-        (Re::new(r"(?<![^ ])(?:(?:set|adjust|inflate|fill|fill up|pump up|air up))(?![^ ])", "g"), Set),
-        (Re::new(r"(?<![^ ])(?:(?:reset|relearn|calibrate))(?![^ ])", "g"), Reset),
-        (Re::new(r"(?<![^ ])(?:rotate)(?![^ ])", "g"), Rotate),
-        (Re::new(r"(?<![^ ])(?:balance)(?![^ ])", "g"), Balance),
-        (Re::new(r"(?<![^ ])(?:align)(?![^ ])", "g"), Align),
-        (Re::new(r"(?<![^ ])(?:mount)(?![^ ])", "g"), Mount),
-        (Re::new(r"(?<![^ ])(?:(?:swap|changeover|put on|put|on(?= (?:[^a-z\d ]|and )|$)))(?![^ ])", "g"), Swap),
-        (Re::new(r"(?<![^ ])(?:(?:grease|lube))(?![^ ])", "g"), Grease),
-        (Re::new(r"(?<![^ ])(?:(?:wash|rinse))(?![^ ])", "g"), Wash),
-        (Re::new(r"(?<![^ ])(?:charged?(?! (?:to|for|by|at|per)(?: |$)))(?![^ ])", "g"), Charge),
-        (Re::new(r"(?<![^ ])(?:(?:update|program|reflash))(?![^ ])", "g"), Update),
-        (Re::new(r"(?<![^ ])(?:renew)(?![^ ])", "g"), Renew),
+        (WordRule::new("s", r"(?<![^ ])(?:service)(?![^ ])", "g"), Service),
+        (WordRule::new("c", r"(?<![^ ])(?:clean)(?![^ ])", "g"), Clean),
+        (WordRule::new("prw", r"(?<![^ ])(?:(?:repair|patch|rebuild|resurface|weld))(?![^ ])", "g"), Mend),
+        (WordRule::new("afips", r"(?<![^ ])(?:(?:set|adjust|inflate|fill|fill up|pump up|air up))(?![^ ])", "g"), Set),
+        (WordRule::new("cr", r"(?<![^ ])(?:(?:reset|relearn|calibrate))(?![^ ])", "g"), Reset),
+        (WordRule::new("r", r"(?<![^ ])(?:rotate)(?![^ ])", "g"), Rotate),
+        (WordRule::new("b", r"(?<![^ ])(?:balance)(?![^ ])", "g"), Balance),
+        (WordRule::new("a", r"(?<![^ ])(?:align)(?![^ ])", "g"), Align),
+        (WordRule::new("m", r"(?<![^ ])(?:mount)(?![^ ])", "g"), Mount),
+        (WordRule::new("cops", r"(?<![^ ])(?:(?:swap|changeover|put on|put|on(?= (?:[^a-z\d ]|and )|$)))(?![^ ])", "g"), Swap),
+        (WordRule::new("gl", r"(?<![^ ])(?:(?:grease|lube))(?![^ ])", "g"), Grease),
+        (WordRule::new("rw", r"(?<![^ ])(?:(?:wash|rinse))(?![^ ])", "g"), Wash),
+        (WordRule::new("c", r"(?<![^ ])(?:charged?(?! (?:to|for|by|at|per)(?: |$)))(?![^ ])", "g"), Charge),
+        (WordRule::new("pru", r"(?<![^ ])(?:(?:update|program|reflash))(?![^ ])", "g"), Update),
+        (WordRule::new("r", r"(?<![^ ])(?:renew)(?![^ ])", "g"), Renew),
     ]
 });
+/// They only carry the name of another part: the housing of a filter is no filter.
 static CARRIES_RULE: LazyLock<Re> = LazyLock::new(|| {
     Re::new(
         r"^ (?:adapter|arm|bag|bead|blanket|bolt|bottle|box|bracket|cable|camera|cap|carrier|case|chain|charger|clamp|cleaner|clip|connector|cooler|cover|crossover|dipstick|disconnect|door|dressing|duct|elbow|fitting|flange|frame|fuse|gasket|gauge|guard|guide|handle|hardware|harness|heater|hoist|hold down|holder|hose|housing|indicator|inflator|inlet|insulator|iron|isolator|jack|jumper|latch|lid|light|line|lock|maintainer|module|monitor|motor|nozzle|nut|o ?ring|outlet|pan|panel|pigtail|pipe|pocket|post|pulley|pump|rack|relay|relocation|reservoir|retainer|rod|saver|screw|seal|sensor|shield|shroud|sleeve|socket|solenoid|spring|stem|strap|stud|support|switch|tank|tender|tensioner|terminal|thread|tool|tray|tube|valve|warmer|well|winch|wire|wiring|wrench|(?:wear|level|temp|temperature|pressure) (?:sensor|indicator|switch|gauge))(?:e?s)?(?![^ ])",
@@ -1211,6 +1383,7 @@ static ELSE: LazyLock<Re> = LazyLock::new(|| {
 static ASIDE: LazyLock<Re> = LazyLock::new(|| {
     Re::new(r"^(?:in|on|at|with|w|for|by|under|per|to|from|due|because|as|after|before|during|while|when|since|until|using|via|where|if|so|that|which)$", "")
 });
+/// Who makes batteries, wipers, filters, tires, pads and belts. Their products have all kinds of names.
 pub static IS_BRAND: LazyLock<Re> = LazyLock::new(|| {
     Re::new(
         r"^(?:interstate|die ?hard|duralast|ever ?start|optima|exide|ac ?delco|delco|motorcraft|mopar|napa|bosch|denso|ngk|champion|autolite|rain-?x|anco|trico|valeo|sylvania|philips|michelins?|goodyears?|bridgestones?|firestones?|continentals?|pirellis?|coopers?|hankooks?|yokohamas?|falkens?|toyos?|kumhos?|nexens?|general|bf ?goodrich|uniroyals?|nittos?|nokians?|sumitomos?|dunlops?|kellys?|mastercraft|bfg|wagner|raybestos|akebonos?|ebc|hawk|power ?stop|brembos?|centric|bendix|carquest|wix|fram|purolator|mann|hastings|mobil|castrol|valvoline|pennzoil|quaker|havoline|gates|dayco|aisin)$",
@@ -1228,6 +1401,7 @@ static BEHIND: LazyLock<Re> = LazyLock::new(|| {
 static PAST: LazyLock<Re> = LazyLock::new(|| {
     Re::new(r"^(?!(?:add|weld|build|rebuild)$).*(?:[ecf][do0]|[b-df-hj-np-tv-z]['’]?d|['’]d)$|^(?:set|reset|put|bled|rebuilt|built|done|swapt)$", "i")
 });
+/// What has one of these with it is a job for the pads of one side, or of both.
 static PADS_RULE: LazyLock<Re> = LazyLock::new(|| {
     Re::new(
         r"(?<![^ ])(?:(?:(?:disc|ceramic|organic|metallic|semi ?(?:- ?)?metallic) )*(?:brake|break)? ?(?:(?:disc|ceramic|organic) )?(?:pad|shoe|lining)|(?:brake|break)(?: job)?)(?![^ ])",
@@ -1235,6 +1409,7 @@ static PADS_RULE: LazyLock<Re> = LazyLock::new(|| {
     )
 });
 static DISCS_RULE: LazyLock<Re> = LazyLock::new(|| Re::new(r"(?<![^ ])(?:(?:brake |break |disc )?(?:rotor|drum|disc(?! pad)|caliper))(?![^ ])", "g"));
+/// In 'pads front, rear good', only the front ones are meant.
 static SIDE_RULE: LazyLock<Re> = LazyLock::new(|| {
     Re::new(
         r"(?<![^ ])(?:(?:left |right |driver |passenger )?(?:front ?(?:(?:and|&|\/)|,(?! ?(?:front|rear) (?:dirty|dark|discolored|contaminated|burnt|worn|bad|weak|low|dead|leak|crack(?:s|ed|ing)?|squeal|squeak|noise|noisy|grind|grinding|shake|vibrate|vibration|pulsate|soft|fail|failed|streak|thin|old|rust|rusty|torn|broken|seized|stuck|\d{0,2}mm|\d+ \/ 32|need|needs|due|ok|okay|good|pass|passed|fine|normal|thickness|condition)(?: |$))) ?rear|rear ?(?:(?:and|&|\/)|,(?! ?(?:front|rear) (?:dirty|dark|discolored|contaminated|burnt|worn|bad|weak|low|dead|leak|crack(?:s|ed|ing)?|squeal|squeak|noise|noisy|grind|grinding|shake|vibrate|vibration|pulsate|soft|fail|failed|streak|thin|old|rust|rusty|torn|broken|seized|stuck|\d{0,2}mm|\d+ \/ 32|need|needs|due|ok|okay|good|pass|passed|fine|normal|thickness|condition)(?: |$))) ?front|front(?! end)|rear|all 4 wheel|all four wheel|all 4|all four|all around|both axle|4 wheel|four wheel|all wheel))(?![^ ])",
@@ -1248,6 +1423,7 @@ static BOTH_RULE: LazyLock<Re> = LazyLock::new(|| {
     )
 });
 static STOP_RULE: LazyLock<Re> = LazyLock::new(|| Re::new(r"(?<![^ ])(?:[,;.|/:()&-]|and)(?![^ ])", "g"));
+/// What a house needs. Only on the short lines of a store does it sound like a car.
 static HOUSE_RULE: LazyLock<Re> = LazyLock::new(|| {
     Re::new(
         r"(?<![^ ])(?:(?:olive|canola|vegetable|coconut|cooking|baby|fish|corn|sunflower|peanut|sesame|avocado|castor|teak|lamp|linseed|massage|chain|bar (?:and|&) chain|(?:2|two) ?-? ?cycle|sewing machine|essential) oil|(?:aaa?|9 ?v(?:olt)?|watch|hearing aid|laptop|phone|camera|tool|mower|alkaline|lithium aa|18 ?v|20 ?v)(?: size)? battery|battery ?,? (?:aaa?|9 ?v(?:olt)?|alkaline)|(?<![^ ])[cd] ?(?:cell)? battery|battery ?,? [cd](?= (?:cell|\d+ ?(?:pk|pack|ct)))|(?:coffee|furnace|water|vacuum|pool|aquarium|humidifier|refrigerator) filter|(?:air |furnace |hvac |ac |pleated )*filter(?=.* \d\dx\d\dx\d)|(?<=(?:^| )\d\dx\d\dx\d.* )(?:air |furnace |hvac |ac |pleated )*filter|(?:light |led )*bulb(?=.* (?:a19|a21|br30|br40|par38|e26|candelabra|soft white))|(?:leather|mens|womens|dress) belt)(?![^ ])",
@@ -1256,6 +1432,7 @@ static HOUSE_RULE: LazyLock<Re> = LazyLock::new(|| {
 });
 static IS_FINE: LazyLock<Re> = LazyLock::new(|| Re::new(r"(?<![^ ])(?:ok|okay|good|pass|passed|fine|normal)(?![^ ])", ""));
 static HAS_PADS: LazyLock<Re> = LazyLock::new(|| Re::new(r"(?<![^ ])(?:brake|break|pad|shoe)(?![^ ])", ""));
+/// How a thing is, so nobody has said that it is new.
 static HAS_STATE: LazyLock<Re> = LazyLock::new(|| {
     Re::new(
         r"(?<![^ ])(?:dirty|dark|discolored|contaminated|burnt|worn|bad|weak|low|dead|leak|crack(?:s|ed|ing)?|squeal|squeak|noise|noisy|grind|grinding|shake|vibrate|vibration|pulsate|soft|fail|failed|streak|thin|old|rust|rusty|torn|broken|seized|stuck|\d{0,2}mm|\d+ \/ 32|need|needs|due|ok|okay|good|pass|passed|fine|normal|thickness|condition)(?![^ ])",
@@ -1289,6 +1466,11 @@ static NEW_FOR_SEASON: LazyLock<Re> = LazyLock::new(|| {
     )
 });
 /// Where the word only counts, and nobody has set anything. But 'tires set to 35' and 'plugs set .044'
+// 'Front brake pad set', 'wiper blades (set)'
+// 'Set of pads', 'set ceramic pads'
+// '2 sets'
+// 'Drive belts, set', 'sold by the set'
+// 'Wiper refill'
 static SETS: LazyLock<Re> = LazyLock::new(|| {
     Re::new(
         r"(?<=(?<![^ ])(?:wiper|blade) )fill(?= |$)|(?<=, |(?:^| )(?:by the|per|one|full|complete) )set(?= of | \||$)|(?<=(?:^|[ |])\d{1,2} (?:\| )?)sets?(?= )|(?<= \d )sets?$|(?<![^ ])sets?(?= (?:of(?! (?:4|four)\b)|(?:(?:front|rear|brake|disc|ceramic) )*(?:pad|shoe)) )|(?<=(?<![^ ])(?:pad|shoe|plug|belt|blade|wiper|filter|rotor|drum|strut|shock|hose|seal|gasket|bulb|chain|cable|wire|mat|spring|bushing|bearing|(?:front|rear) brake) (?:[(-] )?)sets?(?= |$)(?! (?:to|at|on|off|up|in|back|aside|by|per|correct|proper|\. ?\d|0\.\d))|(?<=(?<![^ ])(?:tire|wheel|rim) (?:[(-] )?)sets?(?= |$)(?! (?:to|at|on|off|up|in|back|aside|by|per|correct|proper|(?:and |& )?(?:tire |air )?(?:pressure|tpms)|\d\d ?(?:pressure|lb|lbs|pound|\/)))",
@@ -1324,10 +1506,15 @@ static BROKEN: LazyLock<Re> =
 static IS_ALIGNMENT_OFF: LazyLock<Re> =
     LazyLock::new(|| Re::new(r"(?<![^ ])align (?:(?:is|was) )?(?:(?:off|out|bad)(?: of spec)?(?= [,;.&-]|$| and )|(?:pull|wander|drift)[a-z]*(?![^ ]))", ""));
 static SIDELESS: LazyLock<Re> = LazyLock::new(|| Re::new(r"\b(?:(?:brake|disc|ceramic) )*(?:pads|shoes)\b|\bbrakes\b", "i"));
+/// Of several deeds with one thing, the one that changes the most counts.
 const WEIGHT: &[Deed] = &[Replace, Flush, Charge, Mount, Swap, Renew, Update, Service, Top, Clean, Grease, Wash, Mend, Reset, Set, Check, Again];
+/// These say nothing about how old a part is, so whatever else is named with it stays as it was, too.
 const IDLE: &[Deed] = &[Check, Again, Handle, Keep];
+/// After these it is another one than before.
 const RENEWING: &[Deed] = &[Replace, Swap, Mount, Flush];
+/// What stands in front of a list: 'Replaced: air filter, wipers'.
 const LISTING: &[Deed] = &[Replace, Flush, Top];
+/// Each of these is a job of its own when a shop does several of them to the same tires.
 const BESIDE: &[Deed] = &[Rotate, Balance, Align];
 static CODE_RULES: LazyLock<[Re; 2]> = LazyLock::new(|| {
     [
@@ -1338,6 +1525,7 @@ static CODE_RULES: LazyLock<[Re; 2]> = LazyLock::new(|| {
         Re::new(r"(?<![^ ])(?:(?<code>[ab](?: ?(?:[,&/-] ?)?[1-7])*) (?:service|maintenance|package|minder))(?![^ ])", ""),
     ]
 });
+/// 'Oil on belt' and 'coolant in cylinder 2': there it has no business.
 static STRAY: LazyLock<[Re; 2]> =
     LazyLock::new(|| [Re::new(r"^ (?:in|into|inside|on|onto|over|under|from)(?: |$)", ""), Re::new(r"(?<![^ ])(?:with|of|in|into|on|onto|from|by) $", "")]);
 
@@ -1425,8 +1613,9 @@ fn items_of(text: &str) -> Same<Vec<Item>> {
                 _ => &["front-pads", "rear-pads"],
             }
         });
-        for (rule, jobs, how) in WHOLE.iter() {
-            take(text, &mut items, &mut taken, rule, Whole, |i, _| {
+        let initials = text.split(' ').filter_map(|w| w.as_bytes().first()).fold(0, |bits, &b| bits | (1u128 << (b & 127)));
+        for (word, jobs, how) in WHOLE.iter().filter(|(w, ..)| w.initials & initials != 0) {
+            take(text, &mut items, &mut taken, &word.rule, Whole, |i, _| {
                 i.jobs = jobs;
                 i.deed = *how
             })
@@ -1453,8 +1642,8 @@ fn items_of(text: &str) -> Same<Vec<Item>> {
                 i.means = Meaning::default()
             }
         };
-        for (rule, means) in THINGS.iter() {
-            take(text, &mut items, &mut taken, rule, Thing, |i, t| named(i, t, *means))
+        for (word, means) in THINGS.iter().filter(|(w, ..)| w.initials & initials != 0) {
+            take(text, &mut items, &mut taken, &word.rule, Thing, |i, t| named(i, t, *means))
         }
         take(text, &mut items, &mut taken, &DISCS_RULE, Thing, |_, _| {});
         take(text, &mut items, &mut taken, &PADS_RULE, Thing, |i, t| {
@@ -1466,8 +1655,8 @@ fn items_of(text: &str) -> Same<Vec<Item>> {
             i.of = None;
             i.jobs = &[]
         });
-        for (rule, deed) in DEEDS.iter() {
-            take(text, &mut items, &mut taken, rule, Verb, |i, _| i.deed = *deed)
+        for (word, deed) in DEEDS.iter().filter(|(w, ..)| w.initials & initials != 0) {
+            take(text, &mut items, &mut taken, &word.rule, Verb, |i, _| i.deed = *deed)
         }
         take(text, &mut items, &mut taken, &STOP_RULE, Stop, |i, _| i.mark = i.words(text).into());
         items.sort_by_key(|i| i.from);
@@ -1846,6 +2035,7 @@ fn pads_in(items: &[Item], at: usize, deeds: &[Deed], text: &str) -> (Jobs, Deed
     }
     (&[], Named)
 }
+/// Honda's codes, with what its manuals have done then. In src/core/models they stand with their pages. 6 is for cars with all-wheel drive.
 fn code_jobs(c: char) -> Jobs {
     match c {
         '0' => &["oil"],

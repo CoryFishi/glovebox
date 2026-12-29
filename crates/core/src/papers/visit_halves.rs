@@ -9,9 +9,9 @@ use crate::js::{
     text::{len, slice},
 };
 use std::sync::LazyLock;
-/// Some programs of garages print two tables side by side, the parts on the left and the work on the right, each with prices of its own. Quick lubes have a checklist beside the bill.
 
 static PARTS: LazyLock<Re> = LazyLock::new(|| says(&["part description", "parts description", "description of parts", "part number", "part no", "parts"]));
+// 'Labor' alone can be a column of the same table.
 static WORK: LazyLock<Re> = LazyLock::new(|| {
     says(&["labor description", "labour description", "description of labor", "labor performed", "work performed", "description of work", "services performed"])
 });

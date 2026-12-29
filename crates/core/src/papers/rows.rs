@@ -92,7 +92,9 @@ type Bands = [[f64; SLOPES]; BANDS];
 /// A way the lines can run. Taken from the side or from below, they fan out.
 #[derive(Default, Clone, Copy)]
 struct Fan {
+    /// In the middle of the page.
     slope: f64,
+    /// How much steeper the last line is than the first.
     change: f64,
     value: f64,
 }
@@ -212,7 +214,9 @@ fn straighten(spots: &mut [Spot], slopes: &[f64; BANDS]) {
 /// Two pieces beside each other that can be on one line.
 struct Link {
     one: usize,
+    /// To the right of it.
     other: usize,
+    /// How much higher or lower, in heights of the smaller one.
     off: f64,
 }
 fn by_level(spots: &[Spot]) -> Vec<usize> {
