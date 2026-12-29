@@ -168,11 +168,11 @@ pub fn money_of(cell: &str, currency: &str, comma: bool) -> Option<Money> {
     })
 }
 bridge! {
-"amountOf" => |g| say(amount_of(&g.get::<String>(0)?,g.get::<Option<bool>>(1)?.unwrap_or(false))),
-"isAmount" => |g| say(is_amount(&g.get::<String>(0)?)),
-"hasCommas" => |g| say(has_commas(&g.get::<Vec<String>>(0)?)),
-"distanceIn" => |g| or_undefined(distance_in(&g.get::<String>(0)?)),
-"volumeIn" => |g| or_undefined(volume_in(&g.get::<String>(0)?)),
-"currencyIn" => |g| or_undefined(currency_in(&g.get::<String>(0)?,&g.get::<String>(1)?)),
-"moneyOf" => |g| say(money_of(&g.get::<String>(0)?,&g.get::<String>(1)?,g.get::<Option<bool>>(2)?.unwrap_or(false))),
+    "amountOf" => |given| say(amount_of(&given.get::<String>(0)?, given.get::<Option<bool>>(1)?.unwrap_or(false))),
+    "isAmount" => |given| say(is_amount(&given.get::<String>(0)?)),
+    "hasCommas" => |given| say(has_commas(&given.get::<Vec<String>>(0)?)),
+    "distanceIn" => |given| or_undefined(distance_in(&given.get::<String>(0)?)),
+    "volumeIn" => |given| or_undefined(volume_in(&given.get::<String>(0)?)),
+    "currencyIn" => |given| or_undefined(currency_in(&given.get::<String>(0)?, &given.get::<String>(1)?)),
+    "moneyOf" => |given| say(money_of(&given.get::<String>(0)?, &given.get::<String>(1)?, given.get::<Option<bool>>(2)?.unwrap_or(false))),
 }

@@ -400,10 +400,10 @@ fn written_years(rows: &[Dated], days: &[Option<Day>]) -> Vec<Option<Year>> {
         .collect()
 }
 bridge! {
-"dayOf" => |g| say(day_of(&g.get::<String>(0)?)),
-"monthIn" => |g| or_undefined(month_in(&g.get::<String>(0)?)),
-"dayIn" => |g| say(day_in(&g.get::<String>(0)?)),
-"dayOfSerial" => |g| say(day_of_serial(&g.get::<String>(0)?)),
-"daysOf" => |g| say(days_of(&g.get::<Vec<Dated>>(0)?,g.get(1)?,&g.get::<String>(2)?,g.get(3)?)),
-"orderOf" => |g| say(order_of(&g.get::<Vec<Dated>>(0)?,&g.get(1)?)),
+    "dayOf" => |given| say(day_of(&given.get::<String>(0)?)),
+    "monthIn" => |given| or_undefined(month_in(&given.get::<String>(0)?)),
+    "dayIn" => |given| say(day_in(&given.get::<String>(0)?)),
+    "dayOfSerial" => |given| say(day_of_serial(&given.get::<String>(0)?)),
+    "daysOf" => |given| say(days_of(&given.get::<Vec<Dated>>(0)?, given.get(1)?, &given.get::<String>(2)?, given.get(3)?)),
+    "orderOf" => |given| say(order_of(&given.get::<Vec<Dated>>(0)?, &given.get(1)?)),
 }

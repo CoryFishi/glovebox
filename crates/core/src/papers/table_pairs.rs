@@ -51,5 +51,5 @@ pub fn spelled_out(words: &str) -> String {
     text
 }
 bridge! {
-"spelledOut" => |g| say(spelled_out(&g.get::<String>(0)?)),
+    "spelledOut" => |given| say(spelled_out(&given.get::<String>(0)?)),
 }
