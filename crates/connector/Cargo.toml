@@ -16,7 +16,8 @@ glovebox-core = { path = "../core" }
 glovebox-files = { path = "../files" }
 base64 = "0.22"
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
-jpeg-decoder = { version = "0.3", default-features = false }
+zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
+zune-core = "0.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 sys-locale = "0.3"
