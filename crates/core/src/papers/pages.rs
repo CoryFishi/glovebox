@@ -26,10 +26,12 @@ pub struct Page {
     pub number: f64,
     pub pieces: Pieces,
     #[serde(skip)]
+    read: Same<OnPage>,
+}
+#[derive(Default, Debug)]
+struct OnPage {
     rows: OnceLock<Rows>,
-    #[serde(skip)]
     placed: OnceLock<Vec<Placed>>,
-    #[serde(skip)]
     mark: OnceLock<Option<Mark>>,
 }
 #[derive(Debug, Clone, Copy)]
@@ -40,10 +42,10 @@ pub struct Mark {
 
 impl Page {
     pub fn new(number: f64, pieces: Pieces) -> Self {
-        Self { number, pieces, rows: OnceLock::new(), placed: OnceLock::new(), mark: OnceLock::new() }
+        Self { number, pieces, read: Same::default() }
     }
     pub fn rows(&self) -> &Rows {
-        self.rows.get_or_init(|| {
+        self.read.rows.get_or_init(|| {
             if self.number == 0. { rows_in(&self.pieces) } else { rows_in(&self.pieces.iter().map(|p| p.with(|p| p.page = 0.)).collect::<Vec<_>>().into()) }
         })
     }
@@ -62,7 +64,7 @@ impl Page {
         self.placed().iter().map(|one| one.word.as_str())
     }
     pub fn placed(&self) -> &[Placed] {
-        self.placed.get_or_init(|| {
+        self.read.placed.get_or_init(|| {
             self.pieces
                 .iter()
                 .flat_map(|p| {
@@ -86,7 +88,7 @@ impl Page {
     }
     /// 'Page 2 of 3'
     pub fn mark(&self) -> Option<Mark> {
-        *self.mark.get_or_init(|| {
+        *self.read.mark.get_or_init(|| {
             self.pieces.iter().find_map(|p| {
                 let found = re!(r"\b(?:page|pg)\W{0,3}(\d{1,2})\b(?:\s*(?:of|\/)\s*(\d{1,2})\b)?", "i")
                     .exec(&p.text)
@@ -105,7 +107,12 @@ impl Page {
     }
     /// The back of an invoice has nothing but small print.
     pub fn is_back(&self, about: &About) -> bool {
-        if self.words().len()<40||self.words().filter(|word|re!(r"^(?:terms|conditions|warrant(?:y|ies|s|ed)|liab(?:le|ility)|lien|authori[sz]\w+|agree\w*|disclaim\w*|implied|expressly?|consequential|incidental|hereby|merchantability|purchaser|undersigned|responsible|void|arbitration|attorney\w*)$").test(word)).collect::<HashSet<_>>().len()<4{return false}
+        let legal = re!(
+            r"^(?:terms|conditions|warrant(?:y|ies|s|ed)|liab(?:le|ility)|lien|authori[sz]\w+|agree\w*|disclaim\w*|implied|expressly?|consequential|incidental|hereby|merchantability|purchaser|undersigned|responsible|void|arbitration|attorney\w*)$"
+        );
+        if self.words().len() < 40 || self.words().filter(|word| legal.test(word)).collect::<HashSet<_>>().len() < 4 {
+            return false;
+        }
         self.visits(about).first().is_none_or(|v| v.on.is_none() && v.number.is_none() && v.cost.is_none() && v.odometer.is_none() && v.vin_end.is_none())
     }
 }
@@ -117,7 +124,9 @@ pub fn pages_in(pieces: &Pieces) -> Vec<Same<Page>> {
     if let Some(first) = pieces.first()
         && pieces.iter().all(|one| one.page == first.page)
     {
-        return vec![Page::new(first.page, pieces.clone()).into()];
+        thread_local! {static SINGLE: Known<Vec<Piece>, Option<Same<OnPage>>> = Known::default();}
+        let read = SINGLE.with(|known| known.get(pieces, Same::default));
+        return vec![Page { number: first.page, pieces: pieces.clone(), read }.into()];
     }
     KNOWN.with(|known| known.get(pieces, || groups(pieces).into_iter().map(|(n, its)| Page::new(n, its.into()).into()).collect()))
 }

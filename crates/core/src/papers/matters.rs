@@ -71,10 +71,10 @@ fn day_first(language: &str) -> bool {
             "ae ag ai at au bb be bm bs bw bz cc ch ck cm ct cx cy cz dd de dg dk dm ee er es fi fj fk fm fr fx gb gd ge gg gh gi gm gs gy hk hu id ie il im in io it je jm ke ki kn ky lc lr ls lt lv mg mo ms mt mu mv mw my na nf ng nh nl no nr nu nz pc pg pk pl pn pt pw rh ro rw sb sc sd sg sh si sk sl ss sx sz tc tk to tt tv tz ua ug uk vc vg vu ws zm zw 001 150",
             region,
         ),
-        "zh" => matches!(region, "hk" | "mo") && !tag.starts_with("zh-hans"),
+        "zh" => matches!(region, "hk" | "mo"),
         "es" => !matches!(region, "pa" | "pr" | "pz"),
         "fr" => region != "ca",
-        "ku" => region != "iq" && !tag.starts_with("ku-arab"),
+        "ku" => region != "iq",
         "pa" => region != "pk" && !tag.starts_with("pa-arab"),
         "se" | "sv" => region == "fi",
         "uz" => region != "af" && !tag.starts_with("uz-arab"),
@@ -342,7 +342,7 @@ fn called_car(title: &str, days: &[String]) -> Option<String> {
 }
 /// What on a paper can be about the car that it lies with.
 pub fn meant_for(matters: &[Matter], now: &CarNow) -> Vec<Matter> {
-    let are = can_be_about(&matters.iter().map(|m| traces_for(m)).collect::<Vec<_>>(), now);
+    let are = can_be_about(&matters.iter().map(traces_for).collect::<Vec<_>>(), now);
     matters.iter().zip(are).filter(|(_, yes)| *yes).map(|(m, _)| m.clone()).collect()
 }
 pub fn names_its_car(matter: &Matter) -> bool {
