@@ -18,7 +18,7 @@ const program = process.env.GLOVEBOX_MCP ?? resolve('target/release/glovebox-mcp
 // The last revision of the TypeScript connector. It imports ../core and ../../package.json.
 // In a shallow checkout, GLOVEBOX_MCP_SOURCE can point to the old src/mcp directory instead.
 const reference = 'fbeb8697f912473a979650ee273ea09bf207785f:src/mcp';
-const source = process.env.GLOVEBOX_MCP_SOURCE;
+const source = process.env.GLOVEBOX_MCP_SOURCE || undefined;
 let grayOfPng;
 const demo = await demoRecords(new Date('2026-12-27T12:00:00'));
 const loose = paperOf(demo.find(r => r.kind === 'car' && r.name.includes('Torrent')).id, { name: 'manual.txt' });
@@ -335,7 +335,7 @@ try {
     const archive = execFileSync('git', ['archive', '--format=zip', reference], { windowsHide: true });
     for (const [file, bytes] of await unzip(archive)) {
       assert.match(file, /^[a-z.-]+\.ts$/);
-      await writeFile(join(directory, file), bytes);
+      await writeFile(join(directory, file), bytes, { flag: 'wx' });
     }
   }
   ({ grayOfPng } = await import(pathToFileURL(join(directory, 'gray.ts'))));
