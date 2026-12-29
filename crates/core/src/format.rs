@@ -271,6 +271,9 @@ pub fn format_distance(km: f64, units: Units) -> String {
 /// For what is only an estimate: '112,000 mi', '1,300 mi' or '40 mi'.
 pub fn format_about(km: f64, units: Units) -> String {
     let distance = from_km(km, units);
+    if distance.is_nan() {
+        return with_unit("NaN", distance_unit(units));
+    }
     let step = if distance >= 10_000.0 {
         1000.0
     } else if distance >= 500.0 {
@@ -398,11 +401,11 @@ bridge! {
     "formatMoment" => |given| say(format_moment(&given.get::<String>(0)?)),
     "distanceUnit" => |given| say(distance_unit(given.get(0)?)),
     "volumeUnit" => |given| say(volume_unit(given.get(0)?)),
-    "parseNumber" => |given| say(parse_number(&given.get::<String>(0)?, given.get::<Option<bool>>(1)?.unwrap_or(false))),
-    "toKm" => |given| say(to_km(given.get(0)?, given.get(1)?)),
-    "fromKm" => |given| say(from_km(given.get(0)?, given.get(1)?)),
-    "toLiters" => |given| say(to_liters(given.get(0)?, given.get(1)?)),
-    "fromLiters" => |given| say(from_liters(given.get(0)?, given.get(1)?)),
+    "parseNumber" => |given| parse_number(&given.get::<String>(0)?, given.get::<Option<bool>>(1)?.unwrap_or(false)).map_or_else(|| say(None::<f64>), say_number),
+    "toKm" => |given| say_number(to_km(given.get(0)?, given.get(1)?)),
+    "fromKm" => |given| say_number(from_km(given.get(0)?, given.get(1)?)),
+    "toLiters" => |given| say_number(to_liters(given.get(0)?, given.get(1)?)),
+    "fromLiters" => |given| say_number(from_liters(given.get(0)?, given.get(1)?)),
     "formatDistance" => |given| say(format_distance(given.get(0)?, given.get(1)?)),
     "formatAbout" => |given| say(format_about(given.get(0)?, given.get(1)?)),
     "formatGuess" => |given| say(format_guess(given.get(0)?, given.get(1)?)),

@@ -16,6 +16,12 @@ impl Given {
     /// Argument `at`. One that is missing or `undefined` counts as `null`, so an `Option` takes it.
     pub fn get<T: DeserializeOwned + 'static>(&mut self, at: usize) -> Result<T, String> {
         let value = self.0.get_mut(at).map(Value::take).filter(|value| value.get("$undef").is_none()).unwrap_or(Value::Null);
+        if std::any::TypeId::of::<T>() == std::any::TypeId::of::<f64>()
+            && let Some(name @ ("NaN" | "Infinity" | "-Infinity")) = value.get("$num").and_then(Value::as_str)
+        {
+            let number = serde::de::value::F64Deserializer::<serde_json::Error>::new(crate::js::num::number(name));
+            return T::deserialize(number).map_err(|error| format!("argument {at}: {error}"));
+        }
         read(value).map_err(|error| format!("argument {at}: {error}"))
     }
     /// The same where `undefined` and `null` are two different things: `None` is `undefined`.
@@ -69,6 +75,22 @@ fn numbers_in(value: &Value) -> usize {
 }
 
 pub type Answer = Result<Value, String>;
+
+#[test]
+fn numbers_can_be_outside_json() {
+    let infinite = json!({"$num": "Infinity"});
+    let nan = json!({"$num": "NaN"});
+    let mut dates = Given::new(vec![json!("2026-01-01"), nan.clone()]);
+    assert_eq!(call("days", "addDays", &mut dates), Some(Ok(json!("NaN-NaN-NaN"))));
+    let mut economy = Given::new(vec![infinite, json!("us")]);
+    assert_eq!(call("format", "formatEconomy", &mut economy), Some(Ok(json!("0.0 mpg"))));
+    let mut distance = Given::new(vec![nan.clone(), json!("metric")]);
+    assert_eq!(call("format", "fromKm", &mut distance), Some(Ok(nan)));
+    let mut typed = Given::new(vec![json!("5".repeat(320))]);
+    assert_eq!(call("format", "parseNumber", &mut typed), Some(Ok(json!({"$num":"Infinity"}))));
+    let mut distance = Given::new(vec![json!(1e308), json!("us")]);
+    assert_eq!(call("format", "toKm", &mut distance), Some(Ok(json!({"$num":"Infinity"}))));
+}
 
 /// What a function gives back, `null` for `None`.
 pub fn say(value: impl Serialize) -> Answer {
