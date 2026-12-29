@@ -505,7 +505,7 @@ describe('the desktop app', { skip: process.platform !== 'win32' && 'the app is 
     await soon(async () => assert.equal(recordsIn(await contentOf(cars), 'check-up').length, 1));
     await heading(page, torrent.name);
     const [checkup] = recordsIn(await contentOf(cars), 'check-up');
-    assert.deepEqual(checkup?.codes.stored.length, 1, JSON.stringify(checkup));
+    assert.deepEqual(checkup?.codes.stored?.length, 1, JSON.stringify(checkup));
     // Nothing but questions went to the car.
     const sent = (await opened(data, 1)).filter((line) => line.startsWith('> ')).map((line) => line.slice(2));
     assert.ok(sent.length > 20);
