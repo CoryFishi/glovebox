@@ -319,9 +319,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
  "iana-time-zone",
- "js-sys",
  "num-traits",
- "wasm-bindgen",
  "windows-link 0.2.1",
 ]
 
@@ -1113,7 +1111,6 @@ dependencies = [
  "icu_collator",
  "icu_locale_core",
  "indexmap",
- "js-sys",
  "regex",
  "regress",
  "ryu-js",
@@ -1121,6 +1118,14 @@ dependencies = [
  "serde_json",
  "serde_with",
  "unicode-normalization",
+]
+
+[[package]]
+name = "glovebox-page"
+version = "0.4.0"
+dependencies = [
+ "glovebox-core",
+ "serde_json",
 ]
 
 [[package]]

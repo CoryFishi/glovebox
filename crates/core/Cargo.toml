@@ -16,19 +16,17 @@ gate = ["dep:regex"]
 
 [dependencies]
 base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std", "wasmbind"] }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 regex = { version = "1", optional = true }
 indexmap = { version = "2", features = ["serde"] }
-regress = "0.12"
 ryu-js = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 serde_with = { version = "3", default-features = false, features = ["macros"] }
-unicode-normalization = "0.1"
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-js-sys = "0.3"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 icu_collator = { version = "2", features = ["compiled_data"] }
 icu_locale_core = "2"
+regress = "0.12"
+unicode-normalization = "0.1"

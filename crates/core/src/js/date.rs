@@ -1,6 +1,7 @@
 //! Moments, in milliseconds as in JavaScript.
 
-use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Timelike, Utc};
+use super::host;
+use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
 
@@ -13,7 +14,7 @@ thread_local!(static FIXED: Cell<Option<i64>> = const { Cell::new(None) });
 impl Date {
     /// `new Date()`
     pub fn now() -> Self {
-        Self(FIXED.get().unwrap_or_else(|| Utc::now().timestamp_millis()))
+        Self(FIXED.get().unwrap_or_else(host::now))
     }
     /// From now on it is this moment, on this thread. For tests.
     pub fn fix(now: Option<i64>) {
@@ -43,7 +44,7 @@ impl Date {
                 if is_utc {
                     Some(Self(moment.and_utc().timestamp_millis()))
                 } else {
-                    Local.from_local_datetime(&moment).earliest().map(|moment| Self(moment.timestamp_millis()))
+                    host::from_local(moment).map(Self)
                 }
             }
         }
@@ -59,8 +60,9 @@ impl Date {
     fn in_utc(self) -> DateTime<Utc> {
         Utc.timestamp_millis_opt(self.0).single().unwrap_or_default()
     }
-    fn here(self) -> DateTime<Local> {
-        self.in_utc().with_timezone(&Local)
+    /// Its clock shows the time where the owner is.
+    fn here(self) -> DateTime<Utc> {
+        Self(self.0 + host::offset(self.0)).in_utc()
     }
 
     /// '2026-12-27T10:30:00.000Z'

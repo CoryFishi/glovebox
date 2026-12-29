@@ -2,8 +2,10 @@
 //! one TypeScript gave. Values travel as JSON. What JSON has no word for is an object with one field, see
 //! `tools/oracle/value.mjs`.
 
+use crate::same::kept;
 use serde::{Serialize, de::DeserializeOwned};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
+use std::any::TypeId;
 
 /// The arguments of a call.
 pub struct Given(Vec<Value>);
@@ -13,19 +15,19 @@ impl Given {
         Self(all)
     }
     /// Argument `at`. One that is missing or `undefined` counts as `null`, so an `Option` takes it.
-    pub fn get<T: DeserializeOwned>(&mut self, at: usize) -> Result<T, String> {
+    pub fn get<T: DeserializeOwned + 'static>(&mut self, at: usize) -> Result<T, String> {
         let value = self.0.get_mut(at).map(Value::take).filter(|value| value.get("$undef").is_none()).unwrap_or(Value::Null);
-        serde_json::from_value(value).map_err(|error| format!("argument {at}: {error}"))
+        read(value).map_err(|error| format!("argument {at}: {error}"))
     }
     /// The same where `undefined` and `null` are two different things: `None` is `undefined`.
-    pub fn maybe<T: DeserializeOwned>(&mut self, at: usize) -> Result<Option<T>, String> {
+    pub fn maybe<T: DeserializeOwned + 'static>(&mut self, at: usize) -> Result<Option<T>, String> {
         if self.0.get(at).is_none_or(|value| value.get("$undef").is_some()) { Ok(None) } else { self.get(at).map(Some) }
     }
     /// A `Set`, or the keys and values of a `Map` as pairs.
-    pub fn all<T: DeserializeOwned>(&mut self, at: usize) -> Result<Vec<T>, String> {
+    pub fn all<T: DeserializeOwned + 'static>(&mut self, at: usize) -> Result<Vec<T>, String> {
         let mut value = self.0.get_mut(at).map(Value::take).unwrap_or(Value::Null);
         let inside = ["$set", "$map"].iter().find_map(|name| value.get_mut(*name).map(Value::take)).unwrap_or(value);
-        serde_json::from_value(inside).map_err(|error| format!("argument {at}: {error}"))
+        read(inside).map_err(|error| format!("argument {at}: {error}"))
     }
     pub fn bytes(&mut self, at: usize) -> Result<Vec<u8>, String> {
         use base64::Engine;
@@ -40,11 +42,30 @@ impl Given {
     }
 }
 
+/// Numbers of kept records go to types that share them. A type that doesn't gets everything written out.
+fn read<T: DeserializeOwned + 'static>(value: Value) -> Result<T, serde_json::Error> {
+    if !kept::in_use() || !names_kept(&value) {
+        return serde_json::from_value(value);
+    }
+    // These take a number for what it is.
+    if [TypeId::of::<Value>(), TypeId::of::<Vec<Value>>(), TypeId::of::<Option<Value>>(), TypeId::of::<Map<String, Value>>()].contains(&TypeId::of::<T>()) {
+        return serde_json::from_value(kept::written_out(value));
+    }
+    T::deserialize(&value).or_else(|_| serde_json::from_value(kept::written_out(value)))
+}
+fn names_kept(value: &Value) -> bool {
+    match value {
+        Value::Array(all) => all.iter().any(names_kept),
+        Value::Object(fields) => fields.contains_key("$ref") || fields.values().any(names_kept),
+        _ => false,
+    }
+}
+
 pub type Answer = Result<Value, String>;
 
 /// What a function gives back, `null` for `None`.
 pub fn say(value: impl Serialize) -> Answer {
-    serde_json::to_value(value).map_err(|error| error.to_string())
+    kept::answering(|| serde_json::to_value(value)).map_err(|error| error.to_string())
 }
 /// The same for a function that gives back `undefined` where it has nothing.
 pub fn or_undefined(value: Option<impl Serialize>) -> Answer {

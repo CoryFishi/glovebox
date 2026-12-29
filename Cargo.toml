@@ -17,3 +17,8 @@ strip = true
 # Patterns run a lot in tests, so what doesn't change is made fast there too.
 [profile.dev.package."*"]
 opt-level = 2
+
+# What the page loads has to be small first of all.
+[profile.page]
+inherits = "release"
+opt-level = "s"
