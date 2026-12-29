@@ -1,0 +1,164 @@
+/* The Log tab: everything that happened, newest first */
+
+.log-timeline,
+.log-timeline > section {
+  display: grid;
+}
+
+.log-timeline {
+  gap: 2.25rem;
+}
+
+.log-timeline > section {
+  gap: 0.5rem;
+}
+
+.log-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.log-heading > h2 {
+  color: var(--soft);
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.log-heading > .quiet {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.log-heading > .quiet:hover {
+  color: var(--ink);
+}
+
+.log-find {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+
+.log-find > select {
+  width: auto;
+}
+
+.log-find > p {
+  grid-column: 1 / -1;
+}
+
+.log-find .quiet {
+  margin-left: 0.5rem;
+}
+
+.rows > li > .log-line {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 1rem;
+}
+
+.log-line > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.log-line > strong {
+  grid-column: 1;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* The first line keeps its place where no year stands above it. */
+.log-heading.hidden + .log-lines {
+  margin-top: -0.75rem;
+}
+
+.log-big > strong {
+  font: 600 1.375rem/1.15 var(--condensed);
+  text-wrap: balance;
+}
+
+.log-line > strong > .flag {
+  margin-right: 0.375rem;
+  vertical-align: -0.0625em;
+}
+
+.log-line > strong:not(:has(+ .log-cost)) {
+  grid-column: 1 / -1;
+}
+
+.log-line > .log-cost {
+  grid-area: 1 / 2;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The receipt lies below what it says. */
+.log-line > .thumb {
+  grid-area: 2 / 2 / span 3;
+  justify-self: end;
+  align-self: start;
+  width: 1.75rem;
+  height: 2.1875rem;
+  margin-top: 0.25rem;
+}
+
+.log-line:not(:has(> .log-cost)) > .thumb {
+  grid-row: 1 / span 3;
+}
+
+.log-line:has(> .thumb) > :not(.thumb, .log-cost, .hidden) {
+  grid-column: 1;
+}
+
+.log-big > .log-cost {
+  font: 600 1.25rem/1.15 var(--condensed);
+}
+
+.log-fold .arrow {
+  margin-left: 0.5rem;
+  color: var(--soft);
+}
+
+/* A long text is read where it is opened. */
+.log-line > strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.log-more {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-quote {
+  overflow-wrap: anywhere;
+}
+
+.log-more,
+.log-quote {
+  margin-top: 0.25rem;
+}
+
+.log-partners {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding-bottom: 0.875rem;
+  margin-top: -0.375rem;
+  overflow-wrap: anywhere;
+}
+
+.log-folded {
+  padding-left: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.log-empty > .actions {
+  margin-top: 0.5rem;
+}

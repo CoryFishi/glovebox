@@ -1,15 +1,15 @@
 {
   "name": "Glovebox",
   "short_name": "Glovebox",
-  "description": "Car check-ups over Bluetooth, saved so Claude can tell you what has changed.",
+  "description": "Log everything about your car, and see what to do next and where to look.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#ffb000",
-  "theme_color": "#ffb000",
+  "background_color": "#16181b",
+  "theme_color": "#16181b",
   "icons": [
     { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "icon-full-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

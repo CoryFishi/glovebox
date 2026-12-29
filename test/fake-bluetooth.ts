@@ -1,4 +1,5 @@
 import { pretendLink, type PretendCar } from '../src/core/pretend.ts';
+import { tamper } from './help.ts';
 
 /**
  * A Bluetooth device as the browser presents it, with a pretend car behind it.
@@ -13,6 +14,8 @@ export interface FakeAdapter {
   failures?: number;
   /** Milliseconds per reply. */
   delay?: number;
+  /** Questions the car leaves without an answer, such as '03' for its stored codes. */
+  unanswered?: string[];
   /** Lacks the newer ways to write, like some browsers do. */
   old?: boolean;
 }
@@ -26,9 +29,13 @@ const VEEPEAK = [
 ];
 
 export function fakeDevice(adapter: FakeAdapter): BluetoothDevice & { attempts: number; used: string[]; unplug(): void } {
-  const { car, name = 'VEEPEAK', service = full('fff0'), characteristics = VEEPEAK, delay = 0, old = false } = adapter;
+  const { car, name = 'VEEPEAK', service = full('fff0'), characteristics = VEEPEAK, delay = 0, unanswered, old = false } = adapter;
+  const plugIn = () => {
+    const link = pretendLink(car, { delay });
+    return unanswered ? tamper(link, (reply, command) => (unanswered.includes(command) ? 'NO DATA\r\r>' : reply)) : link;
+  };
   let connected = false;
-  let link = pretendLink(car, { delay });
+  let link = plugIn();
 
   const uses: string[] = [];
   const all = characteristics.map(({ uuid, properties }) => {
@@ -68,7 +75,7 @@ export function fakeDevice(adapter: FakeAdapter): BluetoothDevice & { attempts: 
         device.attempts += 1;
         if (device.attempts <= (adapter.failures ?? 0)) throw new DOMException('Connection attempt failed.', 'NetworkError');
         connected = true;
-        link = pretendLink(car, { delay });
+        link = plugIn();
       },
       disconnect() {
         if (connected) device.unplug();

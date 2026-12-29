@@ -1,5 +1,5 @@
 name: Something else is wrong
-description: A problem with the page or the connector for Claude, or an idea.
+description: A problem with Glovebox or its connector for Claude, or an idea.
 body:
   - type: markdown
     attributes:
@@ -14,5 +14,5 @@ body:
   - type: input
     id: device
     attributes:
-      label: Which device and browser?
-      placeholder: Android phone with Chrome
+      label: Where does Glovebox run?
+      placeholder: The app on a Windows laptop, or Chrome on an Android phone

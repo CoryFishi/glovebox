@@ -19,6 +19,6 @@ Glovebox tries both and shows which one answered.
 It is worth a closer look, because it shows whether Glovebox understands this car:
 
 1. Warm the engine up and let it idle.
-2. Run a check-up and open "How this check-up was made". "Standard" and "Network" belong in the table above.
+2. Run a check-up. Open the "Check-ups" tab, then "How this check-up was made" at the end. "Standard" and "Network" belong in the table above.
 3. Compare what you can with the dashboard: the warning light, the fuel level, the temperature and the odometer. Not every car reports all of them.
 4. Press "Copy the raw data" and put it in the report. The VIN is left out, but look it over before you post it.

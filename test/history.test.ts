@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changesOf, codesNow, findingsOf, headlineOf } from '../src/core/compare.ts';
+import { changesOf, codesNow, findingsOf, headlineOf, untold } from '../src/core/compare.ts';
 import { demoRecords } from '../src/core/demo.ts';
+import { carNow, type CarNow } from '../src/core/now.ts';
 import {
-  carId, carsIn, checkUpsOf, filePath, merge, newCar, newNote, notesOf, parseRecord, recordId, type CheckUp, type GloveboxRecord,
+  carId, carsIn, checkUpsOf, filePath, merge, newCar, newNote, parseRecord, recordId, type CheckUp, type GloveboxRecord,
 } from '../src/core/records.ts';
 import { carReport } from '../src/core/report.ts';
 
@@ -56,6 +57,14 @@ test('a code that went away is mentioned, but not if the car did not answer', ()
   assert.deepEqual(texts(visit('05-01', {}, { codes: { stored: null, pending: [], permanent: [] } }), before), []);
 });
 
+test('silence about codes counts, except about a kind the car is too old for', () => {
+  const silent = (car: string) => untold(visit('05-01', {}, { car, codes: { stored: null, pending: [], permanent: null } }));
+  assert.deepEqual(silent('2008-pontiac-torrent'), ['stored']);
+  assert.deepEqual(silent('my-2009-torrent'), ['stored']);
+  for (const car of ['2010-honda-civic', '2026-honda-civic-hybrid', 'betsy']) assert.deepEqual(silent(car), ['stored', 'permanent'], car);
+  assert.deepEqual(untold(visit('05-01', {})), []);
+});
+
 test('notices that codes were cleared or the battery was off', () => {
   const cleared = /codes were cleared or the battery was disconnected/;
   const before = visit('04-01', { warmups_since_clear: 90 });
@@ -84,7 +93,7 @@ test('the headline', () => {
   assert.equal(headline(visit('05-01', {})), 'No codes, nothing unusual');
   assert.equal(headline(visit('05-01', {}, { warningLight: true, ...codes('P0171', 'P0420') })), '2 stored codes, warning light on');
   assert.equal(headline(visit('05-01', {}, { warningLight: true })), 'Warning light on, but no stored code');
-  assert.equal(headline(visit('05-01', {}, { codes: { stored: null, pending: null, permanent: null } })), "The car didn't say if it has codes");
+  assert.equal(headline(visit('05-01', {}, { codes: { stored: null, pending: null, permanent: null } })), 'The car didn’t say if it has codes');
   assert.equal(headline(visit('05-01', { long_trim_1: 12 })), 'No codes, but something needs a look');
   assert.equal(headline(visit('05-01', { air_flow: 3 }), visit('04-01', { air_flow: 5 })), 'No codes, but one reading has moved');
 });
@@ -119,16 +128,16 @@ test('damaged and foreign files are refused', () => {
 
 test('the pretend cars tell the story they are made for', async () => {
   const records: GloveboxRecord[] = await demoRecords(new Date('2026-12-27T12:00:00'));
-  const [civic, torrent] = carsIn(records).map((car) => ({ car, checkUps: checkUpsOf(records, car.id), notes: notesOf(records, car.id) })).reverse();
+  const [civic, torrent] = carsIn(records).map((car) => carNow(car, records, 'us', '2026-12-27')).reverse();
   assert.ok(civic && torrent);
-  const story = ({ checkUps }: typeof torrent) => checkUps.map((checkUp, index) => headlineOf(checkUp, checkUps.slice(index + 1), 'us').text);
+  const story = ({ checkUps }: CarNow) => checkUps.map((checkUp, index) => headlineOf(checkUp, checkUps.slice(index + 1), 'us').text);
   assert.deepEqual(story(torrent), ['1 stored code, warning light on', '1 pending code, no warning light yet', 'No codes, nothing unusual', 'No codes, nothing unusual']);
   assert.deepEqual(story(civic), ['No codes, nothing unusual', 'No codes, nothing unusual', 'No codes, nothing unusual']);
 
-  const report = carReport(torrent.car, torrent.checkUps, torrent.notes, 'us', true);
-  for (const part of ['pretend car', 'P0171 (stored, first seen Nov 12, 2026)', 'over 4 check-ups', 'Changed the air filter', 'airbag']) {
+  const report = carReport(torrent, 'us', { ask: true });
+  for (const part of ['pretend car', 'P0171 (stored, first seen Nov 12, 2026)', 'over 4 check-ups', 'Engine air filter replaced', 'airbag']) {
     assert.ok(report.includes(part), part);
   }
   assert.ok(!report.includes('1234'), 'not even the end of the VIN is in the report');
-  assert.match(carReport(civic.car, civic.checkUps, civic.notes, 'metric'), /software in the car's computers has changed/);
+  assert.match(carReport(civic, 'metric'), /software in the car’s computers has changed/);
 });

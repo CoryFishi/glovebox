@@ -1,0 +1,690 @@
+/* What stands in the column: the cars, one car, one problem or part, and a check-up. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  container-type: inline-size;
+}
+
+.page > section,
+.panel > section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.page > section {
+  margin-top: 0.75rem;
+}
+
+.lead {
+  font-size: 1.125rem;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+/* On the right, so that one which slips into the next line starts at the edge. */
+.actions > .quiet:not(:last-child) {
+  margin-right: 0.5rem;
+}
+
+.page > .button {
+  align-self: flex-start;
+}
+
+.actions.quiet-ones {
+  gap: 0.375rem 1.5rem;
+}
+
+.actions.quiet-ones > .quiet {
+  margin-right: 0;
+}
+
+.actions.stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.actions.stacked.quiet-ones {
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.actions.stacked.quiet-ones + .quiet-ones {
+  margin-top: 1rem;
+}
+
+/* A finger needs them further apart. */
+@media (pointer: coarse) {
+  .actions.stacked.quiet-ones {
+    gap: 1.125rem;
+  }
+}
+
+/* Below the buttons, also where there is only one button and room beside it. */
+.for-claude {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: 0.25rem 1.25rem;
+}
+
+.first-time {
+  display: grid;
+  flex-basis: 100%;
+  gap: 0.75rem;
+  justify-items: start;
+  margin-top: 0.5rem;
+  max-width: 34rem;
+  /* It can stand in a side note, but has to be read. */
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.by-hand {
+  display: grid;
+  flex-basis: 100%;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+
+.verdict {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+/* One thing per line, with a hairline between two. The whole line can be clicked. */
+.rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.rows > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.rows > li > :is(a, button) {
+  position: relative;
+  display: grid;
+  width: 100%;
+  padding: 0.75rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  isolation: isolate;
+}
+
+.rows > li > :is(a, button)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -1px -0.75rem;
+  border-radius: 0.375rem;
+  transition: background-color var(--quick);
+}
+
+.rows > li > :is(a, button):hover::before {
+  background: var(--hover);
+}
+
+.rows > li > :is(a, button):focus-visible {
+  outline: none;
+}
+
+.rows > li > :is(a, button):focus-visible::before {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+/* An entry of the log, a job: what it is, and below it when. */
+.link-row {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 0.75rem;
+}
+
+.link-row strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.link-row .soft {
+  grid-column: 1;
+}
+
+.link-row .as-link {
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+}
+
+.link-row .arrow {
+  grid-area: 1 / 2 / span 2;
+  color: var(--soft);
+}
+
+/* All cars */
+
+.car-row .made {
+  color: var(--soft);
+  font: 600 1.125rem/1.1 var(--condensed);
+}
+
+.car-row strong {
+  font: 600 2.5rem/1 var(--condensed);
+  overflow-wrap: anywhere;
+}
+
+.car-row .why {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.375rem;
+  font-weight: 500;
+}
+
+/* One car */
+
+.car-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  letter-spacing: 0;
+}
+
+.car-title .made {
+  color: var(--soft);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.car-title .model {
+  /* Below the picture there is little room before what comes next. */
+  font-size: clamp(2.25rem, calc(100cqi / var(--ems)), min(var(--most), 4.5rem));
+  line-height: 0.86;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+/* The same as in shell.css. */
+@media (min-width: 60rem), (min-width: 40rem) and (orientation: landscape) {
+  .car-title .model {
+    font-size: clamp(2.25rem, calc(100cqi / var(--ems)), var(--most));
+  }
+}
+
+.older {
+  padding: 0.5rem 0.75rem;
+  margin: 0 -0.75rem;
+  border-radius: 0.375rem;
+  background: var(--hover);
+}
+
+.when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+
+.when > p:first-child {
+  flex: 1 1 0;
+}
+
+.when > p:first-child > * {
+  display: block;
+}
+
+.saved {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.saved .check {
+  flex: none;
+}
+
+.when time {
+  font-weight: 600;
+}
+
+.stepper {
+  display: flex;
+  flex: none;
+  border: 1.5px solid var(--line);
+  border-radius: 0.375rem;
+}
+
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: 2.375rem;
+  height: 2.125rem;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.stepper button + button {
+  border-left: 1.5px solid var(--line);
+}
+
+.stepper button:hover:not([aria-disabled='true']) {
+  background: var(--hover);
+}
+
+.stepper [aria-disabled='true'] {
+  color: var(--line);
+  cursor: default;
+}
+
+.arrow {
+  flex: none;
+}
+
+.arrow[data-to='left'] {
+  rotate: 180deg;
+}
+
+.arrow[data-to='down'] {
+  rotate: 90deg;
+}
+
+/* Over the picture it takes what is left. Among the words it is a row of its own. */
+.panel .vitals {
+  display: grid;
+  flex: none;
+  grid-auto-flow: column;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0.25rem 0;
+}
+
+.panel .vitals button {
+  align-content: start;
+  height: 100%;
+  white-space: normal;
+}
+
+.now {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 2.25rem;
+}
+
+.problem-row {
+  grid-template-columns: 1.75rem 1fr auto;
+  align-items: center;
+  column-gap: 0.75rem;
+}
+
+.problem-row strong {
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+.problem-row .soft {
+  grid-column: 2;
+}
+
+.problem-row .arrow {
+  grid-area: 1 / 3 / span 2;
+  color: var(--soft);
+}
+
+/* What comes next. The box and "Not now" lie over the row's link, so each of them can be pressed. */
+.next > li {
+  position: relative;
+}
+
+.next .problem-row {
+  /* As high as a sign, so rows with and without one keep the same distances. */
+  grid-template-rows: minmax(1.75rem, auto);
+  align-items: start;
+}
+
+.next .problem-row > :is(.flag, .dot) {
+  justify-self: center;
+}
+
+.next > li:has(> .not-now) .problem-row > :nth-child(n + 2) {
+  grid-column: 2 / -1;
+}
+
+.next > li:has(> .not-now) strong {
+  /* The room of "Not now". */
+  padding-right: 4.25rem;
+  font-weight: 500;
+}
+
+.next .dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: 0.4375rem;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.tick-off,
+.not-now {
+  position: absolute;
+  z-index: 1;
+  top: 0.8125rem;
+}
+
+.tick-off {
+  left: 0.1875rem;
+}
+
+.tick-off > .box {
+  position: relative;
+  padding: 0;
+}
+
+/* As large as a finger needs it. */
+.tick-off > .box::after {
+  content: '';
+  position: absolute;
+  inset: -0.75rem;
+}
+
+.not-now {
+  right: 0;
+}
+
+.not-now .quiet {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+
+.not-now .quiet:hover {
+  color: var(--ink);
+}
+
+/* A mouse brings it up. A finger has no way to find what doesn't show. */
+@media (hover: hover) {
+  .not-now {
+    opacity: 0;
+    transition: opacity var(--quick);
+  }
+
+  .next > li:is(:hover, :focus-within) .not-now {
+    opacity: 1;
+  }
+}
+
+.more-rows {
+  align-self: flex-start;
+}
+
+.put-off > li > p {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.625rem 0;
+}
+
+.put-off .quiet {
+  flex: none;
+}
+
+.changes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.systems {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.systems > li {
+  display: grid;
+  grid-template-columns: 1rem 1fr;
+  column-gap: 0.75rem;
+}
+
+.systems > li > :not(:first-child) {
+  grid-column: 2;
+}
+
+/* In the middle of the first line of names. */
+.systems > li > :is(.ring, .flag) {
+  align-self: start;
+  justify-self: center;
+  margin-top: 0.375rem;
+}
+
+.systems > li > .flag {
+  margin-top: 0.25rem;
+}
+
+.names,
+.places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.names button,
+.places a {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+}
+
+.names button {
+  font-size: 1.0625rem;
+}
+
+.names button:is(:hover, [aria-expanded='true']),
+.places a:hover {
+  text-decoration-color: currentColor;
+}
+
+.places {
+  row-gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+
+.places a {
+  font-weight: 500;
+}
+
+summary {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: fit-content;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary .arrow {
+  transition: rotate var(--quick);
+}
+
+details[open] > summary .arrow {
+  rotate: 90deg;
+}
+
+details > .pairs {
+  margin: 0.75rem 0;
+}
+
+.pairs > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1rem;
+  padding: 0.375rem 0;
+}
+
+.pairs dt {
+  color: var(--soft);
+}
+
+.pairs dd {
+  font-weight: 500;
+  text-align: right;
+}
+
+/* A problem or a part */
+
+.detail {
+  animation: come-in var(--calm);
+}
+
+@keyframes come-in {
+  from {
+    opacity: 0;
+    translate: 1rem 0;
+  }
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+  padding: 0 0.75rem 0 0;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  font-weight: 600;
+}
+
+.back:hover {
+  color: var(--ink);
+}
+
+.detail h1 {
+  display: flex;
+  gap: 0.75rem;
+  font-size: 2.75rem;
+}
+
+.detail h1 .flag {
+  --side: 2.5rem;
+}
+
+.codes {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.codes .code {
+  margin-right: 0.25rem;
+  font: 600 1.375rem/1 var(--condensed);
+}
+
+/* A check-up */
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  counter-reset: step;
+}
+
+.steps > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding-left: 2.5rem;
+  counter-increment: step;
+}
+
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  color: var(--soft);
+  font: 600 1.5rem/1.1 var(--condensed);
+}
+
+.steps > li > :is(.button, .actions, .hint) {
+  align-self: flex-start;
+  margin-top: 0.5rem;
+}
+
+.stages {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.stages li {
+  color: color-mix(in oklab, var(--soft) 62%, var(--bay));
+  font: 600 1.5rem/1.15 var(--condensed);
+  transition: color var(--calm);
+}
+
+.stages .done {
+  color: var(--soft);
+}
+
+.stages .check {
+  margin-left: 0.625rem;
+}
+
+.stages li[aria-current] {
+  color: var(--ink);
+}
+
+.stages .asked {
+  display: block;
+  color: var(--ink);
+  font: 400 1rem/1.45 Barlow, system-ui, sans-serif;
+}
+
+.device {
+  font-weight: 600;
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.facts dt {
+  font-weight: 600;
+}
+
+.facts dd {
+  color: var(--soft);
+}

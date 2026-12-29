@@ -1,8 +1,8 @@
 {
   "name": "glovebox-obd",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "An AI mechanic with a memory: car check-ups over Bluetooth, saved so Claude can tell you what changed.",
+  "description": "An at-home mechanic: log everything about your car and see what to do next.",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -10,29 +10,41 @@
     "url": "git+https://github.com/CoryFishi/glovebox.git"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=24.2"
   },
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build && vite build --config mcp.config.ts",
     "preview": "vite preview",
+    "app": "node desktop/build.ts && electron release/app",
+    "installer": "node desktop/build.ts && electron-builder --config desktop/installer.config.ts",
     "typecheck": "tsc",
     "test": "node --test \"test/**/*.test.ts\"",
     "mcp": "node src/mcp/server.ts"
   },
   "dependencies": {
+    "@fontsource/barlow": "6.0.0",
+    "@fontsource/barlow-condensed": "6.0.0",
     "@modelcontextprotocol/sdk": "1.32.3",
+    "libheif-js": "1.23.7",
+    "onnxruntime-web": "1.31.1",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "three": "0.188.0",
+    "uqr": "0.1.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@fontsource-variable/figtree": "6.0.0",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "@types/three": "0.188.0",
     "@types/web-bluetooth": "0.0.22",
     "@vitejs/plugin-react": "6.4.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "meshoptimizer": "1.3.0",
     "playwright-core": "1.66.1",
     "typescript": "7.1.2",
     "vite": "8.4.6"

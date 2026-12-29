@@ -1,0 +1,58 @@
+{
+ "about": {
+  "today": "2026-12-27",
+  "units": "us",
+  "currency": "USD"
+ },
+ "is": "visits",
+ "visits": [
+  {
+   "pages": [
+    0
+   ],
+   "is": "parts",
+   "on": "2026-02-07",
+   "shop": "Parts Barn",
+   "cost": {
+    "amount": 217.82,
+    "currency": "USD"
+   },
+   "jobs": [],
+   "others": [],
+   "meant": [
+    "battery"
+   ],
+   "notDone": [
+    "battery-check"
+   ],
+   "parts": [
+    "Duralife Gold battery H6 AGM 760 CCA, 48-DLG",
+    "Battery terminal washers BW-2, 2"
+   ],
+   "car": {
+    "year": "2008",
+    "make": "Pontiac",
+    "model": "Torrent"
+   },
+   "number": "118204"
+  }
+ ],
+ "corners": [
+  {
+   "x": 0.17995,
+   "y": 0.12546
+  },
+  {
+   "x": 0.65365,
+   "y": 0.04921
+  },
+  {
+   "x": 0.82253,
+   "y": 0.96143
+  },
+  {
+   "x": 0.25919,
+   "y": 0.97263
+  }
+ ]
+}

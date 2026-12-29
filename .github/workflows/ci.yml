@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -31,9 +31,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npm test
       - name: Test the finished connector on the oldest Node.js
-        run: node --test test/mcp.test.ts
+        run: node --test test/mcp*.test.ts
         env:
           GLOVEBOX_MCP: dist/glovebox-mcp.mjs
           GLOVEBOX_NODE: ${{ steps.oldest.outputs.node }}
@@ -42,9 +41,40 @@ jobs:
         with:
           path: dist
 
+  # Drawing cars and reading photos takes a whole computer each, so the long ones have one for themselves.
+  test:
+    name: test (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: page
+            files: test/browser.test.ts
+          - part: desktop app
+            files: test/desktop.test.ts
+          - part: receipts
+            files: test/receipts-page.test.ts test/originals.test.ts
+          - part: everything else
+            files: '"test/**/!(browser|desktop|receipts-page|originals).test.ts"'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx install-electron --no
+      - name: Test, with a screen for the desktop app
+        run: |
+          # Ubuntu blocks what Chromium's sandbox is built on, except for programs it knows.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          xvfb-run --auto-servernum node --test --test-concurrency=1 ${{ matrix.files }}
+
   publish:
     if: github.ref == 'refs/heads/main'
-    needs: check
+    needs: [build, test]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

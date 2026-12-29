@@ -1,0 +1,5 @@
+.side-view {
+  display: block;
+  fill: color-mix(in oklab, var(--soft) 72%, var(--bay));
+  transition: fill var(--quick);
+}

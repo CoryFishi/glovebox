@@ -1,5 +1,6 @@
 import type { Link } from '../src/core/elm.ts';
 import type { PretendCar } from '../src/core/pretend.ts';
+import { zip } from '../src/core/zip.ts';
 
 /** A healthy, warm, idling car to change as a test needs. */
 export function someCar(changes: Partial<PretendCar> = {}): PretendCar {
@@ -38,3 +39,22 @@ export function tamper(link: Link, change: (reply: string, command: string) => s
     },
   };
 }
+
+/** An XLSX file with these parts in it, as short as Excel still opens it. */
+export const xlsx = (sheets: Record<string, string>, { strings = '', styles = '', book = '' } = {}) => {
+  const names = Object.keys(sheets);
+  const link = (id: string, type: string, target: string) => `<Relationship Id="${id}" Type="http://x/relationships/${type}" Target="${target}"/>`;
+  const parts: Record<string, string> = {
+    '_rels/.rels': `<Relationships>${link('rId1', 'officeDocument', 'xl/workbook.xml')}</Relationships>`,
+    'xl/workbook.xml': `<workbook xmlns:r="r">${book}<sheets>${names.map((name, index) => `<sheet name="${name}" sheetId="${index + 1}" r:id="s${index}"${name.startsWith('Hidden') ? ' state="hidden"' : ''}/>`).join('')}</sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships>${names.map((_, index) => link(`s${index}`, 'worksheet', `worksheets/sheet${index + 1}.xml`)).join('')}${link('a', 'sharedStrings', '/xl/sharedStrings.xml')}${link('b', 'styles', 'styles.xml')}</Relationships>`,
+    'xl/sharedStrings.xml': `<sst>${strings}</sst>`,
+    'xl/styles.xml': `<styleSheet>${styles}</styleSheet>`,
+    ...Object.fromEntries(names.map((name, index) => [`xl/worksheets/sheet${index + 1}.xml`, `<worksheet><sheetData>${sheets[name]}</sheetData></worksheet>`])),
+  };
+  return zip(Object.entries(parts).map(([path, xml]) => [path, new TextEncoder().encode(`<?xml version="1.0"?>\n${xml}`)]));
+};
+
+/** The same from rows of plain text. */
+export const workbook = (sheets: Record<string, string[][]>) =>
+  xlsx(Object.fromEntries(Object.entries(sheets).map(([name, rows]) => [name, rows.map((cells) => `<row>${cells.map((cell) => `<c t="inlineStr"><is><t>${cell}</t></is></c>`).join('')}</row>`).join('')])));
