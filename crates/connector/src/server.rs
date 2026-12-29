@@ -1,11 +1,14 @@
 //! Lets Claude look into a Glovebox folder and write into the log. The folder is the first argument, or else the one this file is in, because the version in a browser puts it there. It never talks to a car.
 mod correcting;
+mod finding;
 mod fuel;
+mod garage;
 mod gray;
 mod inputs;
 mod lists;
 mod moving;
 mod parts;
+mod pen;
 mod picture;
 mod plan;
 mod problems;
@@ -13,6 +16,7 @@ mod prompts;
 mod reading;
 mod showing;
 mod taking_back;
+mod vin;
 mod work;
 use serde_json::{Value, json};
 use std::{
