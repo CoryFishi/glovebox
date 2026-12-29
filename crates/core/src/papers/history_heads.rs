@@ -314,7 +314,7 @@ pub fn bits_of(line: &Line, borders: &[f64]) -> Vec<Bit> {
 /// A number has to be right as a whole. A sentence with one wrong letter still says what it says.
 fn sureness_of(p: &Piece) -> f64 {
     let sure = p.sure.unwrap_or(1.);
-    if is_words(&p.text) { sure.powf(1_f64.min(6. / len(&p.text) as f64)) } else { sure }
+    if is_words(&p.text) { crate::js::num::pow(sure, 1_f64.min(6. / len(&p.text) as f64)) } else { sure }
 }
 pub fn is_words(text: &str) -> bool {
     re!("[a-z]{3}", "i").test(text)

@@ -46,7 +46,7 @@ fn without_merged(row: &Row) -> Row {
                     p.text = words.into();
                     p.x = x;
                     p.width = letter * words.len() as f64;
-                    p.sure = p.sure.map(|sure| sure.powf(words.len() as f64 / all.len() as f64));
+                    p.sure = p.sure.map(|sure| crate::js::num::pow(sure, words.len() as f64 / all.len() as f64));
                 })
             };
             pieces.push(part(day, piece.x));
