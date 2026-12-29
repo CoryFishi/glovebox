@@ -59,7 +59,14 @@ async function decoded(photo: Blob, type: string, heic: string): Promise<ImageBi
   if (type === 'image/jpeg' && 'ImageDecoder' in globalThis) {
     const decoder = new ImageDecoder({ data: photo.stream(), type, desiredWidth: DECODED, desiredHeight: DECODED });
     const { image } = await decoder.decode();
-    const picture = await createImageBitmap(image);
+    let picture = await createImageBitmap(image);
+    if (picture.width !== image.displayWidth) {
+      // Without a graphics card, Chrome may squeeze a photo that was taken upright into the size it has lying down. Drawing it takes longer.
+      picture.close();
+      const [canvas, context] = canvasFor(image.displayWidth, image.displayHeight);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      picture = canvas.transferToImageBitmap();
+    }
     image.close();
     decoder.close();
     return picture;
