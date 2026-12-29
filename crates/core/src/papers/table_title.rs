@@ -43,8 +43,8 @@ pub fn is_more(text: &str, jobs: &[String], is_beside: bool) -> bool {
     !(has_pads&&re!(r"^(?:\W|\b(?:replaced?|resurfaced?|turn(?:ed)?|machined?|cut|new|installed|front|rear|left|right|both|all|two|four|2|4|brakes?|rotors?|s|dis[ck]s?|drums?|hardware|kit|clips|pins|shims?|and|with|the|their|they)\b)+$", "i").test(text)&&(is_beside||re!(r"\b(?:resurfac\w*|turn(?:ed)?|machined?|cut)\b", "i").test(text)))
 }
 bridge! {
-"asDone" => |g| say(as_done(&g.get::<String>(0)?)),
-"upper" => |g| say(upper(&g.get::<String>(0)?)),
-"namesThing" => |g| say(names_thing(&g.get::<String>(0)?)),
-"isMore" => |g| say(is_more(&g.get::<String>(0)?,&g.get::<Vec<String>>(1)?,g.get(2)?)),
+    "asDone" => |given| say(as_done(&given.get::<String>(0)?)),
+    "upper" => |given| say(upper(&given.get::<String>(0)?)),
+    "namesThing" => |given| say(names_thing(&given.get::<String>(0)?)),
+    "isMore" => |given| say(is_more(&given.get::<String>(0)?, &given.get::<Vec<String>>(1)?, given.get(2)?)),
 }

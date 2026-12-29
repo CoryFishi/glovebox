@@ -62,6 +62,7 @@ pub struct ColumnHead {
     /// 'price per gal'
     pub words: String,
     /// What it can mean, the likeliest first. What stands below it decides. Empty if nobody knows the words.
+    #[serde(default)]
     pub means: Vec<Field>,
     pub distance: Option<Distance>,
     pub volume: Option<Volume>,
@@ -282,6 +283,6 @@ fn meaning_of(words: &str) -> Option<&'static [Field]> {
 /// A column nobody has named.
 pub static UNNAMED: LazyLock<Head> = LazyLock::new(Head::default);
 bridge! {
- "headOf"=>|g| say(head_of(&g.get::<String>(0)?)),
- "UNNAMED"=>|g| say(&*UNNAMED),
+    "headOf" => |given| say(head_of(&given.get::<String>(0)?)),
+    "UNNAMED" => |given| say(&*UNNAMED),
 }
