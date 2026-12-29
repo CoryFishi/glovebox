@@ -29,6 +29,10 @@ impl<T> Same<T> {
     pub fn is(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }
+    /// Remember what was made of this without keeping it alive.
+    pub(crate) fn weak(&self) -> std::sync::Weak<T> {
+        Arc::downgrade(&self.0)
+    }
 }
 impl<T> Clone for Same<T> {
     fn clone(&self) -> Self {

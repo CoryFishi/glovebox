@@ -13,4 +13,5 @@ crate-type = ["cdylib"]
 
 [dependencies]
 glovebox-core = { path = "../core", default-features = false }
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }

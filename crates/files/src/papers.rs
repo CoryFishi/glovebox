@@ -210,7 +210,9 @@ pub fn file_of(root: &Path, paper: &Paper) -> Done<NewFile> {
 
 fn checked_type(content: &[u8], name: &str) -> Done<String> {
     if content.is_empty() {
-        return Err(format!("“{name}” is empty. If somebody is scanning it right now, try again in a moment. Otherwise, it has to be scanned or saved again.").into());
+        return Err(
+            format!("“{name}” is empty. If somebody is scanning it right now, try again in a moment. Otherwise, it has to be scanned or saved again.").into()
+        );
     }
     let type_ = type_of(content, name);
     if type_ == "locked" {
@@ -230,7 +232,8 @@ fn checked_type(content: &[u8], name: &str) -> Done<String> {
 pub fn in_words(trouble: Trouble) -> Trouble {
     let name = without_vin(&trouble.name());
     if trouble.is_gone() {
-        format!("“{name}” isn’t there any more, so nothing was changed. The app or somebody else may have filed it just now. get_papers has what is there.").into()
+        format!("“{name}” isn’t there any more, so nothing was changed. The app or somebody else may have filed it just now. get_papers has what is there.")
+            .into()
     } else if trouble.is_held() || trouble.is_refused() {
         format!("Another program holds on to “{name}”, so nothing was changed. Ask the owner to close it there, and try again.").into()
     } else if trouble.is_full() {

@@ -1,6 +1,4 @@
 //! Tells whether two sentences are about the same thing. Papers name most things more than once.
-
-//! Tells whether two sentences are about the same thing. Papers name most things more than once.
 use super::{
     job_words::parts_named,
     visit_lines::{says, shape_of},
