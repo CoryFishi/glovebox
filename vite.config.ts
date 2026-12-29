@@ -144,11 +144,22 @@ const sealed: Plugin = {
 
 const inFolder = (reads: boolean, end: string) => `${reads ? 'scan' : 'assets'}/[name]-[hash]${end}`;
 
+/** Nothing shows without the core, so it comes together with the code and not after it. */
+const early: Plugin = {
+  name: 'early',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (_, { bundle = {} }) =>
+      Object.keys(bundle).filter((file) => /^assets\/core-.*\.wasm$/.test(file)).map((file) => ({ tag: 'link', attrs: { rel: 'preload', as: 'fetch', type: 'application/wasm', crossorigin: true, href: `./${file}` }, injectTo: 'head' as const })),
+  },
+};
+
 export default defineConfig(({ mode }) => ({
   // Relative, so the page works in any folder of any server.
   base: './',
   // The desktop app has its files at hand, and says itself what the page may do.
-  plugins: [core, react(), pdfFiles, heicFiles, credits(mode === 'app'), ...(mode === 'app' ? [] : [offline, sealed])],
+  plugins: [core, early, react(), pdfFiles, heicFiles, credits(mode === 'app'), ...(mode === 'app' ? [] : [offline, sealed])],
   // They find their own files next to them, and packed into one they would not.
   optimizeDeps: { exclude: ['onnxruntime-web', 'pdfjs-dist'] },
   build: {
