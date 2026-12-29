@@ -6,7 +6,10 @@
 use std::borrow::Cow;
 use std::ops::Range;
 #[cfg(feature = "gate")]
-use std::sync::{OnceLock, atomic::{AtomicU32, Ordering}};
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicU32, Ordering},
+};
 
 /// Worth building a gate for, because making one takes as long as this many tries without.
 #[cfg(feature = "gate")]
@@ -26,7 +29,9 @@ pub struct Re {
 /// A regular expression that is made once, where it stands. Pattern and flags are the same as in JavaScript.
 #[macro_export]
 macro_rules! re {
-    ($pattern:expr) => { $crate::re!($pattern, "") };
+    ($pattern:expr) => {
+        $crate::re!($pattern, "")
+    };
     ($pattern:expr, $flags:expr) => {{
         static RE: std::sync::LazyLock<$crate::js::Re> = std::sync::LazyLock::new(|| $crate::js::Re::new($pattern, $flags));
         &*RE
@@ -92,7 +97,9 @@ impl<'t> Caps<'t> {
             } else if let Some(more) = rest.strip_prefix('&') {
                 into.push_str(self.all());
                 rest = more;
-            } else if let Some((name, more)) = rest.strip_prefix('<').and_then(|more| more.split_once('>')).filter(|_| self.found.named_groups().next().is_some()) {
+            } else if let Some((name, more)) =
+                rest.strip_prefix('<').and_then(|more| more.split_once('>')).filter(|_| self.found.named_groups().next().is_some())
+            {
                 into.push_str(self.name(name).unwrap_or(""));
                 rest = more;
             } else {

@@ -138,7 +138,9 @@ mod tests {
             (state >> 8) % most
         };
         for _ in 0..200_000 {
-            let [a, b] = [0, 1].map(|_| (0..=next(4)).map(|_| if next(3) == 0 { b"aAbBzZ09"[next(8) as usize] as char } else { char::from(b' ' + next(95) as u8) }).collect::<String>());
+            let [a, b] = [0, 1].map(|_| {
+                (0..=next(4)).map(|_| if next(3) == 0 { b"aAbBzZ09"[next(8) as usize] as char } else { char::from(b' ' + next(95) as u8) }).collect::<String>()
+            });
             if let Some(order) = plain_compare(&a, &b) {
                 assert_eq!(order, compare_as_words(&a, &b), "{a:?} and {b:?}");
             }

@@ -5,9 +5,18 @@
 //! Without names it goes through every module that is there. `ORACLE` is the folder with the answers. `--all` shows every
 //! difference, and `--only addDays` looks at one function.
 
-use glovebox_core::{bridge::{self, Answer, Given, MODULES}, js::Date};
+use glovebox_core::{
+    bridge::{self, Answer, Given, MODULES},
+    js::Date,
+};
 use serde_json::Value;
-use std::{collections::BTreeMap, fs, panic, path::PathBuf, process::ExitCode, time::{Duration, Instant}};
+use std::{
+    collections::BTreeMap,
+    fs, panic,
+    path::PathBuf,
+    process::ExitCode,
+    time::{Duration, Instant},
+};
 
 #[derive(Default)]
 struct Sum {
@@ -84,13 +93,26 @@ fn compared(folder: &std::path::Path, module: &str, only: Option<&str>) -> Optio
         sum.took += took;
         let wanted = &call["r"];
         // The clock can have moved on between the recording and the call.
-        let tick = |answer: &Answer| answer.as_ref().is_ok_and(|answer| {
-            Date::fix(call["now"].as_i64().map(|now| now + 1));
-            let again = bridge::call(module, &named, &mut Given::new(serde_json::from_str::<Value>(line).ok().and_then(|mut call| if let Value::Array(all) = call["a"].take() { Some(all) } else { None }).unwrap_or_default()));
-            again.as_ref().is_some_and(|again| again.as_ref().is_ok_and(|again| again != answer && difference(again, wanted, "").is_none()))
-        });
+        let tick = |answer: &Answer| {
+            answer.as_ref().is_ok_and(|answer| {
+                Date::fix(call["now"].as_i64().map(|now| now + 1));
+                let again = bridge::call(
+                    module,
+                    &named,
+                    &mut Given::new(
+                        serde_json::from_str::<Value>(line)
+                            .ok()
+                            .and_then(|mut call| if let Value::Array(all) = call["a"].take() { Some(all) } else { None })
+                            .unwrap_or_default(),
+                    ),
+                );
+                again.as_ref().is_some_and(|again| again.as_ref().is_ok_and(|again| again != answer && difference(again, wanted, "").is_none()))
+            })
+        };
         let trouble = match &answer {
-            Err(panic) => Some(format!("panicked: {}", panic.downcast_ref::<String>().map(String::as_str).or(panic.downcast_ref::<&str>().copied()).unwrap_or("?"))),
+            Err(panic) => {
+                Some(format!("panicked: {}", panic.downcast_ref::<String>().map(String::as_str).or(panic.downcast_ref::<&str>().copied()).unwrap_or("?")))
+            }
             Ok(None) => Some("isn’t there".into()),
             Ok(Some(Err(error))) if wanted.get("$throws").and_then(Value::as_str) != Some(error) => Some(format!("failed: {error}")),
             Ok(Some(Err(_))) => None,
@@ -108,13 +130,30 @@ fn compared(folder: &std::path::Path, module: &str, only: Option<&str>) -> Optio
 fn difference(is: &Value, wanted: &Value, at: &str) -> Option<String> {
     let told = || Some(format!("{at}: is {:.300}\n  {at}: should be {:.300}", is.to_string(), wanted.to_string()));
     match (is, wanted) {
-        (Value::Number(a), Value::Number(b)) => if a.as_f64() == b.as_f64() { None } else { told() },
-        (Value::Array(a), Value::Array(b)) => a.iter().zip(b).enumerate().find_map(|(index, (a, b))| difference(a, b, &format!("{at}[{index}]"))).or_else(|| if a.len() == b.len() { None } else { told() }),
+        (Value::Number(a), Value::Number(b)) => {
+            if a.as_f64() == b.as_f64() {
+                None
+            } else {
+                told()
+            }
+        }
+        (Value::Array(a), Value::Array(b)) => a
+            .iter()
+            .zip(b)
+            .enumerate()
+            .find_map(|(index, (a, b))| difference(a, b, &format!("{at}[{index}]")))
+            .or_else(|| if a.len() == b.len() { None } else { told() }),
         (Value::Object(a), Value::Object(b)) => {
             let missing = b.keys().find(|key| !a.contains_key(*key)).map(|key| format!("{at}.{key}: is missing, should be {:.300}", b[key].to_string()));
             let extra = || a.keys().find(|key| !b.contains_key(*key)).map(|key| format!("{at}.{key}: is {:.300}, should be missing", a[key].to_string()));
             missing.or_else(extra).or_else(|| a.iter().find_map(|(key, value)| difference(value, &b[key], &format!("{at}.{key}"))))
         }
-        _ => if is == wanted { None } else { told() },
+        _ => {
+            if is == wanted {
+                None
+            } else {
+                told()
+            }
+        }
     }
 }

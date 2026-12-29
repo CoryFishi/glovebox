@@ -34,7 +34,12 @@ pub fn ended(text: &str) -> String {
 
 /// A number and its unit stay on one line: '50 miles', '(11.7 in)'.
 pub fn unbroken(text: &str) -> String {
-    re!(r"(\d) (?=(?:mi|miles|km|mm|in|ft|qt|quarts|gal|gallons|liters|L|psi|kPa|°F|°C|V|volts|lb|N·m|minutes|hours|days|weeks|months|years)(?![\p{L}\d]))", "gu").replace(text, "$1\u{a0}").into()
+    re!(
+        r"(\d) (?=(?:mi|miles|km|mm|in|ft|qt|quarts|gal|gallons|liters|L|psi|kPa|°F|°C|V|volts|lb|N·m|minutes|hours|days|weeks|months|years)(?![\p{L}\d]))",
+        "gu"
+    )
+    .replace(text, "$1\u{a0}")
+    .into()
 }
 
 /// Only its letters and digits, for names that somebody else writes with a dash, and that a photo has with a gap.

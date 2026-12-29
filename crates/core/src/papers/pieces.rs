@@ -3,14 +3,32 @@
 //! the words.
 
 use crate::{
-    js::{Num, num::{number, round}, text},
+    js::{
+        Num,
+        num::{number, round},
+        text,
+    },
     records::{Piece, PieceOnPaper},
 };
 use serde::Deserialize;
 
 pub fn packed(pieces: &[Piece]) -> Vec<String> {
     let share = |share: f64| Num(round(share * 10_000.0));
-    pieces.iter().map(|one| format!("{} {} {} {} {} {} {}", Num(one.page), share(one.x), share(one.y), share(one.width), share(one.height), Num(round(one.sure.unwrap_or(1.0) * 100.0)), one.text)).collect()
+    pieces
+        .iter()
+        .map(|one| {
+            format!(
+                "{} {} {} {} {} {} {}",
+                Num(one.page),
+                share(one.x),
+                share(one.y),
+                share(one.width),
+                share(one.height),
+                Num(round(one.sure.unwrap_or(1.0) * 100.0)),
+                one.text
+            )
+        })
+        .collect()
 }
 
 /// `read` is the field of a paper.
@@ -19,7 +37,18 @@ pub fn pieces_of(read: Option<&[String]>) -> Vec<Piece> {
         let found = re!(r"^((?:-?\d+ ){6})(.*)$", "s").exec(line)?;
         let numbers: Vec<f64> = found.get(1)?.trim_end().split(' ').map(number).collect();
         let [page, x, y, width, height, sure] = numbers[..] else { return None };
-        Some(PieceOnPaper { page, x: x / 10_000.0, y: y / 10_000.0, width: width / 10_000.0, height: height / 10_000.0, sure: Some(sure / 100.0), text: found.or(2).into() }.into())
+        Some(
+            PieceOnPaper {
+                page,
+                x: x / 10_000.0,
+                y: y / 10_000.0,
+                width: width / 10_000.0,
+                height: height / 10_000.0,
+                sure: Some(sure / 100.0),
+                text: found.or(2).into(),
+            }
+            .into(),
+        )
     };
     read.unwrap_or_default().iter().filter_map(piece).collect()
 }

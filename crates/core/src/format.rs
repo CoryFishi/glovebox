@@ -2,7 +2,10 @@
 
 use crate::{
     days::month_name,
-    js::{Date, num::{grouped, number, round, to_fixed}},
+    js::{
+        Date,
+        num::{grouped, number, round, to_fixed},
+    },
     records::Money,
 };
 use serde::{Deserialize, Serialize};
@@ -19,18 +22,46 @@ pub enum Units {
 fn region_of(locale: &str) -> Option<String> {
     let mut parts = locale.split(['-', '_']);
     let language = parts.next()?.to_lowercase();
-    let named = parts.take_while(|part| part.len() > 1).find(|part| (part.len() == 2 && part.bytes().all(|sign| sign.is_ascii_alphabetic())) || (part.len() == 3 && part.bytes().all(|sign| sign.is_ascii_digit())));
+    let named = parts.take_while(|part| part.len() > 1).find(|part| {
+        (part.len() == 2 && part.bytes().all(|sign| sign.is_ascii_alphabetic())) || (part.len() == 3 && part.bytes().all(|sign| sign.is_ascii_digit()))
+    });
     // Where most people live who speak it. Only for the countries that count below.
     let usual = || LANGUAGES.iter().find(|(_, languages)| languages.split(' ').any(|one| one == language)).map(|(region, _)| (*region).to_owned());
     named.map(str::to_uppercase).or_else(usual)
 }
 const LANGUAGES: &[(&str, &str)] = &[
-    ("ZA", "af nr ss st tn ts ve xh zu"), ("ES", "an ca es eu gl"), ("IN", "as gu hi kn ks ml mr or pa sa ta te"), ("BG", "bg"), ("FR", "br co fr oc"), ("CA", "cr iu oj"),
-    ("CZ", "cs"), ("GB", "cy gd kw pi"), ("DK", "da"), ("DE", "de"), ("GR", "el"), ("US", "en ik nv und"),
-    ("EE", "et ie"), ("FI", "fi"), ("NL", "fy li nl"), ("IE", "ga"), ("HR", "hr"), ("IT", "it sc"),
-    ("JP", "ja"), ("LU", "lb"), ("LT", "lt"), ("LV", "lv"), ("NZ", "mi"), ("MT", "mt"),
-    ("NO", "nb nn no se"), ("PL", "pl"), ("BR", "pt"), ("CH", "rm"), ("SK", "sk"), ("SI", "sl"),
-    ("SE", "sv"), ("BE", "wa"),
+    ("ZA", "af nr ss st tn ts ve xh zu"),
+    ("ES", "an ca es eu gl"),
+    ("IN", "as gu hi kn ks ml mr or pa sa ta te"),
+    ("BG", "bg"),
+    ("FR", "br co fr oc"),
+    ("CA", "cr iu oj"),
+    ("CZ", "cs"),
+    ("GB", "cy gd kw pi"),
+    ("DK", "da"),
+    ("DE", "de"),
+    ("GR", "el"),
+    ("US", "en ik nv und"),
+    ("EE", "et ie"),
+    ("FI", "fi"),
+    ("NL", "fy li nl"),
+    ("IE", "ga"),
+    ("HR", "hr"),
+    ("IT", "it sc"),
+    ("JP", "ja"),
+    ("LU", "lb"),
+    ("LT", "lt"),
+    ("LV", "lv"),
+    ("NZ", "mi"),
+    ("MT", "mt"),
+    ("NO", "nb nn no se"),
+    ("PL", "pl"),
+    ("BR", "pt"),
+    ("CH", "rm"),
+    ("SK", "sk"),
+    ("SI", "sl"),
+    ("SE", "sv"),
+    ("BE", "wa"),
 ];
 
 /// The units people are used to where a language setting such as 'en-US' comes from.
@@ -134,23 +165,35 @@ pub fn format_change(id: &str, before: f64, now: f64, unit: &str, units: Units) 
     }
     let text = with_digits(difference, digits);
     // A share going from 24% to 25% is one point more, not one percent more.
-    let label = if shown.label != "%" { shown.label } else if text == "1" || text == "-1" { "point" } else { "points" };
+    let label = if shown.label != "%" {
+        shown.label
+    } else if text == "1" || text == "-1" {
+        "point"
+    } else {
+        "points"
+    };
     minus(&with_unit(&if difference > 0.0 { format!("+{text}") } else { text }, label))
 }
 
 /// 'Dec 27, 2026', where the owner is
 pub fn format_day(at: &str) -> String {
-    Date::parse(at).map_or_else(|| "Invalid Date".into(), |at| {
-        let (year, month, day) = at.local_day();
-        format!("{} {day}, {year}", month_name(month))
-    })
+    Date::parse(at).map_or_else(
+        || "Invalid Date".into(),
+        |at| {
+            let (year, month, day) = at.local_day();
+            format!("{} {day}, {year}", month_name(month))
+        },
+    )
 }
 /// 'Dec 27, 2026, 5:00 PM'.
 pub fn format_moment(at: &str) -> String {
-    Date::parse(at).map_or_else(|| "Invalid Date".into(), |moment| {
-        let (hour, minute) = moment.local_time();
-        format!("{}, {}:{minute:02} {}", format_day(at), (hour + 11) % 12 + 1, if hour < 12 { "AM" } else { "PM" })
-    })
+    Date::parse(at).map_or_else(
+        || "Invalid Date".into(),
+        |moment| {
+            let (hour, minute) = moment.local_time();
+            format!("{}, {}:{minute:02} {}", format_day(at), (hour + 11) % 12 + 1, if hour < 12 { "AM" } else { "PM" })
+        },
+    )
 }
 
 const KM_PER_MILE: f64 = 1.609344;
@@ -228,7 +271,13 @@ pub fn format_distance(km: f64, units: Units) -> String {
 /// For what is only an estimate: '112,000 mi', '1,300 mi' or '40 mi'.
 pub fn format_about(km: f64, units: Units) -> String {
     let distance = from_km(km, units);
-    let step = if distance >= 10_000.0 { 1000.0 } else if distance >= 500.0 { 100.0 } else { 10.0 };
+    let step = if distance >= 10_000.0 {
+        1000.0
+    } else if distance >= 500.0 {
+        100.0
+    } else {
+        10.0
+    };
     with_unit(&with_digits((round(distance / step) * step).max(step), 0), distance_unit(units))
 }
 /// For the mileage of today, worked out from the last ones: '116,800 mi'
@@ -255,7 +304,13 @@ pub fn format_money(money: &Money) -> String {
         return format!("{} {currency}", with_digits(*amount, if is_whole { 0 } else { 2 }));
     }
     let code = currency.to_uppercase();
-    let usual = if NO_CENTS.contains(&code.as_str()) { 0 } else if THREE_CENTS.contains(&code.as_str()) { 3 } else { 2 };
+    let usual = if NO_CENTS.contains(&code.as_str()) {
+        0
+    } else if THREE_CENTS.contains(&code.as_str()) {
+        3
+    } else {
+        2
+    };
     // As it is written, a half goes up: 1.005 becomes 1.01 although the number itself is a little less.
     let size = grouped_as_written(amount.abs(), if is_whole { 0 } else { usual });
     let (sign, apart) = SIGNS.iter().find(|(known, ..)| *known == code).map_or((code.as_str(), true), |(_, sign, apart)| (sign, *apart));
@@ -266,24 +321,63 @@ fn grouped_as_written(value: f64, digits: u8) -> String {
     let (whole, decimals) = written.split_once('.').unwrap_or((&written, ""));
     let rounds_up = decimals.as_bytes().get(usize::from(digits)).is_some_and(|digit| *digit >= b'5');
     if written.contains('e') || !rounds_up {
-        return if decimals.len() > usize::from(digits) && !written.contains('e') { grouped(number(&format!("{whole}.{}", &decimals[..usize::from(digits)])), digits) } else { grouped(value, digits) };
+        return if decimals.len() > usize::from(digits) && !written.contains('e') {
+            grouped(number(&format!("{whole}.{}", &decimals[..usize::from(digits)])), digits)
+        } else {
+            grouped(value, digits)
+        };
     }
     let step = 10f64.powi(i32::from(digits));
     grouped((number(&format!("{whole}{}", &decimals[..usize::from(digits)])) + 1.0) / step, digits)
 }
-const NO_CENTS: &[&str] = &["AFN", "ALL", "BIF", "CLP", "COP", "DJF", "GNF", "HUF", "IDR", "IQD", "IRR", "ISK", "JPY", "KMF", "KPW", "KRW", "LAK", "LBP", "MGA", "MMK", "PKR", "PYG", "RWF", "SLL", "SOS", "SYP", "UGX", "VND", "VUV", "XAF", "XOF", "XPF", "YER"];
+const NO_CENTS: &[&str] = &[
+    "AFN", "ALL", "BIF", "CLP", "COP", "DJF", "GNF", "HUF", "IDR", "IQD", "IRR", "ISK", "JPY", "KMF", "KPW", "KRW", "LAK", "LBP", "MGA", "MMK", "PKR", "PYG",
+    "RWF", "SLL", "SOS", "SYP", "UGX", "VND", "VUV", "XAF", "XOF", "XPF", "YER",
+];
 const THREE_CENTS: &[&str] = &["BHD", "JOD", "KWD", "LYD", "OMR", "TND"];
 /// What stands for a currency, and whether there is a gap between it and the number
 const SIGNS: &[(&str, &str, bool)] = &[
-    ("AUD", "A$", false), ("BRL", "R$", false), ("CAD", "CA$", false), ("CNY", "CN¥", false), ("EUR", "€", false), ("GBP", "£", false),
-    ("HKD", "HK$", false), ("ILS", "₪", false), ("INR", "₹", false), ("JPY", "¥", false), ("KRW", "₩", false), ("MXN", "MX$", false),
-    ("NZD", "NZ$", false), ("PHP", "₱", false), ("TWD", "NT$", false), ("USD", "$", false), ("VND", "₫", false), ("XAF", "FCFA", true),
-    ("XCD", "EC$", false), ("XCG", "Cg.", true), ("XOF", "F\u{202f}CFA", true), ("XPF", "CFPF", true),
+    ("AUD", "A$", false),
+    ("BRL", "R$", false),
+    ("CAD", "CA$", false),
+    ("CNY", "CN¥", false),
+    ("EUR", "€", false),
+    ("GBP", "£", false),
+    ("HKD", "HK$", false),
+    ("ILS", "₪", false),
+    ("INR", "₹", false),
+    ("JPY", "¥", false),
+    ("KRW", "₩", false),
+    ("MXN", "MX$", false),
+    ("NZD", "NZ$", false),
+    ("PHP", "₱", false),
+    ("TWD", "NT$", false),
+    ("USD", "$", false),
+    ("VND", "₫", false),
+    ("XAF", "FCFA", true),
+    ("XCD", "EC$", false),
+    ("XCG", "Cg.", true),
+    ("XOF", "F\u{202f}CFA", true),
+    ("XPF", "CFPF", true),
 ];
 
 const CURRENCIES: &[(&str, &str)] = &[
-    ("US", "USD"), ("CA", "CAD"), ("GB", "GBP"), ("AU", "AUD"), ("NZ", "NZD"), ("MX", "MXN"), ("JP", "JPY"), ("IN", "INR"),
-    ("CH", "CHF"), ("SE", "SEK"), ("NO", "NOK"), ("DK", "DKK"), ("PL", "PLN"), ("CZ", "CZK"), ("BR", "BRL"), ("ZA", "ZAR"),
+    ("US", "USD"),
+    ("CA", "CAD"),
+    ("GB", "GBP"),
+    ("AU", "AUD"),
+    ("NZ", "NZD"),
+    ("MX", "MXN"),
+    ("JP", "JPY"),
+    ("IN", "INR"),
+    ("CH", "CHF"),
+    ("SE", "SEK"),
+    ("NO", "NOK"),
+    ("DK", "DKK"),
+    ("PL", "PLN"),
+    ("CZ", "CZK"),
+    ("BR", "BRL"),
+    ("ZA", "ZAR"),
 ];
 const EURO: &str = "AT BE BG CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK";
 

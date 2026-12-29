@@ -50,7 +50,9 @@ pub fn add_months(day: &str, months: f64) -> String {
 
 /// Whether the calendar has it. `add_days` would quietly turn February 31 into a day in March.
 pub fn is_day(day: &str) -> bool {
-    re!(r"^\d{4}(-\d\d){0,2}$").test(day) && parts(day).is_some() && if day.len() < 10 { add_months(day, 0.0).starts_with(day) } else { add_days(day, 0.0) == day }
+    re!(r"^\d{4}(-\d\d){0,2}$").test(day)
+        && parts(day).is_some()
+        && if day.len() < 10 { add_months(day, 0.0).starts_with(day) } else { add_days(day, 0.0) == day }
 }
 
 /// The last day it could have been: '2026-08' becomes '2026-08-31'.

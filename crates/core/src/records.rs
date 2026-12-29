@@ -907,7 +907,13 @@ pub type Piece = Same<PieceOnPaper>;
 pub fn car_id(name: &str) -> String {
     let id = re!("[^a-z0-9]+", "g").replace(&text::without_accents_or_forms(name).to_lowercase(), "-").trim_matches('-').to_owned();
     let id = text::slice(&id, 0, Some(60));
-    if is_inbox(id) { format!("{id}-car") } else if id.is_empty() { "car".into() } else { id.into() }
+    if is_inbox(id) {
+        format!("{id}-car")
+    } else if id.is_empty() {
+        "car".into()
+    } else {
+        id.into()
+    }
 }
 
 fn stamp(at: Date) -> String {
@@ -1101,7 +1107,8 @@ pub fn cars_in(records: &[GloveboxRecord]) -> Vec<Same<CarRecord>> {
 }
 /// Everything about one car, newest first.
 pub fn entries_of(records: &[GloveboxRecord], car: &str) -> Vec<Entry> {
-    let mut entries: Vec<(String, Entry)> = records.iter().filter_map(GloveboxRecord::entry).filter(|entry| entry.car() == car).map(|entry| (happened_on(entry), entry.clone())).collect();
+    let mut entries: Vec<(String, Entry)> =
+        records.iter().filter_map(GloveboxRecord::entry).filter(|entry| entry.car() == car).map(|entry| (happened_on(entry), entry.clone())).collect();
     entries.sort_by(newest_first);
     entries.into_iter().map(|(_, entry)| entry).collect()
 }

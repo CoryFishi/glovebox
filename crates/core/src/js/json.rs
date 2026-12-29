@@ -16,7 +16,18 @@ impl<F: Formatter> Formatter for AsInJs<F> {
     fn write_f64<W: ?Sized + Write>(&mut self, to: &mut W, value: f64) -> io::Result<()> {
         to.write_all(ryu_js::Buffer::new().format_finite(value).as_bytes())
     }
-    passes_on!(begin_array(), end_array(), begin_array_value(first: bool), end_array_value(), begin_object(), end_object(), begin_object_key(first: bool), end_object_key(), begin_object_value(), end_object_value());
+    passes_on!(
+        begin_array(),
+        end_array(),
+        begin_array_value(first: bool),
+        end_array_value(),
+        begin_object(),
+        end_object(),
+        begin_object_key(first: bool),
+        end_object_key(),
+        begin_object_value(),
+        end_object_value()
+    );
 }
 
 fn written(value: &(impl Serialize + ?Sized), form: impl Formatter) -> String {

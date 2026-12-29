@@ -2,7 +2,7 @@
 
 use crate::{
     format::Units,
-    records::{Entry, Kind, Money, Piece, from_filled, filled_in},
+    records::{Entry, Kind, Money, Piece, filled_in, from_filled},
     same::Same,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer};

@@ -73,7 +73,9 @@ pub fn is_same(one: Option<&Value>, other: Option<&Value>) -> bool {
     match (one, other) {
         (Some(Value::Number(a)), Some(Value::Number(b))) => a.as_f64() == b.as_f64(),
         (Some(Value::Array(a)), Some(Value::Array(b))) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| is_same(Some(a), Some(b))),
-        (Some(Value::Object(a)), Some(Value::Object(b))) => a.len() == b.len() && a.iter().all(|(name, value)| b.get(name).is_some_and(|other| is_same(Some(value), Some(other)))),
+        (Some(Value::Object(a)), Some(Value::Object(b))) => {
+            a.len() == b.len() && a.iter().all(|(name, value)| b.get(name).is_some_and(|other| is_same(Some(value), Some(other))))
+        }
         _ => one == other,
     }
 }
@@ -109,7 +111,8 @@ fn joined(there: Option<&Value>, before: Option<&Value>, after: Option<&Value>, 
         let fields = |value: Option<&Value>| value.and_then(Value::as_object).cloned().unwrap_or_default();
         let (theirs, known, mine) = (fields(there), fields(before), fields(after));
         let names: IndexSet<&String> = [&theirs, &known, &mine].into_iter().flat_map(Map::keys).collect();
-        let fields: Map<String, Value> = names.into_iter().filter_map(|name| Some((name.clone(), joined(theirs.get(name), known.get(name), mine.get(name), is_undo, name)?))).collect();
+        let fields: Map<String, Value> =
+            names.into_iter().filter_map(|name| Some((name.clone(), joined(theirs.get(name), known.get(name), mine.get(name), is_undo, name)?))).collect();
         return if after.is_none() && fields.is_empty() { None } else { Some(fields.into()) };
     }
     winner.cloned()

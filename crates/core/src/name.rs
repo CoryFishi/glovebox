@@ -16,10 +16,85 @@ pub struct CarName {
 }
 
 const MAKES: &[&str] = &[
-    "Acura", "Alfa Romeo", "AMC", "Aston Martin", "Audi", "Bentley", "BMW", "Buick", "Cadillac", "Chevrolet", "Chevy", "Chrysler", "Citroën", "Dacia", "Daewoo", "Datsun", "DeLorean", "Dodge", "Eagle",
-    "Ferrari", "Fiat", "Fisker", "Ford", "Genesis", "Geo", "GMC", "Honda", "Hummer", "Hyundai", "Infiniti", "International", "Isuzu", "Jaguar", "Jeep", "Kia", "Lamborghini", "Land Rover", "Lexus", "Lincoln",
-    "Lotus", "Lucid", "Maserati", "Mazda", "McLaren", "Mercedes-Benz", "Mercedes", "Mercury", "MG", "Mini", "Mitsubishi", "Nissan", "Oldsmobile", "Opel", "Peugeot", "Plymouth", "Polestar", "Pontiac", "Porsche", "Ram",
-    "Renault", "Rivian", "Rolls-Royce", "Rover", "Saab", "Saturn", "Scion", "Seat", "Škoda", "Skoda", "Smart", "Subaru", "Suzuki", "Tesla", "Toyota", "Vauxhall", "VinFast", "Volkswagen", "Volvo", "VW",
+    "Acura",
+    "Alfa Romeo",
+    "AMC",
+    "Aston Martin",
+    "Audi",
+    "Bentley",
+    "BMW",
+    "Buick",
+    "Cadillac",
+    "Chevrolet",
+    "Chevy",
+    "Chrysler",
+    "Citroën",
+    "Dacia",
+    "Daewoo",
+    "Datsun",
+    "DeLorean",
+    "Dodge",
+    "Eagle",
+    "Ferrari",
+    "Fiat",
+    "Fisker",
+    "Ford",
+    "Genesis",
+    "Geo",
+    "GMC",
+    "Honda",
+    "Hummer",
+    "Hyundai",
+    "Infiniti",
+    "International",
+    "Isuzu",
+    "Jaguar",
+    "Jeep",
+    "Kia",
+    "Lamborghini",
+    "Land Rover",
+    "Lexus",
+    "Lincoln",
+    "Lotus",
+    "Lucid",
+    "Maserati",
+    "Mazda",
+    "McLaren",
+    "Mercedes-Benz",
+    "Mercedes",
+    "Mercury",
+    "MG",
+    "Mini",
+    "Mitsubishi",
+    "Nissan",
+    "Oldsmobile",
+    "Opel",
+    "Peugeot",
+    "Plymouth",
+    "Polestar",
+    "Pontiac",
+    "Porsche",
+    "Ram",
+    "Renault",
+    "Rivian",
+    "Rolls-Royce",
+    "Rover",
+    "Saab",
+    "Saturn",
+    "Scion",
+    "Seat",
+    "Škoda",
+    "Skoda",
+    "Smart",
+    "Subaru",
+    "Suzuki",
+    "Tesla",
+    "Toyota",
+    "Vauxhall",
+    "VinFast",
+    "Volkswagen",
+    "Volvo",
+    "VW",
 ];
 
 /// What its owner calls it. That is what stands on its plate and over its page.
@@ -69,7 +144,11 @@ pub fn name_from(year: Option<&str>, make: Option<&str>, model: Option<&str>) ->
         re!(r"[^\s-]+", "g")
             .replace_by(text, |word| {
                 let word = word.all();
-                if re!(r"\d").test(word) || text::len(word) < 4 || word != word.to_uppercase() { word.into() } else { text::slice(word, 0, Some(1)).to_owned() + &text::slice(word, 1, None).to_lowercase() }
+                if re!(r"\d").test(word) || text::len(word) < 4 || word != word.to_uppercase() {
+                    word.into()
+                } else {
+                    text::slice(word, 0, Some(1)).to_owned() + &text::slice(word, 1, None).to_lowercase()
+                }
             })
             .into()
     };
