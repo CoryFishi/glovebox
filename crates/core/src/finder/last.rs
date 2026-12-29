@@ -12,7 +12,7 @@ use crate::{
     same::Same,
 };
 use serde::{Deserialize, Serialize};
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 /// What was put in last time, as whoever logged it wrote it down.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -156,8 +156,33 @@ pub fn pieces_of(parts: &str) -> Vec<String> {
 struct Drawn {
     looks: Looks,
 }
+struct LastLog {
+    works: Vec<Same<Work>>,
+    looks: Looks,
+    read: ReadLog<'static>,
+}
+thread_local! {
+    static LAST_LOG: RefCell<Option<LastLog>> = const { RefCell::new(None) };
+}
+/// The page asks for one part after the other, always with the same log.
+fn history_in(s: &Supply, now: Logged) -> History {
+    let works = only::<Work>(&now.entries);
+    LAST_LOG.with_borrow_mut(|last| {
+        let is_known = |last: &LastLog| {
+            last.looks == now.looks
+                && last.read.model.map(std::ptr::from_ref) == now.care.model.map(std::ptr::from_ref)
+                && last.works.len() == works.len()
+                && last.works.iter().zip(&works).all(|(a, b)| a.is(b))
+        };
+        if !last.as_ref().is_some_and(is_known) {
+            let read = ReadLog::new(&now.entries, &now.looks, now.care.model);
+            *last = Some(LastLog { works, looks: now.looks, read });
+        }
+        last.as_ref().map(|last| last.read.history(s)).unwrap_or(History { last: None, silent: None })
+    })
+}
 bridge! {
-"historyOf"=>|g|{let n=g.get::<Logged>(1)?;say(history_of(g.get(0)?,&n.entries,&n.looks,n.care.model))},
+"historyOf"=>|g|{let now=g.get::<Logged>(1)?;say(history_in(g.get(0)?,now))},
 "takenBy"=>|g|say(taken_by(&g.get::<Vec<_>>(0)?,&g.get::<Drawn>(1)?.looks)),
 "piecesOf"=>|g|say(pieces_of(&g.get::<String>(0)?)),
 }

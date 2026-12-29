@@ -426,4 +426,20 @@ fn store_addresses() {
     assert_eq!(napa(&w).as_deref(), Some("https://www.napaonline.com/en/search?text=Oil%20%26%20filter&referer=v2"));
     assert!(discount_tire(&w).is_none());
 }
-bridge! {"STORES"=>|g|say(STORES),}
+bridge! {
+    "STORES" => |g| say(STORES),
+    "linkTo" => |g| {
+        let (id, wanted): (String, serde_json::Value) = (g.get(0)?, g.get(1)?);
+        let (car, text) = (&wanted["car"], |name: &str| wanted[name].as_str());
+        let wanted = Wanted {
+            year: car["year"].as_str(),
+            make: car["make"].as_str(),
+            model: car["model"].as_str(),
+            engine: text("engine"),
+            part: text("part").unwrap_or_default(),
+            supply: text("supply"),
+            fits: text("fits"),
+        };
+        say(STORES.iter().find(|store| store.id == id).and_then(|store| (store.link)(&wanted)))
+    },
+}

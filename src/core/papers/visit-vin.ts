@@ -1,10 +1,14 @@
 import { papers } from '../papers.ts';
 import type { Row } from './paper.ts';
+import { ownOf } from './rows.ts';
 import type { Part } from './visit-lines.ts';
 
-/** The end of the car's VIN. The whole number is nobody's business, so only its last four characters leave this file. */
+const partsOn: (rows: readonly Row[]) => Part[] = papers.of('papers/visit-vin', 'vinsOn');
 /**
  * Where the rows have a VIN, up to its last four characters, so that whoever keeps the words of a paper can leave it out.
  * One that was read wrong counts too, and one in several pieces has a part in each of them.
  */
-export const vinsOn: (rows: readonly Row[]) => Part[] = papers.of('papers/visit-vin', 'vinsOn');
+export function vinsOn(rows: readonly Row[]): Part[] {
+  const own = ownOf(rows.flatMap(({ pieces }) => pieces));
+  return partsOn(rows).map((part) => ({ ...part, piece: own(part.piece) }));
+}

@@ -60,33 +60,20 @@ impl Given {
     }
 }
 
-/// Numbers of kept records go to types that share them. A type that doesn't gets everything written out.
-fn read<T: DeserializeOwned + 'static>(value: Value) -> Result<T, serde_json::Error> {
-    let mut numbers = if kept::in_use() { numbers_in(&value) } else { 0 };
-    let mut value = value;
-    loop {
-        let before = kept::looked_up();
-        // Always from a reference, because every other way would be all of this code once more.
-        let read = T::deserialize(&value);
-        // One that nobody looked up was taken for an object with nothing in it, or for a plain value.
-        if numbers == 0 || read.is_ok() && kept::looked_up() - before >= numbers {
-            return read;
-        }
-        numbers = 0;
-        value = kept::written_out(value);
+/// Numbers of kept records go to types that share them. A type that doesn't gets those written out.
+fn read<T: DeserializeOwned + 'static>(mut value: Value) -> Result<T, serde_json::Error> {
+    let all = if kept::in_use() { kept::count_places(&mut value) } else { 0 };
+    // Always from a reference, because every other way would be all of this code once more.
+    let read = T::deserialize(&value);
+    // A number that nobody looked up was taken for an object with nothing in it, or for a plain value. Or nobody wants it.
+    if all == kept::places_seen() {
+        return read;
     }
+    T::deserialize(&kept::written_out(value))
 }
 #[cold]
 fn wrong(at: usize, error: &serde_json::Error) -> String {
     format!("argument {at}: {error}")
-}
-fn numbers_in(value: &Value) -> usize {
-    match value {
-        Value::Array(all) => all.iter().map(numbers_in).sum(),
-        Value::Object(fields) if fields.contains_key("$ref") => 1,
-        Value::Object(fields) => fields.values().map(numbers_in).sum(),
-        _ => 0,
-    }
 }
 
 pub type Answer = Result<Value, String>;

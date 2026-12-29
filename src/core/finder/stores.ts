@@ -34,4 +34,5 @@ export interface Wanted {
   /** 'ACDelco PF47', if it is known what fits. */
   fits?: string;
 }
-export const STORES: readonly Store[] = core.constant('finder/stores', 'STORES');
+const linkTo: (store: string, wanted: Wanted) => string | null = core.of('finder/stores', 'linkTo');
+export const STORES: readonly Store[] = core.constant<Omit<Store, 'link'>[]>('finder/stores', 'STORES').map((store) => ({ ...store, link: (wanted) => linkTo(store.id, wanted) }));

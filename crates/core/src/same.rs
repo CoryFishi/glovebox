@@ -95,7 +95,7 @@ pub mod kept {
     use std::{
         any::Any,
         cell::{Cell, RefCell},
-        collections::HashMap,
+        collections::{HashMap, HashSet},
     };
 
     #[derive(Serialize)]
@@ -124,7 +124,8 @@ pub mod kept {
         static SHELF: RefCell<Shelf> = RefCell::default();
         static IN_USE: Cell<bool> = const { Cell::new(false) };
         static ANSWERING: Cell<bool> = const { Cell::new(false) };
-        static LOOKED_UP: Cell<usize> = const { Cell::new(0) };
+        /// The places in a question whose number was looked up.
+        static SEEN: RefCell<HashSet<u32>> = RefCell::default();
     }
 
     pub fn put(number: u32, value: Value) {
@@ -145,12 +146,32 @@ pub mod kept {
     pub(crate) fn in_use() -> bool {
         IN_USE.get()
     }
-    /// How many times a number was looked up so far.
-    pub(crate) fn looked_up() -> usize {
-        LOOKED_UP.get()
+    /// The number of a record, and above it the place where it stands in the question, see `count_places`.
+    pub(super) fn number_in(value: &Value) -> Option<u64> {
+        value.get("$ref")?.as_u64()
     }
-    pub(super) fn number_in(value: &Value) -> Option<u32> {
-        value.get("$ref")?.as_u64().map(|number| number as u32)
+    /// Tells the places of all numbers in a question apart, counted from 1. Gives back how many there are.
+    pub(crate) fn count_places(value: &mut Value) -> usize {
+        fn count(value: &mut Value, last: &mut u32) {
+            match value {
+                Value::Array(all) => all.iter_mut().for_each(|one| count(one, last)),
+                Value::Object(fields) => match fields.get_mut("$ref") {
+                    Some(number) => {
+                        *last += 1;
+                        *number = (number.as_u64().unwrap_or_default() | u64::from(*last) << 32).into();
+                    }
+                    None => fields.values_mut().for_each(|one| count(one, last)),
+                },
+                _ => {}
+            }
+        }
+        SEEN.with_borrow_mut(HashSet::clear);
+        let mut last = 0;
+        count(value, &mut last);
+        last as usize
+    }
+    pub(crate) fn places_seen() -> usize {
+        SEEN.with_borrow(HashSet::len)
     }
     /// Only in an answer: whatever the core writes down for itself says everything.
     pub(super) fn number_of(place: *const ()) -> Option<u32> {
@@ -160,8 +181,11 @@ pub mod kept {
     pub(crate) fn answers(yes: bool) -> bool {
         ANSWERING.replace(yes && IN_USE.get())
     }
-    pub(super) fn find<T: DeserializeOwned + 'static>(number: u32) -> Result<Arc<T>, String> {
-        LOOKED_UP.set(LOOKED_UP.get() + 1);
+    pub(super) fn find<T: DeserializeOwned + 'static>(number: u64) -> Result<Arc<T>, String> {
+        let (number, place) = (number as u32, (number >> 32) as u32);
+        if place > 0 {
+            SEEN.with_borrow_mut(|seen| seen.insert(place));
+        }
         let known = SHELF.with_borrow(|shelf| {
             let kept = shelf.kept.get(&number).ok_or_else(|| format!("nothing is kept as {number}"))?;
             Ok::<_, String>(kept.read.iter().find_map(|read| read.shared.downcast_ref::<Arc<T>>()).cloned().ok_or_else(|| kept.value.clone()))
@@ -178,10 +202,13 @@ pub mod kept {
             Ok(read)
         })
     }
-    /// The same with everything written out, for a type that doesn't share what it is made of.
+    /// The same with everything written out that nobody has looked up, for types that don't share what they are made of.
     pub(crate) fn written_out(value: Value) -> Value {
         if let Some(number) = number_in(&value) {
-            return SHELF.with_borrow(|shelf| shelf.kept.get(&number).map(|kept| kept.value.clone())).unwrap_or(value);
+            if SEEN.with_borrow(|seen| seen.contains(&((number >> 32) as u32))) {
+                return value;
+            }
+            return SHELF.with_borrow(|shelf| shelf.kept.get(&(number as u32)).map(|kept| kept.value.clone())).unwrap_or(value);
         }
         match value {
             Value::Array(all) => all.into_iter().map(written_out).collect(),

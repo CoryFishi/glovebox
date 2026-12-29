@@ -233,10 +233,12 @@ export type Filled<K extends EntryKind> = Omit<EntryOf<K>, 'version' | 'kind' | 
 /** Two entries of one kind need different seconds, or they would share an id. `freeMoment` finds one. */
 export const newEntry: <K extends EntryKind>(kind: K, car: string, filled: Filled<K>, at?: Date) => EntryOf<K> = core.of('records', 'newEntry');
 export const newPaper: (car: string, filled: Omit<Paper, 'version' | 'kind' | 'id' | 'at' | 'car'>, at?: Date) => Paper = core.of('records', 'newPaper');
+const firstFree: (records: readonly { id: string }[], kind: EntryKind | 'paper', car: string, at: Date, step: number) => Date = core.of('records', 'freeMoment');
 /** The first moment from `at` on, in steps of so many seconds, that no record of this kind has taken yet. */
-export const freeMoment: (records: readonly {
-  id: string;
-}[], kind: EntryKind | 'paper', car: string, at?: Date, step?: number) => Date = core.of('records', 'freeMoment');
+export function freeMoment(records: readonly { id: string }[], kind: EntryKind | 'paper', car: string, at = new Date(), step = 1): Date {
+  const free = firstFree(records, kind, car, at, step);
+  return free.getTime() === at.getTime() ? at : free;
+}
 const later: (record: GloveboxRecord, changes: object, at?: Date) => GloveboxRecord = core.of('records', 'changed');
 /** The same record with other content. It always counts as newer than what it was, even if a clock runs behind. */
 export const changed = <R extends GloveboxRecord>(record: R, changes: Partial<R>, at?: Date): R =>

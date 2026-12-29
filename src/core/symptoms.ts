@@ -53,10 +53,22 @@ export type SymptomId =
 export interface Symptom extends About {
   id: SymptomId;
 }
+const known = new Map<string, Symptom>();
+/** There is one object for each symptom, however often it is asked for. */
+function same(symptom: Symptom): Symptom {
+  if (!known.has(symptom.id)) known.set(symptom.id, symptom);
+  return known.get(symptom.id)!;
+}
+const oneOf: (id: string) => Symptom | null = core.of('symptoms', 'symptomOf');
+const allFor: (car: Kind) => Symptom[] = core.of('symptoms', 'symptomsFor');
+const allFound: (text: string, car: Kind) => Symptom[] = core.of('symptoms', 'findSymptoms');
 /** `null` for a symptom a newer version added. */
-export const symptomOf: (id: string) => Symptom | null = core.of('symptoms', 'symptomOf');
+export function symptomOf(id: string): Symptom | null {
+  const symptom = known.get(id) ?? oneOf(id);
+  return symptom && same(symptom);
+}
 /** With one suspect left, a symptom is about something that an electric car doesn't have. */
-export const symptomsFor: (car: Kind) => Symptom[] = core.of('symptoms', 'symptomsFor');
+export const symptomsFor = (car: Kind): Symptom[] => allFor(car).map(same);
 /** What can be behind it in this car. */
 export const causesFor: ({ causes }: Symptom, car: Kind) => Cause[] = core.of('symptoms', 'causesFor');
 /**
@@ -65,4 +77,4 @@ export const causesFor: ({ causes }: Symptom, car: Kind) => Cause[] = core.of('s
  */
 export const checkUpFor: ({ id, checkUp }: Pick<Symptom, 'id' | 'checkUp'>) => 'yes' | 'standing' | 'later' | 'blind' = core.of('symptoms', 'checkUpFor');
 /** What an owner may mean by 'squeeking brakes', best first. All of them for an empty text. */
-export const findSymptoms: (text: string, car: Kind) => Symptom[] = core.of('symptoms', 'findSymptoms');
+export const findSymptoms = (text: string, car: Kind): Symptom[] => allFound(text, car).map(same);

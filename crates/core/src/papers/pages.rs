@@ -406,6 +406,8 @@ pub(super) mod tests {
 }
 bridge! {
     "pagesIn"=>|given|say(pages_in(&given.get(0)?)),
+    "rowsOn"=>|given|say(given.get::<Page>(0)?.rows()),
+    "placedOn"=>|given|say(given.get::<Page>(0)?.placed()),
     "isRetake"=>|given|say(is_retake(&given.get(0)?,&given.get(1)?,&given.get(2)?)),
     "belongTogether"=>|given|say(belong_together(&given.get(0)?,&given.get(1)?,&given.get(2)?)),
     "isRest"=>|given|say(is_rest(&given.get(0)?,&given.get(1)?,&given.get(2)?)),
