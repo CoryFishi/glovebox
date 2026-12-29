@@ -288,4 +288,35 @@ mod tests {
         assert!(inflated(&raw, 0).is_err());
         assert!(inflated(&raw[..1], 1).is_err());
     }
+    #[test]
+    fn packed_archive_with_a_prefix_and_comment() {
+        use std::io::Write;
+        let text = "Oil changed. ".repeat(3000);
+        let mut writer = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        writer.write_all(text.as_bytes()).unwrap();
+        let inside = writer.finish().unwrap();
+        let mut file = zip([("a.txt", inside.as_slice()), ("b.txt", b"stored".as_slice())]).unwrap();
+        let central = file.len() - END_LENGTH - 2 * (CENTRAL_LENGTH + 5);
+        for start in [4, central + 6] {
+            put(&mut file, start + 4, 8u16.to_le_bytes());
+            put(&mut file, start + 10, checksum(text.as_bytes()).to_le_bytes());
+            put(&mut file, start + 18, (text.len() as u32).to_le_bytes());
+        }
+        let comment = b"Made with PK\x05\x06 something";
+        let end = file.len();
+        put(&mut file, end - 2, (comment.len() as u16).to_le_bytes());
+        file.extend(comment);
+        let prefixed = [b"#!/bin/sh and more".as_slice(), &file].concat();
+        let opened = unzip(&prefixed, None).unwrap();
+        assert_eq!(opened["a.txt"], text.as_bytes());
+        assert_eq!(opened["b.txt"], b"stored");
+        put(&mut file, central + 24, 10u32.to_le_bytes());
+        assert_eq!(unzip(&file, None).unwrap_err().about, "Damaged ZIP file: there is more in it than it says");
+        put(&mut file, central + 24, LONG.to_le_bytes());
+        assert_eq!(unzip(&file, None).unwrap_err().about, "This is a ZIP64 file");
+        put(&mut file, central + 10, 12u16.to_le_bytes());
+        assert_eq!(unzip(&file, None).unwrap_err().about, "This ZIP file is packed in an unusual way: 12");
+        put(&mut file, central + 8, LOCKED.to_le_bytes());
+        assert_eq!(unzip(&file, None).unwrap_err().why, Why::Locked);
+    }
 }
