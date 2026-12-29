@@ -81,6 +81,18 @@ test('the log never passes a near miss for a match', async () => {
   assert.match((await call('get_log', { car: 'civic', kind: 'problem' })).text, /Nobody logged this, but it may still have happened/);
 });
 
+test('partial matches stay in log order and the limit takes the newest ones', async () => {
+  const entries = [];
+  for (const text of ['Spanner spanner spanner', 'New spanner', 'A cloth']) {
+    entries.push((await call('add_note', { car: 'civic', text })).key);
+  }
+  const { text } = await call('get_log', { car: 'civic', kind: 'note', search: 'spanner sunflower', limit: 1 });
+  assert.match(text, /2 entries have a part of it.*newest first/);
+  assert.match(text, /New spanner/);
+  assert.doesNotMatch(text, /Spanner spanner|A cloth/);
+  for (const key of entries.reverse()) await call('undo', { key });
+});
+
 test('one check-up, with the raw conversation only when asked for', async () => {
   const pending = await call('get_check_up', { car: 'torrent', number: 2 });
   assert.match(pending.text, /1 pending code/);
@@ -212,6 +224,33 @@ test('a note that is changed and changed back stays on its day', async () => {
   assert.deepEqual(await saved(CIVIC, key), { ...without(written, 'at'), on: `${year}-${month}-${day}` });
   await call('undo', { key });
   await assert.rejects(readFile(path));
+});
+
+test('the connector keeps the order of fields when writing, changing and restoring a record', async () => {
+  const { key } = await call('log_problem', { car: 'civic', text: 'Quiet squeal', places: ['engine'], symptom: 'brake-squeal' });
+  const path = join(root, CIVIC, `${key}.json`);
+  const original = JSON.parse(await readFile(path, 'utf8'));
+  assert.deepEqual(Object.keys(original), ['version', 'kind', 'id', 'at', 'car', 'by', 'on', 'places', 'symptom', 'text']);
+  const other = { ...original, future: { words: 'Révision 🔧' } };
+  await writeFile(path, JSON.stringify(other));
+  assert.equal((await call('change_entry', { car: 'civic', key, km: 321, owner_confirmed: true })).failed, false);
+  const written = await readFile(path, 'utf8');
+  assert.deepEqual(Object.keys(JSON.parse(written)), [...Object.keys(other), 'odometer']);
+  assert.equal((await call('delete_entry', { car: 'civic', key })).failed, false);
+  assert.equal((await call('undo', { key })).failed, false);
+  assert.equal(await readFile(path, 'utf8'), written);
+  await call('delete_entry', { car: 'civic', key });
+});
+
+test('a correction removes a whole VIN even from words already in the entry', async () => {
+  const { key } = await call('log_work', { car: 'civic', on: '2026-12-22', title: 'Cleaned the glass' });
+  const path = join(root, CIVIC, `${key}.json`);
+  const record = JSON.parse(await readFile(path, 'utf8'));
+  await writeFile(path, JSON.stringify({ ...record, shop: 'Blue Quill 1FAKE234567890123' }));
+  const changed = await call('change_entry', { car: 'civic', key, text: 'Both mirrors too' });
+  assert.equal(changed.failed, false, changed.text);
+  assert.equal((await saved(CIVIC, key)).shop, 'Blue Quill …0123');
+  await call('delete_entry', { car: 'civic', key });
 });
 
 test('a plan that can’t be read is left as it is', async () => {

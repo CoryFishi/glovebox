@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { makeNames, modelsOf } from '../src/core/makes.ts';
 import { madeOf, plateAmong, readName, theCar, theModel, titleOf, withEnd, withoutEnd } from '../src/core/name.ts';
 import { newCar } from '../src/core/records.ts';
-import { carNamed } from '../src/mcp/finding.ts';
+import { connectTo, newFolder, removeFolder, save } from './mcp-client.ts';
 
 test('a name is split into year, make and model', () => {
   assert.deepEqual(readName('2008 Pontiac Torrent'), { year: '2008', make: 'Pontiac', model: 'Torrent', plate: 'TORRENT' });
@@ -54,12 +54,25 @@ test('a model that is only a number keeps its make', () => {
   assert.equal(theModel('2021 Toyota RAV4'), 'the RAV4');
 });
 
-test('what an owner calls a car goes first, and what it is stays with it', () => {
+test('what an owner calls a car goes first, and what it is stays with it', async () => {
   const name = '2008 Pontiac Torrent';
   assert.deepEqual([titleOf({ name }), titleOf({ name, nickname: 'Betsy' })], [name, 'Betsy']);
   assert.deepEqual(madeOf({ name }), { made: '2008 Pontiac', model: 'Torrent' });
   assert.deepEqual(madeOf({ name, nickname: 'Betsy' }), { made: name, model: 'Betsy' });
-  assert.deepEqual(carNamed('betsy', [{ ...newCar('2026 Honda Civic') }, { ...newCar(name), nickname: 'Betsy' }], 'here').name, name);
+  const root = await newFolder();
+  try {
+    await save(root, [newCar('2026 Honda Civic'), { ...newCar(name), nickname: 'Betsy' }]);
+    const { call, client } = await connectTo(root);
+    try {
+      const report = await call('get_car', { car: 'betsy' });
+      assert.equal(report.failed, false);
+      assert.equal(report.text.split('\n')[0], '# ' + name);
+    } finally {
+      await client.close();
+    }
+  } finally {
+    await removeFolder(root);
+  }
 });
 
 test('the makes that are suggested are read as makes, and each has its models', () => {

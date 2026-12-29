@@ -171,7 +171,8 @@ function Likely({ label, looks, jobs, onPick }: { label: string; looks: Looks; j
 /** What the plan puts together with these jobs. */
 function goesAlong(jobs: readonly string[], { care }: OfCar['now']): Job[] {
   const led = servicesOf(care).filter(({ items: [main] }) => main && jobs.includes(main.job.id));
-  return [...new Set(led.flatMap(({ items }) => items.slice(1).map(({ job }) => job)))].filter(({ id }) => !jobs.includes(id));
+  const along = new Map(led.flatMap(({ items }) => items.slice(1).map(({ job }) => [job.id, job] as const)));
+  return [...along.values()].filter(({ id }) => !jobs.includes(id));
 }
 
 function Along({ looks, offered, along, onAlong }: { looks: Looks; offered: Job[]; along: string[]; onAlong: (along: string[]) => void }) {

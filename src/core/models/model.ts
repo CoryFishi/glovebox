@@ -9,7 +9,10 @@ export interface Model {
   /** A car is one of these if all words and one of the years are in its name. */
   words: string[];
   years: number[];
-  manual: { name: string; url: string };
+  manual: {
+    name: string;
+    url: string;
+  };
   /** The engines it came with, if there were several. */
   engines: ModelEngine[];
   /** How the car itself asks for service. */
@@ -22,7 +25,6 @@ export interface Model {
   /** Good to know, in the words of an owner. */
   tips: string[];
 }
-
 export interface ModelEngine {
   id: string;
   /** '3.4-liter V6' */
@@ -30,7 +32,6 @@ export interface ModelEngine {
   /** How to tell which one it is. */
   tell: string;
 }
-
 export interface Display {
   /** 'Maintenance Minder' */
   name: string;
@@ -40,7 +41,6 @@ export interface Display {
   /** How to set it back once the work is done. */
   reset: string[];
 }
-
 export interface DisplayCode {
   /** What the display shows: 'A', '1'. An id for a light without a code. */
   id: string;
@@ -50,7 +50,6 @@ export interface DisplayCode {
   means: string;
   jobs: JobId[];
 }
-
 export interface CareLine {
   job: JobId;
   /** Whichever comes first. */
@@ -65,7 +64,6 @@ export interface CareLine {
   page: string | null;
   note?: string;
 }
-
 export interface Fact {
   /** 'Amount with a new filter' */
   name: string;
@@ -77,8 +75,8 @@ export interface Fact {
   /** What gets bought by it. Missing for what only has to be set or known. */
   supply?: SupplyId | SupplyId[];
   /**
-   * What the value says about the supply, if it isn't what the store has to be asked for. `amount`: how much the car
-   * takes. `new`: the job takes a new one every time. `where`: where it stands on the car. `none`: there is nothing to buy.
-   */
+  * What the value says about the supply, if it isn't what the store has to be asked for. `amount`: how much the car
+  * takes. `new`: the job takes a new one every time. `where`: where it stands on the car. `none`: there is nothing to buy.
+  */
   tells?: 'amount' | 'new' | 'where' | 'none';
 }

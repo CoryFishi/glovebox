@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.4.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/CoryFishi/glovebox"
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Patterns run a lot in tests, so what doesn't change is made fast there too.
+[profile.dev.package."*"]
+opt-level = 2
+
+# What the page loads has to be small first of all.
+[profile.page]
+inherits = "release"
+opt-level = "z"
+
+# The same for tests in Node, which start sooner if it is built sooner.
+[profile.node-tests]
+inherits = "release"
+opt-level = 2
+lto = false
+codegen-units = 16
+incremental = true

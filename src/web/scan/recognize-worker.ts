@@ -12,6 +12,17 @@ let networks: Promise<Networks>;
 // On a page that is isolated from all others, the engine reads with up to four threads. It starts them from this file too, but they get no pictures.
 if (!self.name.startsWith('em-pthread')) addEventListener('message', answer);
 
+// WebView2 gives a worker no worker of its own from the files of the app, but one that begins with an import works.
+if (location.hostname === 'tauri.localhost') {
+  self.Worker = class extends Worker {
+    constructor(address: string | URL, how?: WorkerOptions) {
+      const begin = URL.createObjectURL(new Blob([`import ${JSON.stringify(String(address))};`], { type: 'text/javascript' }));
+      super(begin, how);
+      this.addEventListener('message', () => URL.revokeObjectURL(begin), { once: true });
+    }
+  };
+}
+
 async function answer({ data }: MessageEvent<Addresses | { picture: ImageBitmap; page: number }>): Promise<void> {
   if (!('picture' in data)) {
     addresses = data;

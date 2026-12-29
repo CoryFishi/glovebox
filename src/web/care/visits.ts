@@ -35,8 +35,8 @@ export function groupsOf(care: Care): Groups {
   const undated = visits.filter(({ items: [main], service }) => main?.unknown && !service.asked);
   const catchUp = undated.length > FEW_UNDATED ? undated : [];
 
-  const told = new Set(visits.flatMap(({ items }) => items));
-  const rest = care.items.filter((item) => !told.has(item) && (item.state === 'due' || item.state === 'soon' || item.state === 'later'));
+  const told = new Set(visits.flatMap(({ items }) => items.map(({ job }) => job.id)));
+  const rest = care.items.filter((item) => !told.has(item.job.id) && (item.state === 'due' || item.state === 'soon' || item.state === 'later'));
   const oil = rest.find(({ job }) => job.id === 'oil');
   const along = oil ? rest.filter(({ withOil }) => withOil) : [];
   return {

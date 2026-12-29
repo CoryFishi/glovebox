@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Elm } from '../src/core/elm.ts';
 import { isReadOnly } from '../src/core/guard.ts';
 
 test('refuses everything that could change a car', () => {
@@ -39,9 +38,4 @@ test('allows the questions a check-up needs', () => {
   }
 });
 
-test('a refused command never reaches the adapter', async () => {
-  const sent: string[] = [];
-  const elm = new Elm({ write: async (text) => void sent.push(text), onText() {}, onClose() {}, close: async () => {} });
-  await assert.rejects(elm.send('04'), /only reads/);
-  assert.deepEqual(sent, []);
-});
+// That a refused command never reaches the adapter is tested in crates/core/tests/elm.rs.

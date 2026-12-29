@@ -174,7 +174,7 @@ function Several({ paper, entries, count, whose, ...shared }: OfPaper & { entrie
   const about = useAbout(shared);
   const { now } = shared;
   const matters = useMemo(() => mattersIn([readIn(paper)], about, [now]), [paper, about, now]);
-  const days = entries.map(happenedOn).filter(Boolean).sort();
+  const days = entries.map((entry) => happenedOn(entry)).filter(Boolean).sort();
   const time = days.length > 0 && [...new Set([days[0]!, days.at(-1)!])].map(formatOn).join(' to ');
   return (
     <>

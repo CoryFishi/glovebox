@@ -145,8 +145,7 @@ const row = (page: Page, name: string) => page.getByRole('listitem').filter({ ha
 
 inChrome('the care plan in Chrome', ({ scenario }) => {
   scenario('tell the plan about a car with a past', async (visit) => {
-    const page = await visit();
-    await page.clock.setSystemTime('2026-12-27T12:00:00');
+    const page = await visit({ at: '2026-12-27T12:00:00' });
     await addCar(page, TORRENT);
     await openTab(page, 'Care');
     await page.getByText('To say when something is due, it needs the mileage, the engine and what was done before.').waitFor();
@@ -225,7 +224,9 @@ inChrome('the care plan in Chrome', ({ scenario }) => {
     await hasFocus(page.getByRole('button', { name: 'Change the interval' }));
     await page.keyboard.press('Enter');
     await press(page, 'Back to the manual’s');
+    await page.getByText('Every 3,000 mi or 6 months').waitFor({ state: 'detached' });
     await usual.waitFor();
+    assert.equal(await page.getByText('Set by you').count(), 0);
 
     await press(page, 'This car doesn’t need it');
     await page.getByText('It’s out of the plan, because you said that this car doesn’t need it.').waitFor();
@@ -266,8 +267,7 @@ inChrome('the care plan in Chrome', ({ scenario }) => {
   });
 
   scenario('a new car counts from the day it was bought', async (visit) => {
-    const page = await visit();
-    await page.clock.setSystemTime('2026-12-27T12:00:00');
+    const page = await visit({ at: '2026-12-27T12:00:00' });
     await addCar(page, CIVIC);
     await openTab(page, 'Care');
     await follow(page, 'Set up the plan');

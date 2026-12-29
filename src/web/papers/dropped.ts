@@ -1,3 +1,4 @@
+import { files as parts } from '../../core/files.ts';
 import { zip } from '../../core/zip.ts';
 import { isUsable } from '../scan/intake.ts';
 
@@ -34,5 +35,6 @@ const portion = (reader: FileSystemDirectoryReader) => new Promise<FileSystemEnt
 
 async function packed(found: readonly Found[]): Promise<File> {
   const files = await Promise.all(found.map(async ({ path, file }) => [path, new Uint8Array(await file.arrayBuffer())] as const));
+  await parts.load();
   return new File([zip(files)], 'Glovebox.zip', { type: 'application/zip' });
 }

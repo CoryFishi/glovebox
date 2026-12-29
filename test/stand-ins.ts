@@ -29,6 +29,19 @@ async function* walk(folder: FileSystemDirectoryHandle, path = ''): AsyncGenerat
   }
 }
 
+/** While a file is written, Chrome keeps a draft next to it and then swaps the two. The folder has to be read again if that happens in between. */
+async function readAll<Content>(read: (file: File) => Promise<Content>): Promise<Record<string, Content>> {
+  for (;;) {
+    try {
+      const found: Record<string, Content> = {};
+      for await (const [path, file] of walk(await pick())) found[path] = await read(file);
+      return found;
+    } catch (error) {
+      if (!(error instanceof DOMException && ['NotFoundError', 'NotReadableError'].includes(error.name))) throw error;
+    }
+  }
+}
+
 // The browser's own empty start page gets this script too, but can't do any of it.
 if (isSecureContext) {
   window.standIns = {
@@ -38,16 +51,8 @@ if (isSecureContext) {
       Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: bluetooth });
     },
     copied: '',
-    async files() {
-      const found: Record<string, string> = {};
-      for await (const [path, file] of walk(await pick())) found[path] = await file.text();
-      return found;
-    },
-    async bytes() {
-      const found: Record<string, Uint8Array> = {};
-      for await (const [path, file] of walk(await pick())) found[path] = new Uint8Array(await file.arrayBuffer());
-      return found;
-    },
+    files: () => readAll((file) => file.text()),
+    bytes: () => readAll(async (file) => new Uint8Array(await file.arrayBuffer())),
     async write(path, content) {
       const [folder = '', file = ''] = path.split('/');
       const handle = await (await (await pick()).getDirectoryHandle(folder, { create: true })).getFileHandle(file, { create: true });

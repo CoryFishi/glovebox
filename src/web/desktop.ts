@@ -1,5 +1,7 @@
+import type { Link } from '../core/elm.ts';
 import type { Paper } from '../core/records.ts';
 import type { Change } from '../core/versions.ts';
+import { desktopApp } from './app.ts';
 import type { Connector } from './connect.ts';
 import type { Arrived } from './scan/inbox.ts';
 
@@ -52,11 +54,16 @@ export interface Desktop {
     /** Asks for another folder and takes everything along. `null` if it was closed without a choice. */
     choose(): Promise<string | null>;
   };
+  /** Asks where to, and saves a copy of everything there. */
+  saveCopy(name: string, content: Uint8Array): Promise<void>;
   bluetooth: {
-    /** The adapters around, again and again while the search runs. The page has to show them itself. */
-    onDevices(listener: (devices: { id: string; name: string }[]) => void): () => void;
+    /** Looks for adapters, or for everything there is, until one is picked. `null` if the search was ended without a choice. */
+    search(everything: boolean): Promise<string | null>;
+    /** The devices around, again and again while the search runs. The page has to show them itself. */
+    onDevices(listener: (devices: Device[]) => void): () => void;
     pick(id: string): void;
     cancel(): void;
+    connect(id: string, signal?: AbortSignal): Promise<Link>;
   };
   claude: {
     /** Whether Claude Code is on this computer and takes questions from other programs. */
@@ -68,12 +75,21 @@ export interface Desktop {
   };
   /** How Claude starts the connector that belongs to this app. */
   connector(): Promise<Connector>;
+  /** The page draws the bar of the window with its three buttons. */
+  window: {
+    minimize(): void;
+    /** Or back to the size it had. */
+    maximize(): void;
+    close(): void;
+    isMaximized(): Promise<boolean>;
+    onResize(listener: (isMaximized: boolean) => void): () => void;
+  };
 }
 
-declare global {
-  interface Window {
-    glovebox?: Desktop;
-  }
+/** Something with Bluetooth. Without a name it is an empty one. */
+export interface Device {
+  id: string;
+  name: string;
 }
 
-export const desktop: Desktop | null = (typeof window !== 'undefined' && window.glovebox) || null;
+export const desktop: Desktop | null = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window ? desktopApp() : null;

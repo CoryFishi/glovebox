@@ -1,9 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { formatOn } from '../core/days.ts';
-import { currencyFor, distanceUnit, formatDistance, formatMoney, fromKm, parseNumber, toKm, type Units } from '../core/format.ts';
+import { currencyFor, distanceUnit, formatDistance, formatMoney, fromKm, toKm, type Units } from '../core/format.ts';
 import { contradicts, kmOn, type MileageNow } from '../core/mileage.ts';
 import type { Entry, Money } from '../core/records.ts';
 import './forms.css';
+import { typedNumber } from './numbers.ts';
 import { cameBack } from './route.ts';
 
 /** What every form about a car is made of. */
@@ -194,7 +195,7 @@ export function SearchField({ value, onChange, placeholder, autoFocus, children,
 }
 
 interface NumberProps extends Common {
-  /** As it was typed. `parseNumber` in format.ts reads it. */
+  /** As it was typed. `typedNumber` reads it. */
   value: string;
   onChange: (value: string) => void;
   /** Stands in the field with the number. */
@@ -224,7 +225,7 @@ export function NumberField({ value, onChange, unit, unitFirst = false, placehol
 /** What was typed as a mileage, in kilometers. `undefined` if nothing was, and `null` if it can't be read. */
 export function typedKm(text: string, units: Units): number | null | undefined {
   if (text.trim() === '') return undefined;
-  const distance = parseNumber(text, true);
+  const distance = typedNumber(text, true);
   return distance === null ? null : toKm(distance, units);
 }
 
@@ -372,7 +373,7 @@ export const costText = (amount: number | undefined): string => (amount === unde
 /** What was typed as a cost. `undefined` if nothing was, and `null` if it can't be read. */
 export function typedMoney(text: string, currency: string): Money | null | undefined {
   if (text.trim() === '') return undefined;
-  const amount = parseNumber(text);
+  const amount = typedNumber(text);
   return amount === null ? null : { amount, currency };
 }
 

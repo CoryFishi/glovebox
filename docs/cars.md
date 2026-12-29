@@ -14,6 +14,10 @@ What has been tried on real cars, and how it went. To add yours, [send a report]
 
 Glovebox tries both and shows which one answered.
 
+## Two ways to the adapter
+
+The Windows app talks to the adapter through Windows, and the page through the browser. Both have only been tried with pretend adapters. So say in your report which one you used: if one of them works, the other still has to be tried.
+
 ## The first check-up on a car
 
 It is worth a closer look, because it shows whether Glovebox understands this car:

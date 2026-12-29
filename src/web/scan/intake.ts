@@ -1,7 +1,9 @@
 import { openCopy, isZip } from '../../core/copy.ts';
 import { dayOf } from '../../core/days.ts';
+import { files as unpacker } from '../../core/files.ts';
 import { readName } from '../../core/name.ts';
 import { carNow, type CarNow } from '../../core/now.ts';
+import { papers as part } from '../../core/papers.ts';
 import { fileAnswered, fileSettled, type Filing, type Waiting } from '../../core/papers/file-paper.ts';
 import type { Answers } from '../../core/papers/filing.ts';
 import { aboutFor, carsOf, mattersIn, type Matter } from '../../core/papers/matters.ts';
@@ -415,8 +417,8 @@ export class Intake {
     /** A copy or a ZIP file can hold more than there is room for. */
     const orFull = (isTaken: Promise<boolean>) =>
       isTaken.catch((error: unknown) => {
-        if (!(error instanceof CantOpen)) console.error(error);
-        stick(error instanceof CantOpen ? { is: 'shut', why: error.why } : { is: 'full' });
+        if (!(error instanceof CantOpen || error instanceof CantRead)) console.error(error);
+        stick(error instanceof CantOpen ? { is: 'shut', why: error.why } : error instanceof CantRead ? { is: 'reader' } : { is: 'full' });
         return true;
       });
     const file = await this.#inbox.file(name);
@@ -477,6 +479,8 @@ export class Intake {
   }
 
   async #addCopy(file: File, name: string): Promise<boolean> {
+    // Without it nobody can tell whether the file is a copy, so it has to wait.
+    await unpacker.load().catch((error: unknown) => Promise.reject(new CantRead('loading', error)));
     const copy = await openCopy(new Uint8Array(await file.arrayBuffer())).catch(() => null);
     if (!copy) return false;
     await addCopy({ shelf: this.#shelf, say: this.#say }, copy);
@@ -689,8 +693,26 @@ export class Intake {
     this.#timer = setTimeout(() => void this.#round(async () => {}, false, this.#sayAlso), CALM);
   }
 
+  /** Without any paper there is nothing to look over, and what understands papers doesn't have to load. */
+  async #isIdle(): Promise<boolean> {
+    if (this.#state.stuck.length > 0 || this.#shelf.state().records?.some(({ kind }) => kind === 'paper')) return false;
+    const all = await this.#inbox.list();
+    if (all.length === 0) this.#forgetGone(all);
+    return all.length === 0;
+  }
+
   /** Everything that one action or one batch of files brings about. It gets one message and one Undo. */
   async #round(action: (round: Round) => Promise<void>, isLong = false, say = this.#say): Promise<void> {
+    if (await this.#isIdle()) {
+      if (isLong) this.#isFirst = false;
+      return;
+    }
+    try {
+      await part.load();
+    } catch (error) {
+      console.error(error);
+      return say('Glovebox couldn’t load the part that reads papers. Check your connection and try again.');
+    }
     const round: Round = { news: [], steps: [], bought: 0, isStart: this.#log().cars.length === 0, waited: new Set(this.#state.stuck.map(({ id }) => id)) };
     // Reading takes a while, and nobody should have to wait for it with an answer. Such an action takes its turns itself.
     if (isLong) await action(round);

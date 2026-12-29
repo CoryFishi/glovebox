@@ -5,7 +5,7 @@ import { CarError, type Link } from '../src/core/elm.ts';
 import { toHex } from '../src/core/frames.ts';
 import { isReadOnly } from '../src/core/guard.ts';
 import { pretendLink, type PretendCar } from '../src/core/pretend.ts';
-import { checkUpSchema, type CheckUp } from '../src/core/records.ts';
+import { parseRecord, type CheckUp } from '../src/core/records.ts';
 import { someCar, tamper } from './help.ts';
 
 const check = (link: Link, signal?: AbortSignal) => runCheckUp(link, { car: 'my-car', pretend: true, watch: 0, ...(signal && { signal }) });
@@ -128,7 +128,7 @@ test('a check-up only sends questions, and its record is valid', async () => {
     const sent = checkUp.log.filter((line) => line.startsWith('> ')).map((line) => line.slice(2));
     assert.ok(sent.length > 20);
     assert.deepEqual(sent.filter((command) => !isReadOnly(command)), []);
-    assert.deepEqual(checkUpSchema.parse(JSON.parse(JSON.stringify(checkUp))), checkUp);
+    assert.deepEqual(parseRecord(JSON.parse(JSON.stringify(checkUp))), checkUp);
   }
 });
 
@@ -190,6 +190,15 @@ test('cancelling closes the connection', async () => {
   });
   assert.equal((await trouble(check(link, stop.signal))).trouble, 'cancelled');
   assert.equal(closed, true);
+});
+
+test('nothing is sent once it was cancelled', async () => {
+  const sent: string[] = [];
+  let closed = false;
+  const pretend = pretendLink(someCar());
+  const link = { ...pretend, write: async (text: string) => (sent.push(text), pretend.write(text)), close: async () => ((closed = true), pretend.close()) };
+  assert.equal((await trouble(check(link, AbortSignal.abort()))).trouble, 'cancelled');
+  assert.deepEqual([sent, closed], [[], true]);
 });
 
 test('an adapter that never replies', async () => {

@@ -29,7 +29,7 @@
   min-height: 100svh;
 }
 
-/* In the desktop app it is the window's title bar too: it can be dragged, and Windows puts its three buttons to the right of it. */
+/* In the desktop app it is the window's title bar too: it can be dragged, and has the three buttons of a window on the right. */
 .bar {
   position: fixed;
   z-index: 3;
@@ -39,14 +39,46 @@
   flex-wrap: wrap;
   align-items: center;
   column-gap: 1.25rem;
-  width: env(titlebar-area-width, 100%);
+  width: 100%;
   padding: 0 1rem;
   background: linear-gradient(to bottom, var(--bay) 55%, transparent);
   app-region: drag;
 }
 
-.bar :is(a, .pretend) {
+.bar :is(a, .pretend, .window-buttons) {
   app-region: no-drag;
+}
+
+.bar:has(.window-buttons) {
+  padding-right: calc(3 * 2.875rem + 1rem);
+}
+
+.window-buttons {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+}
+
+.window-buttons button {
+  display: grid;
+  place-items: center;
+  width: 2.875rem;
+  height: 3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+.window-buttons button:hover {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+/* The one red thing: Windows does it like this in every window. */
+.window-buttons button:last-child:hover {
+  background: #c42b1c;
+  color: #fff;
 }
 
 .bar a {

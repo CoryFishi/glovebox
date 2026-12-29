@@ -1,7 +1,8 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { plateAmong, titleOf } from '../core/name.ts';
 import type { CarNow } from '../core/now.ts';
 import type { CarRecord } from '../core/records.ts';
+import { desktop, type Desktop } from './desktop.ts';
 import { Flag } from './parts.tsx';
 import { link, type Route } from './route.ts';
 
@@ -80,6 +81,30 @@ export function Bar({ route, cars, shown, waiting, bar }: Props) {
           <a href={link({ demo: false, page: 'car' })}>Use your own car</a>
         </aside>
       )}
+      {desktop && <WindowButtons window={desktop.window} />}
     </header>
+  );
+}
+
+/** As Windows draws them. */
+function WindowButtons({ window: { minimize, maximize, close, isMaximized, onResize } }: { window: Desktop['window'] }) {
+  const [isLarge, setLarge] = useState(false);
+  useEffect(() => {
+    void isMaximized().then(setLarge);
+    return onResize(setLarge);
+  }, []);
+  const button = (label: string, press: () => void, shape: string) => (
+    <button type="button" aria-label={label} title={label} onClick={press}>
+      <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
+        <path d={shape} fill="none" stroke="currentColor" />
+      </svg>
+    </button>
+  );
+  return (
+    <div className="window-buttons">
+      {button('Minimize', minimize, 'M0 5.5h10')}
+      {isLarge ? button('Restore', maximize, 'M.5 2.5h7v7h-7zM2.5 2.5v-2h7v7h-2') : button('Maximize', maximize, 'M.5.5h9v9h-9z')}
+      {button('Close', close, 'M0 0l10 10M10 0L0 10')}
+    </div>
   );
 }

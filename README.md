@@ -41,7 +41,7 @@ A check-up reads the trouble codes, the warning light, the car's self-tests and 
 
 ## Install the Windows app
 
-Download the installer from the [latest release](https://github.com/CoryFishi/glovebox/releases/latest) and open it. It isn't signed, so Windows may warn you: press "More info", then "Run anyway". It needs no administrator rights.
+Download the installer from the [latest release](https://github.com/CoryFishi/glovebox/releases/latest) and open it. It isn't signed, so Windows may warn you: press "More info", then "Run anyway". It needs no administrator rights. The app shows its page with Microsoft's WebView2, which comes with Windows 11 and most of Windows 10. If it is missing, the installer gets it from Microsoft.
 
 The app doesn't update itself. To get a newer version, run its installer over the old one. What you logged stays, even if you remove the app.
 
@@ -49,11 +49,11 @@ The app doesn't update itself. To get a newer version, run its installer over th
 
 - **From the app:** if Claude Code is on the computer, press "Ask Claude" on a car's page. Claude Code opens with a question typed in, and it can look into the log, the care plan and the check-ups. It can also log what you tell it, such as "new spark plugs today, $64", go through the receipts that Glovebox couldn't file, and compare prices for the parts on your shopping list.
 - **In any chat:** press "Copy for Claude" on a car's page and paste it.
-- **In Claude Desktop, or from anywhere in Claude Code:** open "Your data" and follow the steps under "Talk to Claude about your cars". From Chrome or Edge on a computer this works with Claude Code. Choose a folder there first.
+- **In Claude Desktop, or from anywhere in Claude Code:** open "Your data" and follow the steps under "Talk to Claude about your cars". From Chrome or Edge on a computer this works with Claude Code. Choose a folder there first, then download the connector for Windows, Mac or Linux. It is a single small program. It isn't signed, so a Mac may block it until you allow it in its settings under "Privacy & Security".
 
 ## What it doesn't do
 
-- **It changes nothing in the car.** Glovebox can only send what is on [a short list of questions](src/core/guard.ts). Clearing codes or starting tests isn't on it.
+- **It changes nothing in the car.** Glovebox can only send what is on [a short list of questions](crates/core/src/guard.rs). Clearing codes or starting tests isn't on it.
 - **It doesn't see everything.** Airbags, brakes, steering and body have their own codes, and Glovebox can't read those. "No codes" says nothing about them.
 - **It doesn't know your car, only its kind.** The car in the picture is a typical one, so a part may sit elsewhere in yours. A code only says where the car noticed something, not what to replace.
 - **It can misread a receipt.** It was made with pretend receipts, and nobody has tried it with a pile of real ones yet. It reads print, not handwriting. What it isn't sure of, it leaves out and says so.
@@ -72,25 +72,32 @@ Everything you log stays on your device: the app keeps it as files in a folder, 
 ## Help out
 
 - **Have you tried it on your car?** [Tell us how it went](https://github.com/CoryFishi/glovebox/issues/new?template=car.yml), even if it just worked.
-- **Do you have your car's manual?** Turn it into a care plan: copy a file in [`src/core/models`](src/core/models) and check each line against the manual.
+- **Do you have your car's manual?** Turn it into a care plan: copy a file in [`crates/core/src/models`](crates/core/src/models) and check each line against the manual.
 
-To work on the code you need Node.js 24.2 or newer, and Chrome for the tests:
+To work on the code you need [Rust](https://rustup.rs), Node.js 24.2 or newer, and Chrome for the tests. The app itself can only be built on Windows:
 
 ```sh
 npm install
 npm run app        # the desktop app
 npm run dev        # the same page in a browser
 npm test           # everything, including the finished page in Chrome and the app
-npm run build      # the finished page and the connector, in dist/
+cargo test --workspace --exclude glovebox  # the tests in Rust. On Windows, leave out the exclude
+npm run build      # the finished page, in dist/
+npm run mcp        # the connector for Claude
 npm run installer  # the Windows installer, in release/
 ```
 
 | Folder | What it does |
 | --- | --- |
-| `src/core` | Everything Glovebox knows: jobs, symptoms, care plans and suggestions. Also talks to the adapter and decodes the answers |
+| `crates/core` | Everything Glovebox knows: jobs, symptoms, care plans and suggestions. Also talks to the adapter, decodes the answers and understands receipts |
+| `crates/files` | The Glovebox folder: records, originals and the inbox |
+| `crates/connector` | The connector for Claude |
+| `crates/app` | The Windows app around the page: its window, Bluetooth and the files |
+| `crates/phone` | Takes photos from the owner's phone |
+| `crates/page` | The core as WebAssembly, for the page |
+| `src/core` | The way from the page into the core, with its types |
 | `src/web` | The page. The 3D car is in `src/web/stage` |
-| `desktop` | The app around the page: its window, the files and the list of adapters |
-| `src/mcp` | The connector for Claude |
+| `desktop` | Builds the app and its installer |
 | `tools/cars` | Makes the 3D cars in `public/cars` |
 | `tools/reading` | Makes the networks in `public/scan/ocr` that read photos |
 | `tools/papers` | Makes the pretend receipts that the reader is measured with |

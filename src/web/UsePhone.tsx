@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { more } from '../core/more.ts';
 import { qrCode } from '../core/qr.ts';
 import type { Desktop } from './desktop.ts';
+import { useLoaded } from './loaded.ts';
 import './use-phone.css';
 
 type Phone = Desktop['phone'];
@@ -109,6 +111,7 @@ function Code({ phone, isBlocked, onAgain }: { phone: Phone; isBlocked: boolean;
 
 /** Dark on white in dark mode too, because phones read nothing else reliably. */
 function Squares({ address }: { address: string }) {
+  if (!useLoaded(more)) return null;
   const { size, path } = qrCode(address);
   return (
     <svg className="phone-code" viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges" role="img" aria-label="Code for your phone’s camera">

@@ -8,37 +8,19 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { after, before, describe, test, type TestContext } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { pathToFileURL } from 'node:url';
 import { chromium, type Browser, type FileChooser, type Page } from 'playwright-core';
 import { encode } from 'uqr';
-import { build } from 'vite';
-import { RecordFolder } from '../desktop/folder.ts';
-import { Inbox } from '../desktop/inbox.ts';
-import { pickAddresses, waysOutIn } from '../desktop/phone-address.ts';
-import { readRules } from '../desktop/phone-firewall.ts';
-import type { PhoneNews } from '../desktop/phone-papers.ts';
-import type { Arrival, Door, DoorOptions } from '../desktop/phone.ts';
+import { openFolder } from './folder.ts';
+import { offerPhone, openDoor, pickAddresses, readRules, waysOutIn, type Arrival, type Door, type DoorOptions, type PhoneNews } from './phone-door.ts';
 import { qrCode } from '../src/core/qr.ts';
 import { PHONE } from './in-chrome.ts';
 
 /** What the owner's phone can do with the desktop app. Everything here only listens on 127.0.0.1, so Windows asks nobody. */
 
 let made = '';
-let openDoor: typeof import('../desktop/phone.ts').openDoor;
-let offerPhone: typeof import('../desktop/phone-inbox.ts').offerPhone;
 
 before(async () => {
   made = await mkdtemp(join(tmpdir(), 'glovebox-phone-'));
-  // As desktop/build.ts does it, because only Vite packs the page into the code.
-  await build({
-    configFile: false,
-    publicDir: false,
-    logLevel: 'error',
-    build: { ssr: true, target: 'node24', outDir: made, rolldownOptions: { input: ['desktop/phone.ts', 'desktop/phone-inbox.ts'], output: { entryFileNames: '[name].mjs' } } },
-    ssr: { noExternal: true },
-  });
-  ({ openDoor } = await import(pathToFileURL(join(made, 'phone.mjs')).href));
-  ({ offerPhone } = await import(pathToFileURL(join(made, 'phone-inbox.mjs')).href));
 });
 
 after(() => rm(made, { recursive: true, force: true }));
@@ -294,12 +276,13 @@ describe('the door for the phone', { concurrency: true, timeout: 60_000 }, () =>
 
   test('a phone that has gone doesn’t keep it from closing', async (context) => {
     const { door, taken } = await open(context);
-    const socket = await begin(door, MB);
+    // The socket can close before the answer from the other process reaches us.
+    const heard = rest(await begin(door, MB));
     const start = performance.now();
     await door.close();
     const took = performance.now() - start;
     assert.ok(took > 2500 && took < 9000, `${took} ms`);
-    assert.equal(await rest(socket), '');
+    assert.equal(await heard, '');
     assert.equal(taken.length, 0);
   });
 
@@ -331,14 +314,13 @@ describe('the door for the phone', { concurrency: true, timeout: 60_000 }, () =>
 });
 
 test('after 15 minutes without use it closes, even while a page is open', { timeout: 60_000 }, async (context) => {
-  context.mock.timers.enable({ apis: ['setTimeout'] });
-  const minutes = (count: number) => context.mock.timers.tick(count * 60_000);
   const { door, seen } = await open(context);
-  minutes(14);
+  const minutes = (count: number) => door.advance(count * 60_000);
+  await minutes(14);
   await send(door, photo());
-  minutes(14);
+  await minutes(14);
   assert.equal((await call(door.address)).status, 200);
-  minutes(14);
+  await minutes(14);
   const waiting = news(door, VISIT, (await news(door)).seen);
   // A connection on which nobody ever says anything.
   const { hostname, port } = new URL(door.address);
@@ -348,7 +330,7 @@ test('after 15 minutes without use it closes, even while a page is open', { time
   // Once this one has its answer, the door also has the one before.
   await news(door);
   assert.equal(seen.closed, 0);
-  minutes(1);
+  await minutes(1);
   assert.equal(seen.closed, 1);
   assert.equal((await waiting).isOver, true);
   await door.close();
@@ -360,13 +342,15 @@ test('after 15 minutes without use it closes, even while a page is open', { time
 /** A folder for the cars, its Inbox, and what the app does with the phone. */
 async function atHome(context: TestContext) {
   const bin: string[] = [];
-  const folder = await RecordFolder.open(await mkdtemp(join(made, 'data-')), () => {});
-  await folder.load();
-  const inbox = new Inbox(() => join(folder.path, 'Inbox'), () => {}, async (path) => void bin.push(basename(path)));
-  const phone = offerPhone(folder, { host: '127.0.0.1' });
+  const folder = await openFolder(await mkdtemp(join(made, 'data-')), () => {}, async (path) => {
+    await rm(path);
+    bin.push(basename(path));
+  });
   context.after(() => folder.close());
+  await folder.load();
+  const phone = offerPhone(folder, { host: '127.0.0.1' });
   context.after(() => phone.close());
-  return { folder, inbox, bin, phone };
+  return { folder, inbox: folder.inbox, bin, phone };
 }
 
 test('what a phone sends waits in the Inbox, and whoever sent it hears what became of it', { timeout: 60_000 }, async (context) => {

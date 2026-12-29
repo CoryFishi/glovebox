@@ -10,7 +10,7 @@ export function receiptsBy({ entries, papers }: Pick<CarNow, 'entries' | 'papers
   // A reminder only says what its receipt said.
   const main = entries.filter(({ kind }) => kind !== 'to-do');
   const uses = new Map<string, number>();
-  for (const id of main.flatMap(papersIn)) uses.set(id, (uses.get(id) ?? 0) + 1);
+  for (const id of main.flatMap((entry) => papersIn(entry))) uses.set(id, (uses.get(id) ?? 0) + 1);
   return new Map(
     main.flatMap((entry) => {
       const own = papersIn(entry).flatMap((id) => (uses.get(id) === 1 && there.get(id)) || []);

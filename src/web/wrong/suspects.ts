@@ -35,7 +35,8 @@ export function numbersText(numbers: readonly number[]): string {
  * at next. The stage draws numbers only into amber signs, so everywhere else they stand in front of the name.
  */
 export function suspectMarks(suspects: readonly Suspect[], amber: number | null): Mark[] {
-  return [...Map.groupBy(suspects, ({ place }) => place)].flatMap(([place, members]): Mark[] => {
+  return [...Map.groupBy(suspects, ({ place }) => place?.id).values()].flatMap((members): Mark[] => {
+    const place = members[0]?.place;
     if (!place) return [];
     const numbers = members.map(({ number }) => number);
     const isNext = amber !== null && numbers.includes(amber);

@@ -4,6 +4,7 @@ import './pages.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
+import { desktop } from './desktop.ts';
 import { markScrolling } from './scrolling.ts';
 
 markScrolling();
@@ -14,7 +15,7 @@ createRoot(document.getElementById('root')!).render(
 );
 
 // The desktop app has its files at hand and needs no copy of them.
-if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+if (import.meta.env.PROD && !desktop && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
   void navigator.serviceWorker.register('sw.js');
   navigator.serviceWorker.addEventListener('controllerchange', keepCars, { once: true });
 }

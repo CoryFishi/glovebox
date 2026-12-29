@@ -1,0 +1,20 @@
+[package]
+name = "glovebox-files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The Glovebox folder: how records, papers and the inbox are kept as files."
+publish = false
+
+[dependencies]
+glovebox-core = { path = "../core" }
+indexmap = "2"
+notify = "8"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+sha2 = "0.10"
+tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }

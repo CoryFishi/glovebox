@@ -2,10 +2,15 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { buildParts } from './tools/core/build.ts';
+import { licensesOf } from './tools/licenses.ts';
 
 const here = (path: string) => new URL(path, import.meta.url);
 const textIn = (file: string) => readFileSync(here(file), 'utf8').trim();
 const filesIn = (folder: string) => readdirSync(here(folder)).sort().map((name) => ({ name, content: readFileSync(here(`${folder}/${name}`)) }));
+
+/** Builds the core out of Rust before the page. */
+const core: Plugin = { name: 'core', buildStart: buildParts };
 
 /** Tells one version of these files from the next. */
 function versionOf(files: { name: string; content?: Uint8Array }[]): string {
@@ -62,8 +67,14 @@ const offline: Plugin = {
   enforce: 'post',
   generateBundle(_, bundle) {
     const built = Object.keys(bundle).sort();
-    const files = ['icon.svg', ...built.filter((file) => file.startsWith('assets/'))];
-    const named = [...built.filter((file) => /^scan\/(?!pdf\/|heic\/)/.test(file)), ...filesIn('public/scan/ocr').map(({ name }) => `scan/ocr/${name}`)];
+    // The page can't start without what its own files import, even if that lies with what reads papers.
+    const own = new Set(built.filter((file) => file.startsWith('assets/')));
+    for (const file of own) {
+      const chunk = bundle[file];
+      if (chunk?.type === 'chunk') for (const other of chunk.imports) own.add(other);
+    }
+    const files = ['icon.svg', ...own];
+    const named = [...built.filter((file) => !own.has(file) && /^scan\/(?!pdf\/|heic\/)/.test(file)), ...filesIn('public/scan/ocr').map(({ name }) => `scan/ocr/${name}`)];
     const unnamed = filesIn('public/scan/pretend');
     // The first folder that fits counts.
     const kept = {
@@ -101,7 +112,7 @@ const CREDITS: [what: string, license: string, file: string][] = [
 ];
 
 /** Vite lists the licenses of the code that comes along. It misses other files, and the code that runs in workers. */
-const credits: Plugin = {
+const credits = (isApp: boolean): Plugin => ({
   name: 'credits',
   apply: 'build',
   generateBundle: {
@@ -109,10 +120,10 @@ const credits: Plugin = {
     handler(_, bundle) {
       const list = bundle['licenses.txt'];
       if (list?.type !== 'asset') return this.error('Vite made no licenses.txt to add to');
-      list.source += [...CREDITS.map(([what, license, file]) => `\n## ${what} (${license})\n\n${textIn(file)}\n`), `\n${textIn('tools/reading/LICENSES.txt')}\n`].join('');
+      list.source += [...CREDITS.map(([what, license, file]) => `\n## ${what} (${license})\n\n${textIn(file)}\n`), `\n${textIn('tools/reading/LICENSES.txt')}\n`, licensesOf('glovebox-page', 'wasm32-unknown-unknown'), isApp ? licensesOf('glovebox', 'x86_64-pc-windows-msvc') : ''].join('');
     },
   },
-};
+});
 
 /** Keeps the promise that nothing leaves the browser: the page can't connect to anything but its own files. */
 const POLICY = [
@@ -133,10 +144,22 @@ const sealed: Plugin = {
 
 const inFolder = (reads: boolean, end: string) => `${reads ? 'scan' : 'assets'}/[name]-[hash]${end}`;
 
-export default defineConfig({
+/** Nothing shows without the core, so it comes together with the code and not after it. */
+const early: Plugin = {
+  name: 'early',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (_, { bundle = {} }) =>
+      Object.keys(bundle).filter((file) => /^assets\/core-.*\.wasm$/.test(file)).map((file) => ({ tag: 'link', attrs: { rel: 'preload', as: 'fetch', type: 'application/wasm', crossorigin: true, href: `./${file}` }, injectTo: 'head' as const })),
+  },
+};
+
+export default defineConfig(({ mode }) => ({
   // Relative, so the page works in any folder of any server.
   base: './',
-  plugins: [react(), pdfFiles, heicFiles, offline, credits, sealed],
+  // The desktop app has its files at hand, and says itself what the page may do.
+  plugins: [core, early, react(), pdfFiles, heicFiles, credits(mode === 'app'), ...(mode === 'app' ? [] : [offline, sealed])],
   // They find their own files next to them, and packed into one they would not.
   optimizeDeps: { exclude: ['onnxruntime-web', 'pdfjs-dist'] },
   build: {
@@ -161,4 +184,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

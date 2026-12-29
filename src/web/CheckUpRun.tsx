@@ -3,6 +3,7 @@ import { runCheckUp, type Stage } from '../core/checkup.ts';
 import { demoLink } from '../core/demo.ts';
 import { CarError, type Link, type Trouble } from '../core/elm.ts';
 import type { Looks } from '../core/looks.ts';
+import { more } from '../core/more.ts';
 import { theCar, titleOf } from '../core/name.ts';
 import type { CarNow } from '../core/now.ts';
 import type { Part } from '../core/parts.ts';
@@ -10,8 +11,8 @@ import { placesOf } from '../core/places.ts';
 import { READINGS } from '../core/readings.ts';
 import { changed, ownerOf, recordId, type CarRecord, type CheckUp } from '../core/records.ts';
 import { scroller, topOfWords } from './Bay.tsx';
-import { chooseAdapter, connect, hasBluetooth } from './bluetooth.ts';
-import { desktop } from './desktop.ts';
+import { chooseAdapter, connect, hasBluetooth, type Adapter } from './bluetooth.ts';
+import { desktop, type Device } from './desktop.ts';
 import { NEW_ISSUE } from './links.ts';
 import { Check, CopyButton, type Say } from './parts.tsx';
 import { goInstead } from './route.ts';
@@ -57,7 +58,7 @@ interface Props {
 export function CheckUpRun({ now: { car, looks }, cars, demo, shelf, say, onDone }: Props) {
   const [phase, setPhase] = useState<Phase>({ is: 'ready' });
   const [asked, setAsked] = useState<Asked | null>(null);
-  const adapter = useRef<BluetoothDevice | null>(null);
+  const adapter = useRef<Adapter | null>(null);
   const abort = useRef<AbortController | null>(null);
   const search = useRef<Promise<unknown>>(Promise.resolve());
   const stop = () => {
@@ -85,13 +86,17 @@ export function CheckUpRun({ now: { car, looks }, cars, demo, shelf, say, onDone
     let lock: WakeLockSentinel | undefined;
     try {
       let link: Link;
-      if (demo) link = demoLink(car.id);
-      else {
+      if (demo) {
+        await more.load();
+        if (signal.aborted) return;
+        link = demoLink(car.id);
+      } else {
         if (which !== 'same adapter' || !adapter.current) {
           const everything = which === 'choose from everything';
           if (desktop) setPhase({ is: 'choosing', everything });
           // One search at a time. The one before has been stopped, but takes a moment to end.
           await search.current;
+          if (signal.aborted) return;
           const searching = chooseAdapter(everything);
           search.current = searching.catch(() => {});
           const chosen = await searching;
@@ -100,6 +105,9 @@ export function CheckUpRun({ now: { car, looks }, cars, demo, shelf, say, onDone
           adapter.current = chosen;
         }
         setPhase({ is: 'running', stage: 'adapter' });
+        // Before the connection, which would stay open if this didn't come.
+        await more.load();
+        if (signal.aborted) return;
         lock = await navigator.wakeLock?.request('screen').catch(() => undefined);
         link = await connect(adapter.current, signal);
       }
@@ -142,6 +150,10 @@ export function CheckUpRun({ now: { car, looks }, cars, demo, shelf, say, onDone
       <Adapters
         title={top}
         everything={phase.everything}
+        onCancel={() => {
+          stop();
+          setPhase({ is: 'ready' });
+        }}
         onEverything={() => {
           stop();
           void start('choose from everything');
@@ -350,8 +362,8 @@ function Running({ title, car, stage, asked, onCancel }: { title: Title; car: Ca
 }
 
 /** The desktop app has no list of its own for Bluetooth devices, so this is it. */
-function Adapters({ title, everything, onEverything }: { title: Title; everything: boolean; onEverything: () => void }) {
-  const [devices, setDevices] = useState<{ id: string; name: string }[]>([]);
+function Adapters({ title, everything, onEverything, onCancel }: { title: Title; everything: boolean; onEverything: () => void; onCancel: () => void }) {
+  const [devices, setDevices] = useState<Device[]>([]);
   useEffect(() => desktop?.bluetooth.onDevices(setDevices), []);
   return (
     <section className="page">
@@ -378,7 +390,7 @@ function Adapters({ title, everything, onEverything }: { title: Title; everythin
             It isn’t in the list
           </button>
         )}
-        <button type="button" className="button" onClick={() => desktop?.bluetooth.cancel()}>
+        <button type="button" className="button" onClick={onCancel}>
           Cancel
         </button>
       </div>

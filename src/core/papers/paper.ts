@@ -3,7 +3,6 @@ import type { JobId } from '../jobs.ts';
 import type { EntryKind, Filled, Money, Piece } from '../records.ts';
 
 /** What a paper says, before anybody compares it with the log. */
-
 /** One line of a paper, with its pieces from left to right. */
 export interface Row {
   page: number;
@@ -11,7 +10,6 @@ export interface Row {
   text: string;
   pieces: readonly Piece[];
 }
-
 /** Something that was read on a paper. */
 export interface Said<T> {
   value: T;
@@ -22,7 +20,6 @@ export interface Said<T> {
   /** What else it could be, the likeliest first. */
   or?: readonly T[];
 }
-
 /** What has to be known to read a paper. */
 export interface About {
   today: string;
@@ -35,15 +32,14 @@ export interface About {
   /** The shops from the log. One of them may stand here in worse print. */
   shops?: readonly string[];
 }
-
 /** What a receipt, an invoice or a work order says. */
 export interface Visit {
   /** Which pages it is on, counted from 0. */
   pages: readonly number[];
   /**
-   * `work`: something was done to the car. `parts`: something was bought, and nobody knows if it is in the car yet.
-   * `fuel`: a fill-up. `estimate`: an offer, so nothing was done. `other`: about something else, or it couldn't be read.
-   */
+  * `work`: something was done to the car. `parts`: something was bought, and nobody knows if it is in the car yet.
+  * `fuel`: a fill-up. `estimate`: an offer, so nothing was done. `other`: about something else, or it couldn't be read.
+  */
   is: 'work' | 'parts' | 'fuel' | 'estimate' | 'other';
   /** The day of the work, as '2026-12-27'. */
   on?: Said<string>;
@@ -58,19 +54,26 @@ export interface Visit {
   /** Brands, numbers and amounts: 'Mobil 1 0W-20, 5 qt'. */
   parts: readonly Said<string>[];
   /** What the shop wants to do next or found to be worn. It wasn't done. */
-  advice: readonly { text: string; job?: JobId; from: readonly Piece[] }[];
+  advice: readonly {
+    text: string;
+    job?: JobId;
+    from: readonly Piece[];
+  }[];
   /** What the bought parts are for, or what the estimate offers. Nobody knows yet if it was done, so it isn't in `jobs`. */
   meant?: readonly JobId[];
   /** The last four characters of the VIN. */
   vinEnd?: Said<string>;
-  car?: { year?: string; make?: string; model?: string; from: readonly Piece[] };
+  car?: {
+    year?: string;
+    make?: string;
+    model?: string;
+    from: readonly Piece[];
+  };
   /** The number of the invoice, to know another photo of it. */
   number?: Said<string>;
   liters?: Said<number>;
 }
-
 export type ListedKind = Extract<EntryKind, 'work' | 'fuel' | 'mileage' | 'note' | 'to-do' | 'noticed'>;
-
 /** An entry as a history or a spreadsheet has it. */
 export type Listed = {
   [K in ListedKind]: {
@@ -85,7 +88,6 @@ export type Listed = {
     written?: Written;
   };
 }[ListedKind];
-
 /** A line as it stands in the file, so that its owner finds it there. Only the rows of a spreadsheet have numbers. */
 export interface Written {
   text: string;
@@ -93,7 +95,6 @@ export interface Written {
   /** Which one, if the file has several. */
   sheet?: string;
 }
-
 /** What a file says that is about many days. */
 export interface Listing {
   /** The app or the service that wrote it, if it gives itself away: 'Fuelio'. */

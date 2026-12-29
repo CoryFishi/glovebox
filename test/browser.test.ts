@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { only } from '../src/core/records.ts';
 import { someCar } from './help.ts';
+import { connector } from './mcp-client.ts';
 import { addCar, carIs, checkUp, CIVIC, comeBack, files, follow, give, goTo, hasFocus, heading, inChrome, lean, openCar, openTab, PHONE, plugIn, press, saved, says, sayWhich, SCREENS, SLOW, tabTo, TORRENT } from './in-chrome.ts';
 
 /** Its address and its folder. */
@@ -255,8 +256,7 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
   });
 
   scenario('look back at an older check-up', async (visit) => {
-    const page = await visit();
-    await page.clock.setSystemTime('2026-11-12T12:00:00');
+    const page = await visit({ at: '2026-11-12T12:00:00' });
     await addCar(page, TORRENT);
     await checkUp(page);
     await carIs(page, TORRENT, '1 thing needs a look');
@@ -394,8 +394,11 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
     await follow(page, 'Your data');
     await press(page, 'Choose a folder');
     await page.getByText('Everything is saved to the folder “Cars” too.').waitFor();
-    await press(page, 'Save the connector');
-    await says(page, 'Saved glovebox-mcp.mjs to the folder.');
+    for (const [system, file] of [['Mac', 'mac'], ['Linux', 'linux'], ['Windows', 'windows.exe']] as const) {
+      await press(page, system);
+      assert.match((await page.getByRole('link', { name: 'Download the connector' }).getAttribute('href')) ?? '', new RegExp(`/glovebox/releases/latest/download/glovebox-mcp-${file}$`));
+      await page.getByText(`"--" "$PWD/glovebox-mcp-${file}"`).waitFor({ state: 'attached' });
+    }
 
     const disk = await mkdtemp(join(tmpdir(), 'glovebox-folder-'));
     cleanUp(() => rm(disk, { recursive: true, force: true }));
@@ -404,9 +407,12 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
       await mkdir(dirname(join(disk, path)), { recursive: true });
       await writeFile(join(disk, path), text);
     }
+    // Next to the cars, it finds them without being told.
+    const program = join(disk, 'glovebox-mcp.exe');
+    await copyFile(connector(), program);
     const claude = new Client({ name: 'glovebox-test', version: '1.0.0' });
     cleanUp(() => claude.close());
-    await claude.connect(new StdioClientTransport({ command: process.execPath, args: [join(disk, 'glovebox-mcp.mjs')] }));
+    await claude.connect(new StdioClientTransport({ command: program, args: [] }));
     assert.match(JSON.stringify(await claude.callTool({ name: 'list_cars' })), /2008 Pontiac Torrent: 1 check-up, latest .*: 1 stored code, warning light on/);
     await claude.callTool({ name: 'add_note', arguments: { car: 'torrent', text: 'Check the intake hose first.' } });
 
@@ -609,6 +615,36 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
     },
     /status of 404/,
   );
+
+  scenario('whatever part of the page can’t be loaded, it says so and goes on once it can', async (visit) => {
+    const page = await visit({ serviceWorkers: 'block' });
+    const reload = async (hash: string, part: string) => {
+      await page.route(`**/${part}-*.wasm`, (route) => route.abort());
+      await goTo(page, hash);
+      await page.reload();
+    };
+    await reload('#/', 'core');
+    await page.getByRole('alert').getByText('Glovebox couldn’t load. Check your connection. It keeps trying by itself.').waitFor();
+    await page.unroute('**/core-*.wasm');
+    await press(page, 'Try again');
+    await heading(page, 'Know what your car needs next');
+
+    await reload('#/demo', 'more');
+    await says(page, 'Glovebox couldn’t load everything. Check your connection. It keeps trying by itself.');
+    await page.unroute('**/more-*.wasm');
+    await carIs(page, 'Your cars', '1 of 2 needs a look');
+
+    await goTo(page, '#/');
+    await addCar(page, TORRENT);
+    const copy = JSON.stringify({ glovebox: 1, records: await saved(page) });
+    await reload('#/papers', 'files');
+    await page.locator('input[type=file]').first().setInputFiles({ name: 'glovebox.json', mimeType: 'application/json', buffer: Buffer.from(copy) });
+    await page.locator('.ask').getByRole('heading', { name: 'Glovebox couldn’t load the part that reads' }).waitFor();
+    await page.unroute('**/files-*.wasm');
+    await press(page, 'Try again');
+    await says(page, 'Everything in this file is already here.');
+    assert.deepEqual((await saved(page)).map(({ kind }) => kind), ['car']);
+  }, /ERR_FAILED|Failed to fetch/);
 
   scenario('opens without reception', async (visit) => {
     const own = await serve();

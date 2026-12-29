@@ -3,9 +3,11 @@ import { demoRecords } from '../core/demo.ts';
 import type { Units } from '../core/format.ts';
 import { dayOf } from '../core/days.ts';
 import type { Looks } from '../core/looks.ts';
+import { more } from '../core/more.ts';
 import { plateAmong, titleOf } from '../core/name.ts';
 import { asksOn, carNow } from '../core/now.ts';
-import { carsIn } from '../core/records.ts';
+import { papers } from '../core/papers.ts';
+import { carsIn, type GloveboxRecord } from '../core/records.ts';
 import { at } from './actions.ts';
 import { AddCar } from './AddCar.tsx';
 import { Bar } from './Bar.tsx';
@@ -18,6 +20,7 @@ import { DesktopShelf } from './desktop-shelf.ts';
 import { desktop } from './desktop.ts';
 import { Garage } from './Garage.tsx';
 import { NEW_ISSUE, SOURCE } from './links.ts';
+import { useLoaded } from './loaded.ts';
 import { EditEntry } from './log/EditEntry.tsx';
 import { NewEntry } from './log/NewEntry.tsx';
 import { DropArea } from './papers/DropArea.tsx';
@@ -40,6 +43,15 @@ const demoShelf = new Shelf();
 const ownIntake = new Intake({ shelf: ownShelf, inbox: desktop ? inboxOfApp(desktop) : inboxOfBrowser() });
 const demoIntake = new Intake({ shelf: demoShelf, inbox: new InboxInMemory(), demo: true });
 
+/** The records, once everything has loaded that can read them. Until then those from before, so that nobody loses a form. */
+function useReadable(shelf: Shelf, records: GloveboxRecord[] | null, onMissing: () => void): GloveboxRecord[] | null {
+  const hasPapers = records?.some(({ kind }) => kind === 'paper') ?? false;
+  const isLoaded = useLoaded(papers, hasPapers, onMissing);
+  const last = useRef<{ shelf: Shelf; records: GloveboxRecord[] | null }>({ shelf, records: null });
+  if (isLoaded || !hasPapers) last.current = { shelf, records };
+  return last.current.shelf === shelf ? last.current.records : null;
+}
+
 /** The car being added or changed, as it stands in the bay while its owner is still typing. */
 const DRAFT = 'draft';
 
@@ -47,10 +59,13 @@ export function App() {
   const route = useRoute();
   const { demo, page } = route;
   const shelf = demo ? demoShelf : ownShelf;
-  const { records, forgetful, folder } = useSyncExternalStore(shelf.subscribe, shelf.state);
+  const { records: all, forgetful, folder } = useSyncExternalStore(shelf.subscribe, shelf.state);
   const [units, setUnits] = useState(recallUnits);
   const [message, setMessage] = useState<(Message & { at: number }) | null>(null);
   const say = useCallback<Say>((text, undo, see, isAsked) => setMessage(text ? { text, undo, see, isAsked, at: performance.now() } : null), []);
+  const sayMissing = useCallback(() => say('Glovebox couldn’t load everything. Check your connection. It keeps trying by itself.'), [say]);
+  const records = useReadable(shelf, all, sayMissing);
+  const hasExample = useLoaded(more, demo, sayMissing);
   /** Adds to what was just said, and one Undo takes back both. */
   const sayAlso = useCallback<Say>((text, undo, see, isAsked) => {
     setMessage((last) => ({
@@ -99,8 +114,8 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (demo && !demoShelf.state().records) void demoRecords().then((made) => demoShelf.save(...made));
-  }, [demo]);
+    if (demo && hasExample && !demoShelf.state().records) void demoRecords().then((made) => demoShelf.save(...made));
+  }, [demo, hasExample]);
 
   const intake = demo ? demoIntake : ownIntake;
   const { stuck } = useSyncExternalStore(intake.subscribe, intake.state);
