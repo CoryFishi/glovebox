@@ -266,7 +266,9 @@ fn log_text(now: &Found, args: &Args) -> Done<String> {
     let partly = !search.is_empty() && entries.is_empty();
     if partly {
         let some = with_some(search, &in_time, words);
-        entries = in_time.into_iter().filter(|e| some.contains(e)).collect();
+        // Keep the log's date order without scanning the ranked matches again for each entry.
+        let matches: std::collections::HashSet<_> = some.iter().map(Entry::id).collect();
+        entries = in_time.into_iter().filter(|e| matches.contains(e.id())).collect();
     }
     let n = entries.len();
     if n == 0 {

@@ -9,7 +9,7 @@ use glovebox_core::{
 use glovebox_files::{
     Done,
     papers::{NewFile, aside_of, create_paper, move_file, place_of, remove_file},
-    records::{change_record, create_record, remove_record, replace_record},
+    records::{FieldOrder, change_record, create_in_order, remove_record, replace_in_order, replace_record},
 };
 use serde_json::{Value, json};
 use std::path::Path;
@@ -25,6 +25,8 @@ pub struct Step {
     pub before: Option<Record>,
     pub after: Option<Record>,
     pub file: Option<Moved>,
+    /// The field order to restore when undoing a deletion.
+    removed_order: FieldOrder,
 }
 /// Without from, it was copied from somewhere else on the computer.
 pub struct Moved {
@@ -41,8 +43,10 @@ impl Pen<'_> {
             filled["by"] = "claude".into();
         }
         without_vins(&mut filled);
+        let mut order = FieldOrder::new(&["version", "kind", "id", "at", "car", "by"]);
+        order.append(&filled);
         let entry = from_filled(kind, filled).map_err(|_| INVALID)?;
-        let after = create_record(self.root, |at| new_entry_of(self.car, &entry, Some(at)))?;
+        let after = create_in_order(self.root, |at| new_entry_of(self.car, &entry, Some(at)), &order)?;
         self.steps.push(Step { after: Some(after.clone().into()), ..Step::default() });
         Ok(after)
     }
@@ -53,14 +57,14 @@ impl Pen<'_> {
         let after = changed_entry(entry, |_| one, None);
         let before = entry.clone().into();
         let record = after.clone().into();
-        replace_record(self.root, &before, &record)?;
-        self.steps.push(Step { before: Some(before), after: Some(record), file: None });
+        replace_in_order(self.root, &before, &record, &changes)?;
+        self.steps.push(Step { before: Some(before), after: Some(record), ..Step::default() });
         Ok(after)
     }
 
     pub fn paper(&mut self, one: &Same<Paper>, change: impl FnOnce(&mut Paper)) -> Done<Paper> {
         let after = change_record(self.root, &**one, change)?;
-        self.steps.push(Step { before: Some(one.clone().into()), after: Some(Record::Paper(after.clone().into())), file: None });
+        self.steps.push(Step { before: Some(one.clone().into()), after: Some(Record::Paper(after.clone().into())), ..Step::default() });
         Ok(after)
     }
 
@@ -68,8 +72,8 @@ impl Pen<'_> {
     pub fn remove(&mut self, record: Record) -> Done<()> {
         let from = if let Record::Paper(p) = &record { place_of(self.root, p)? } else { None };
         let file = if let Some(from) = from { Some(Moved { to: move_file(self.root, &from, &aside_of(&from))?, from: Some(from) }) } else { None };
-        with_file(self.root, file.as_ref(), || remove_record(self.root, &record))?;
-        self.steps.push(Step { before: Some(record), after: None, file });
+        let removed_order = with_file(self.root, file.as_ref(), || remove_record(self.root, &record))?;
+        self.steps.push(Step { before: Some(record), after: None, file, removed_order });
         Ok(())
     }
 
@@ -89,7 +93,7 @@ impl Pen<'_> {
         let after = create_paper(self.root, |at| new_entry(self.car, paper.clone(), Some(at)), &file.content)?;
         let (folder, name) = paper_path(&after.id, &after.type_);
         let to = format!("{folder}/{name}");
-        self.steps.push(Step { before: None, after: Some(Record::Paper(after.clone().into())), file: Some(Moved { from: None, to }) });
+        self.steps.push(Step { after: Some(Record::Paper(after.clone().into())), file: Some(Moved { from: None, to }), ..Step::default() });
         // Whoever finds it gone has to give up the paper again.
         if let Some(from) = &file.from {
             remove_file(self.root, from)?;
@@ -131,6 +135,7 @@ pub fn opposite(root: &Path, step: &Step) -> Done<Step> {
     } else {
         None
     };
+    let mut removed_order = FieldOrder::default();
     let restored = with_file(root, file.as_ref(), || match (&step.before, &step.after) {
         (Some(before), Some(after)) => {
             let restored = taken_back(after, before, after);
@@ -138,13 +143,13 @@ pub fn opposite(root: &Path, step: &Step) -> Done<Step> {
             Ok(Some(restored))
         }
         (None, Some(after)) => {
-            remove_record(root, after)?;
+            removed_order = remove_record(root, after)?;
             Ok(None)
         }
-        (Some(before), None) => create_record(root, |_| before.clone()).map(Some),
+        (Some(before), None) => create_in_order(root, |_| before.clone(), &step.removed_order).map(Some),
         (None, None) => Ok(None),
     })?;
-    Ok(Step { before: step.after.clone(), after: restored, file })
+    Ok(Step { before: step.after.clone(), after: restored, file, removed_order })
 }
 /// A file moves before its record is written. If that can't be done, the file goes back.
 fn with_file<T>(root: &Path, file: Option<&Moved>, write: impl FnOnce() -> Done<T>) -> Done<T> {

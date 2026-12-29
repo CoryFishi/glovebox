@@ -52,15 +52,103 @@ static TOOLS: LazyLock<Vec<Value>> = LazyLock::new(|| {
     .concat()
 });
 
+fn check_type(issues: &mut Vec<Value>, value: Option<&Value>, expected: &str, path: Value) {
+    let actual = inputs::kind(value);
+    if actual != if expected == "record" { "object" } else { expected } {
+        issues.push(
+            json!({"expected": expected, "code": "invalid_type", "path": path, "message": format!("Invalid input: expected {expected}, received {actual}")}),
+        );
+    }
+}
+
+fn capabilities(caps: &Value, issues: &mut Vec<Value>) {
+    // The SDK checks these in declaration order. A capability marker accepts any JS object, including an array.
+    let marker = |issues: &mut Vec<Value>, value: &Value, path: Value| {
+        if !value.is_object() && !value.is_array() {
+            issues.push(json!({"code":"custom", "path":path, "message":"Invalid input"}));
+        }
+    };
+    for (path, expected) in [
+        ("experimental", "record"),
+        ("sampling", "object"),
+        ("sampling.context", "marker"),
+        ("sampling.tools", "marker"),
+        ("elicitation", "object"),
+        ("elicitation", "record"),
+        ("elicitation.form", "object"),
+        ("elicitation.form", "record"),
+        ("elicitation.form.applyDefaults", "boolean"),
+        ("elicitation.url", "marker"),
+        ("roots", "object"),
+        ("roots.listChanged", "boolean"),
+        ("tasks", "object"),
+        ("tasks.list", "marker"),
+        ("tasks.cancel", "marker"),
+        ("tasks.requests", "object"),
+        ("tasks.requests.sampling", "object"),
+        ("tasks.requests.sampling.createMessage", "marker"),
+        ("tasks.requests.elicitation", "object"),
+        ("tasks.requests.elicitation.create", "marker"),
+        ("extensions", "record"),
+    ] {
+        let Some(v) = path.split('.').try_fold(caps, |one, field| one.get(field)) else { continue };
+        let names = ["params", "capabilities"].into_iter().chain(path.split('.')).collect::<Vec<_>>();
+        if expected == "marker" {
+            marker(issues, v, json!(names));
+        } else {
+            check_type(issues, Some(v), expected, json!(names));
+        }
+        if matches!(path, "experimental" | "extensions") {
+            for (name, item) in v.as_object().into_iter().flatten() {
+                marker(issues, item, json!(["params", "capabilities", path, name]));
+            }
+        }
+    }
+}
+
+fn client_info(info: &Value, issues: &mut Vec<Value>) {
+    if !info.is_object() {
+        return;
+    }
+    for name in ["name", "title", "icons", "version", "websiteUrl", "description"] {
+        if info.get(name).is_none() && !matches!(name, "name" | "version") {
+            continue;
+        }
+        if name != "icons" {
+            check_type(issues, info.get(name), "string", json!(["params", "clientInfo", name]));
+            continue;
+        }
+        check_type(issues, info.get(name), "array", json!(["params", "clientInfo", name]));
+        for (i, icon) in info[name].as_array().into_iter().flatten().enumerate() {
+            check_type(issues, Some(icon), "object", json!(["params", "clientInfo", name, i]));
+            if !icon.is_object() {
+                continue;
+            }
+            let path = |key: &str| json!(["params", "clientInfo", "icons", i, key]);
+            check_type(issues, icon.get("src"), "string", path("src"));
+            if let Some(mime) = icon.get("mimeType") {
+                check_type(issues, Some(mime), "string", path("mimeType"));
+            }
+            if let Some(sizes) = icon.get("sizes") {
+                check_type(issues, Some(sizes), "array", path("sizes"));
+                for (j, size) in sizes.as_array().into_iter().flatten().enumerate() {
+                    check_type(issues, Some(size), "string", json!(["params", "clientInfo", "icons", i, "sizes", j]));
+                }
+            }
+            if let Some(theme) = icon.get("theme")
+                && theme != "light"
+                && theme != "dark"
+            {
+                issues.push(json!({"code":"invalid_value", "values":["light","dark"], "path":path("theme"), "message":"Invalid option: expected one of \"light\"|\"dark\""}));
+            }
+        }
+    }
+}
+
 fn params(method: &str, p: Option<&Value>) -> Result<(), String> {
     let mut issues = vec![];
     let mut expect = |value: Option<&Value>, expected: &str, path: &[&str]| {
-        let actual = inputs::kind(value);
-        if actual != if expected == "record" { "object" } else { expected } {
-            issues.push(
-                json!({"expected": expected, "code": "invalid_type", "path": path, "message": format!("Invalid input: expected {expected}, received {actual}")}),
-            );
-        }
+        check_type(&mut issues, value, expected, json!(path));
     };
     if p.is_none() && matches!(method, "initialize" | "tools/call" | "prompts/get") {
         expect(p, "object", &["params"]);
@@ -69,23 +157,9 @@ fn params(method: &str, p: Option<&Value>) -> Result<(), String> {
             "initialize" => {
                 expect(p.get("protocolVersion"), "string", &["params", "protocolVersion"]);
                 expect(p.get("capabilities"), "object", &["params", "capabilities"]);
-                let caps = &p["capabilities"];
-                for name in ["experimental", "sampling", "elicitation", "roots", "tasks"] {
-                    if let Some(cap) = caps.get(name) {
-                        expect(Some(cap), if name == "experimental" { "record" } else { "object" }, &["params", "capabilities", name]);
-                    }
-                }
-                if let Some(flag) = caps["roots"].get("listChanged") {
-                    expect(Some(flag), "boolean", &["params", "capabilities", "roots", "listChanged"]);
-                }
-                expect(p.get("clientInfo"), "object", &["params", "clientInfo"]);
-                if let Some(c) = p["clientInfo"].as_object() {
-                    for name in ["name", "title", "icons", "version", "websiteUrl", "description"] {
-                        if c.contains_key(name) || matches!(name, "name" | "version") {
-                            expect(c.get(name), if name == "icons" { "array" } else { "string" }, &["params", "clientInfo", name]);
-                        }
-                    }
-                }
+                capabilities(&p["capabilities"], &mut issues);
+                check_type(&mut issues, p.get("clientInfo"), "object", json!(["params", "clientInfo"]));
+                client_info(&p["clientInfo"], &mut issues);
             }
             "tools/call" | "prompts/get" => {
                 if method == "tools/call"
@@ -119,30 +193,63 @@ fn params(method: &str, p: Option<&Value>) -> Result<(), String> {
 fn failed(text: String) -> Value {
     json!({"content": [{"type": "text", "text": text}], "isError": true})
 }
-fn reply(id: &Value, result: Value) -> Value {
-    json!({"jsonrpc": "2.0", "id": id, "result": result})
+fn unavailable(kind: &str, name: &str) -> String {
+    // The SDK keeps tools and prompts on ordinary JavaScript objects. Inherited names have no enabled flag.
+    let reason = match name {
+        "constructor"
+        | "toString"
+        | "valueOf"
+        | "toLocaleString"
+        | "hasOwnProperty"
+        | "isPrototypeOf"
+        | "propertyIsEnumerable"
+        | "__proto__"
+        | "__defineGetter__"
+        | "__defineSetter__"
+        | "__lookupGetter__"
+        | "__lookupSetter__" => "disabled",
+        _ => "not found",
+    };
+    format!("MCP error -32602: {kind} {name} {reason}")
 }
-fn valid_id(id: &Value) -> bool {
-    id.is_string() || id.as_f64().is_some_and(|n| n.fract() == 0. && n.abs() <= 9007199254740991.)
+fn reply(id: &Value, result: Value) -> Value {
+    json!({"result": result, "jsonrpc": "2.0", "id": id})
+}
+fn request_id(id: &Value) -> Option<Value> {
+    if id.is_string() {
+        return Some(id.clone());
+    }
+    let n = id.as_f64()?;
+    (n.fract() == 0. && n.abs() <= 9007199254740991.).then(|| Value::from(n as i64))
 }
 fn valid_meta(meta: &Value) -> bool {
     meta.is_object()
-        && meta.get("progressToken").is_none_or(valid_id)
+        && meta.get("progressToken").is_none_or(|id| request_id(id).is_some())
         && meta.get("io.modelcontextprotocol/related-task").is_none_or(|v| v["taskId"].is_string())
 }
 fn request(line: &[u8], client: &mut String, workers: &mut Workers) -> Option<Value> {
     let message: Value = serde_json::from_str(&String::from_utf8_lossy(line)).ok()?;
-    let id = message.get("id")?;
     let method = message["method"].as_str()?;
     if message["jsonrpc"] != "2.0"
-        || !valid_id(id)
         || message.as_object()?.keys().any(|k| !matches!(k.as_str(), "id" | "method" | "params" | "jsonrpc"))
         || message.get("params").is_some_and(|v| !v.is_object() || v.get("_meta").is_some_and(|m| !valid_meta(m)))
     {
         return None;
     }
-    let error = |code: i32, message: &str| Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}));
     let p = &message["params"];
+    if method == "notifications/cancelled" && message.get("id").is_none() && p.get("reason").is_none_or(Value::is_string) {
+        // The SDK ignores a falsy requestId, including zero.
+        if let Some(id) = request_id(&p["requestId"])
+            && id != 0
+            && id != ""
+            && let Some(call) = workers.pending.iter().rev().filter_map(Weak::upgrade).find(|call| call.id == id)
+        {
+            call.cancelled.store(true, Ordering::Relaxed);
+        }
+        return None;
+    }
+    let id = &request_id(message.get("id")?)?;
+    let error = |code: i32, message: &str| Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": code, "message": message}}));
     if matches!(method, "initialize" | "ping" | "tools/call" | "tools/list" | "prompts/get" | "prompts/list")
         && p["task"].is_object()
         && p["task"].get("ttl").is_none_or(Value::is_number)
@@ -166,15 +273,16 @@ fn request(line: &[u8], client: &mut String, workers: &mut Workers) -> Option<Va
         "prompts/list" => json!({"prompts": prompts::list()}),
         "prompts/get" => match prompts::get(name, args["car"].as_str()) {
             Some(prompt) => prompt,
-            None => return error(-32602, &format!("MCP error -32602: Prompt {name} not found")),
+            None => return error(-32602, &unavailable("Prompt", name)),
         },
         "tools/call" => match TOOLS.iter().find(|t| t["name"] == name) {
-            None => failed(format!("MCP error -32602: Tool {name} not found")),
+            None => failed(unavailable("Tool", name)),
             Some(tool) => match inputs::validate(tool, args) {
                 Err(e) => failed(e),
                 Ok(input) => {
                     let read_only = tool["annotations"]["readOnlyHint"] == true;
-                    let call = Call { id: id.clone(), name: name.into(), input: inputs::Args(input), client: client.clone() };
+                    let pending = Arc::new(Pending { id: id.clone(), cancelled: AtomicBool::new(false) });
+                    let call = Call { pending, name: name.into(), input: inputs::Args(input), client: client.clone() };
                     if workers.submit(call, read_only).is_ok() {
                         return None;
                     }
@@ -216,10 +324,18 @@ use garage::Garage;
 use std::{
     path::PathBuf,
     sync::mpsc::{SyncSender, sync_channel},
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
     thread::{self, JoinHandle},
 };
-struct Call {
+struct Pending {
     id: Value,
+    cancelled: AtomicBool,
+}
+struct Call {
+    pending: Arc<Pending>,
     name: String,
     input: inputs::Args,
     client: String,
@@ -231,12 +347,15 @@ struct Worker {
 /// Only calls that write or take back a change wait for one another. Reading and ping can go ahead while a paper settles.
 #[derive(Default)]
 struct Workers {
+    pending: Vec<Weak<Pending>>,
     writer: Option<Worker>,
     readers: [Option<Worker>; 2],
     next: usize,
 }
 impl Workers {
     fn submit(&mut self, call: Call, read_only: bool) -> io::Result<()> {
+        self.pending.retain(|p| p.strong_count() > 0);
+        self.pending.push(Arc::downgrade(&call.pending));
         let slot = if read_only {
             self.next = (self.next + 1) % self.readers.len();
             &mut self.readers[self.next]
@@ -254,7 +373,7 @@ impl Workers {
                     .or_else(|| std::env::current_exe().ok()?.parent().map(PathBuf::from))
                     .unwrap_or_default();
                 let mut garage = Garage::new(root, glovebox_core::format::units_for(&locale()), copied);
-                for Call { id, name, input, client } in queue {
+                for Call { pending, name, input, client } in queue {
                     let result = if name == "get_papers" {
                         showing::show(&input, &garage, &client)
                     } else if read_only {
@@ -262,7 +381,8 @@ impl Workers {
                     } else {
                         write(&name, &input, &mut garage).map(answers::answer)
                     };
-                    if send_reply(&id, result).is_err() {
+                    // As in the SDK, cancellation suppresses the reply. It must not interrupt a file operation.
+                    if !pending.cancelled.load(Ordering::Relaxed) && send_reply(&pending.id, result).is_err() {
                         break;
                     }
                 }
@@ -327,6 +447,64 @@ fn write(name: &str, a: &inputs::Args, g: &mut Garage) -> glovebox_files::Done<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancellation_only_silences_the_matching_pending_reply() {
+        let mut workers = Workers::default();
+        let pending = |id| Arc::new(Pending { id, cancelled: AtomicBool::new(false) });
+        let number = pending(json!(7));
+        let string = pending(json!("7"));
+        workers.pending.extend([Arc::downgrade(&number), Arc::downgrade(&string)]);
+        let line = br#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7.0}}"#;
+        assert!(request(line, &mut String::new(), &mut workers).is_none());
+        assert!(number.cancelled.load(Ordering::Relaxed));
+        assert!(!string.cancelled.load(Ordering::Relaxed));
+        let ping = br#"{"jsonrpc":"2.0","method":"ping","id":7.0}"#;
+        assert_eq!(request(ping, &mut String::new(), &mut workers).unwrap()["id"].as_i64(), Some(7));
+    }
+
+    #[test]
+    fn initialization_checks_nested_capabilities_and_icon_fields_in_order() {
+        let input = json!({
+            "protocolVersion":"2025-11-25",
+            "capabilities":{"sampling":{"tools":false}, "elicitation":{"form":{"applyDefaults":1}}, "extensions":{"x":{}}},
+            "clientInfo":{"name":"test","version":"1","icons":[{"sizes":[0],"theme":"blue"}]}
+        });
+        let errors: Value = serde_json::from_str(&params("initialize", Some(&input)).unwrap_err()).unwrap();
+        let paths = errors.as_array().unwrap().iter().map(|e| &e["path"]).collect::<Vec<_>>();
+        assert_eq!(
+            json!(paths),
+            json!([
+                ["params", "capabilities", "sampling", "tools"],
+                ["params", "capabilities", "elicitation", "form", "applyDefaults"],
+                ["params", "clientInfo", "icons", 0, "src"],
+                ["params", "clientInfo", "icons", 0, "sizes", 0],
+                ["params", "clientInfo", "icons", 0, "theme"]
+            ])
+        );
+        assert_eq!(errors[0]["code"], "custom");
+        assert_eq!(errors[4]["code"], "invalid_value");
+    }
+
+    #[test]
+    fn inherited_names_are_reported_as_disabled() {
+        assert_eq!(unavailable("Tool", "constructor"), "MCP error -32602: Tool constructor disabled");
+        assert_eq!(unavailable("Prompt", "toString"), "MCP error -32602: Prompt toString disabled");
+        assert_eq!(unavailable("Tool", "missing"), "MCP error -32602: Tool missing not found");
+    }
+
+    #[test]
+    fn success_and_error_keep_the_sdk_field_order() {
+        let mut workers = Workers::default();
+        let mut client = String::new();
+        for (method, expected) in [
+            ("ping", r#"{"result":{},"jsonrpc":"2.0","id":1}"#),
+            ("resources/list", r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"Method not found"}}"#),
+        ] {
+            let line = json!({"jsonrpc":"2.0","id":1,"method":method}).to_string();
+            assert_eq!(request(line.as_bytes(), &mut client, &mut workers).unwrap().to_string(), expected);
+        }
+    }
 
     #[test]
     fn bad_lines_and_notifications_do_not_answer_or_start_a_worker() {

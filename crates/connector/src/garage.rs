@@ -74,14 +74,37 @@ pub struct Garage {
     /// What the tools have written since the program started.
     calls: Vec<Call>,
 }
+/// Folder reads used to report Node's scandir errors, independent of the system language.
+fn scandir_error(trouble: Trouble) -> String {
+    use std::io::ErrorKind;
+    if let Trouble::System { error, path } = &trouble {
+        let reason = match error.kind() {
+            ErrorKind::NotFound => "ENOENT: no such file or directory",
+            ErrorKind::NotADirectory => "ENOTDIR: not a directory",
+            ErrorKind::PermissionDenied => "EACCES: permission denied",
+            _ => return trouble.to_string(),
+        };
+        return format!("{reason}, scandir '{}'", path.display());
+    }
+    trouble.to_string()
+}
+
+#[test]
+fn missing_folder_names_the_directory_that_could_not_be_scanned() {
+    let root = PathBuf::from("missing");
+    let error = Trouble::at(&root)(std::io::ErrorKind::NotFound.into());
+    assert_eq!(scandir_error(error), "ENOENT: no such file or directory, scandir 'missing'");
+}
+
 impl Garage {
     pub fn new(root: PathBuf, units: Units, copied: bool) -> Self {
         Self { root, units, copied, calls: vec![] }
     }
     pub fn load(&self) -> Done<Everything> {
-        let found = read_folder(&self.root).map_err(|e| format!("The Glovebox folder {} can’t be read: {e}", self.root.display()))?;
+        let found = read_folder(&self.root).map_err(|e| format!("The Glovebox folder {} can’t be read: {}", self.root.display(), scandir_error(e)))?;
         // A sync program that couldn't decide leaves two versions of one record. The newer one counts.
-        Ok(Everything { root: self.root.clone(), records: merge(vec![], found.records), inbox: read_inbox(&self.root)?, unreadable: found.unreadable })
+        let inbox = read_inbox(&self.root).map_err(scandir_error)?;
+        Ok(Everything { root: self.root.clone(), records: merge(vec![], found.records), inbox, unreadable: found.unreadable })
     }
     pub fn find(&self, wanted: impl Fn(&Everything) -> Done<Option<String>>) -> Done<Found> {
         let all = self.load()?;

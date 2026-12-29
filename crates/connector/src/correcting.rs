@@ -142,6 +142,13 @@ pub fn change_entry(a: &Args, now: &Found, pen: &mut Pen) -> Done<Tell> {
         }));
     }
     let off = papers_in(&entry).iter().filter(|id| !papers.contains(id)).cloned().collect::<Vec<_>>();
+    // change_entry signs the whole corrected entry. Let the pen remove VINs from
+    // words already in the record as well as those supplied in this call.
+    for (name, value) in json!(after).as_object().into_iter().flatten() {
+        if patch.get(name).is_none() {
+            patch[name] = value.clone();
+        }
+    }
     patch["papers"] = json!(some(papers));
     let written = pen.change(&entry, patch)?;
     // If they waited, the app would find that they fit this entry and put them right back.

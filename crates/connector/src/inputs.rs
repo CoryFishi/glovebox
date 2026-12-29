@@ -23,14 +23,36 @@ pub fn tool(name: &str, title: &str, description: &str, effect: Effect, required
         }
         Effect::Replaces => json!({"readOnlyHint": false, "destructiveHint": true, "openWorldHint": false}),
     };
-    let mut input = json!({"type": "object", "properties": properties});
+    let mut properties = properties;
+    // Zod puts the description of an optional field before its type, after any default.
+    for (name, field) in properties.as_object_mut().unwrap() {
+        if !required.contains(&name.as_str())
+            && let Some(fields) = field.as_object_mut()
+            && let Some(description) = fields.shift_remove("description")
+        {
+            fields.shift_insert(usize::from(fields.contains_key("default")), "description".into(), description);
+        }
+    }
+    let mut input = json!({});
     if name != "list_cars" {
         input["$schema"] = "http://json-schema.org/draft-07/schema#".into();
     }
+    input["type"] = "object".into();
+    input["properties"] = properties;
     if !required.is_empty() {
         input["required"] = json!(required);
     }
     json!({"name": name, "title": title, "description": description, "inputSchema": input, "annotations": annotations, "execution": {"taskSupport": "forbidden"}})
+}
+#[test]
+fn descriptions_keep_their_place_in_the_tool_schema() {
+    let schema = &crate::work::tools()[0]["inputSchema"];
+    let keys = |v: &Value| v.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    assert_eq!(keys(schema), ["$schema", "type", "properties", "required"]);
+    let fields = &schema["properties"];
+    assert_eq!(keys(&fields["on"]), ["type", "pattern", "description"]);
+    assert_eq!(keys(&fields["title"]), ["description", "type", "minLength", "maxLength"]);
+    assert_eq!(keys(&fields["jobs"]), ["default", "description", "maxItems", "type", "items"]);
 }
 pub fn described(mut schema: Value, description: &str) -> Value {
     schema["description"] = description.into();
@@ -119,6 +141,10 @@ fn checked(schema: &Value, input: Option<&Value>, path: &str, errors: &mut Vec<S
         }
     } else if kind(input) != if expected == "integer" { "number" } else { expected } {
         issue(format!("Invalid input: expected {}, received {}", if expected == "integer" { "number" } else { expected }, kind(input)));
+        // Zod still checks length when the wrong kind of value has one.
+        if matches!(expected, "string" | "array") {
+            length(schema, path, errors, v);
+        }
     } else {
         match v {
             Value::Object(_) => {
@@ -137,7 +163,7 @@ fn checked(schema: &Value, input: Option<&Value>, path: &str, errors: &mut Vec<S
             }
             Value::Array(a) => {
                 let before = errors.len();
-                length(schema, path, errors, a.len(), "array", "Items", "items");
+                length(schema, path, errors, v);
                 if errors.len() != before {
                     return Value::Null;
                 }
@@ -146,10 +172,9 @@ fn checked(schema: &Value, input: Option<&Value>, path: &str, errors: &mut Vec<S
             }
             Value::String(s) => {
                 if schema["minLength"] == 1 {
-                    let s = text::trim(s);
-                    // The schema counts Unicode code points, even where the log counts UTF-16 units.
-                    length(schema, path, errors, s.chars().count(), "string", "Length", "characters");
-                    return s.into();
+                    let trimmed = Value::from(text::trim(s));
+                    length(schema, path, errors, &trimmed);
+                    return trimmed;
                 }
                 if schema["pattern"] == DAY && !re!(DAY).test(s) {
                     issue("Write a day as 2026-12-27, or as 2026-12 or 2026 if nobody knows it better".into());
@@ -192,17 +217,36 @@ fn checked(schema: &Value, input: Option<&Value>, path: &str, errors: &mut Vec<S
     }
     v.clone()
 }
-fn length(schema: &Value, path: &str, errors: &mut Vec<String>, len: usize, what: &str, key: &str, unit: &str) {
-    if let Some(min) = schema[format!("min{key}")].as_u64()
-        && (len as u64) < min
+fn length(schema: &Value, path: &str, errors: &mut Vec<String>, value: &Value) {
+    let key = if schema["type"] == "array" { "Items" } else { "Length" };
+    let (len, what, unit) = match value {
+        // The schema counts Unicode code points, even where the log counts UTF-16 units.
+        Value::String(s) => (s.chars().count() as f64, "string to have", " characters"),
+        Value::Array(a) => (a.len() as f64, "array to have", " items"),
+        _ => match value["length"].as_f64() {
+            Some(n) => (n, "unknown to be", ""),
+            None => return,
+        },
+    };
+    if let Some(min) = schema[format!("min{key}")].as_f64()
+        && len < min
     {
-        errors.push(format!("Too small: expected {what} to have >={min} {unit} at {path}"));
+        errors.push(format!("Too small: expected {what} >={min}{unit} at {path}"));
     }
-    if let Some(max) = schema[format!("max{key}")].as_u64()
-        && len as u64 > max
+    if let Some(max) = schema[format!("max{key}")].as_f64()
+        && len > max
     {
-        errors.push(format!("Too big: expected {what} to have <={max} {unit} at {path}"));
+        errors.push(format!("Too big: expected {what} <={max}{unit} at {path}"));
     }
+}
+
+#[test]
+fn wrong_types_can_have_length_errors_too() {
+    let error = validate(&crate::lists::tools()[2], &json!({"text": [], "papers": "x".repeat(21)})).unwrap_err();
+    assert_eq!(
+        error,
+        "MCP error -32602: Input validation error: Invalid arguments for tool add_note: Invalid input: expected string, received array at text\nToo small: expected array to have >=1 items at text\nInvalid input: expected array, received string at papers\nToo big: expected string to have <=20 characters at papers"
+    );
 }
 
 use crate::garage::Found;
