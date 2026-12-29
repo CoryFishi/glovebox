@@ -84,6 +84,10 @@ pub fn is_same(one: Option<&Value>, other: Option<&Value>) -> bool {
         _ => one == other,
     }
 }
+/// The same for two records.
+pub fn same_records(one: &GloveboxRecord, other: &GloveboxRecord) -> bool {
+    is_same(Some(&json(one)), Some(&json(other)))
+}
 /// The same with `undefined` taken for `null`
 fn is_same_or_nothing(one: Option<&Value>, other: Option<&Value>) -> bool {
     is_same(Some(one.unwrap_or(&Value::Null)), Some(other.unwrap_or(&Value::Null)))
