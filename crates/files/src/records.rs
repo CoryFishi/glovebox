@@ -2,7 +2,7 @@
 
 use crate::{
     Done, Trouble,
-    files::{create, in_folder, names_in, patiently, read, remove_if_there, replace},
+    files::{create, in_folder, names_in, read, remove_if_there, replace},
 };
 use glovebox_core::{
     js::{Date, json},
@@ -148,7 +148,7 @@ pub fn replace_record(root: &Path, record: &GloveboxRecord, after: &GloveboxReco
 pub fn remove_record(root: &Path, record: &GloveboxRecord) -> Done<()> {
     expect_known(root, record)?;
     for file in read_folder(root)?.files.get(record.id()).into_iter().flatten() {
-        patiently(|| remove_if_there(&root.join(file)))?;
+        remove_if_there(&root.join(file))?;
     }
     Ok(())
 }

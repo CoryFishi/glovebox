@@ -27,7 +27,8 @@ export interface Connector {
 /** `name` is what the program calls itself. */
 export async function connectTo(root: string, name = 'glovebox-test'): Promise<Connector> {
   const client = new Client({ name, version: '1.0.0' });
-  await client.connect(new StdioClientTransport({ command: node, args: [server, root], stderr: 'inherit' }));
+  const start = /\.(mjs|ts)$/i.test(server) ? { command: node, args: [server, root] } : { command: server, args: [root] };
+  await client.connect(new StdioClientTransport({ ...start, stderr: 'inherit' }));
   return {
     client,
     async call(name, input = {}) {

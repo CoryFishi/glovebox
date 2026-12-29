@@ -4,10 +4,11 @@
 use crate::{
     Done, Trouble,
     files::{about, create, is_there, last_touched, make_folders, names_in, now, patiently, read, remove, remove_if_there, written_at},
-    inbox::{STILL, parted},
+    inbox::{STILL, arrived_in, parted},
     records::{path_of, text_of},
 };
 use glovebox_core::{
+    days::day_of,
     js::Date,
     papers::file_type::{LARGEST, XLSX, type_of},
     re,
@@ -20,6 +21,20 @@ use std::{
     thread::sleep,
     time::Duration,
 };
+
+/// A file in the inbox, with the day it came in.
+#[derive(Debug, PartialEq)]
+pub struct Arrived {
+    pub name: String,
+    pub size: u64,
+    pub on: String,
+}
+
+/// Files that nobody has filed yet, the first that came in first.
+pub fn read_inbox(root: &Path) -> Done<Vec<Arrived>> {
+    let files = crate::files::none_if_gone(arrived_in(&root.join(INBOX)))?.unwrap_or_default();
+    Ok(files.into_iter().map(|one| Arrived { name: one.name, size: one.size, on: day_of(Date(one.at as i64)) }).collect())
+}
 
 /// '20261227T103000Z-paper.', which a record and its file share.
 fn stem_of(paper: &Paper) -> String {
@@ -240,4 +255,17 @@ pub fn path_at(root: &Path, place: &str) -> PathBuf {
 }
 pub fn is_at(root: &Path, place: &str) -> bool {
     is_there(&root.join(place))
+}
+
+#[test]
+fn the_connector_sees_even_a_paper_that_just_came_in() -> Result<(), Box<dyn std::error::Error>> {
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    assert!(read_inbox(root)?.is_empty());
+    create(&root.join(INBOX).join("scan.tmp"), b"")?;
+    let path = root.join(INBOX).join("Bill.txt");
+    create(&path, b"Bill")?;
+    let on = day_of(Date(last_touched(&path)? as i64));
+    assert_eq!(read_inbox(root)?, [Arrived { name: "Bill.txt".into(), size: 4, on }]);
+    Ok(())
 }
