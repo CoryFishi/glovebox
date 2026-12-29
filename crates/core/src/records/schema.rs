@@ -1,6 +1,5 @@
 //! What a file has to look like to be a record. Fields it doesn't know are no reason to turn one down.
 
-use crate::js::text;
 use serde_json::Value;
 
 enum Is {
@@ -153,7 +152,7 @@ fn has(json: &Value, fields: &[Field]) -> bool {
 fn fits(value: &Value, is: &Is) -> bool {
     match is {
         Text => value.is_string(),
-        Words(least, most) => value.as_str().is_some_and(|words| (*least..=*most).contains(&text::len(words))),
+        Words(least, most) => value.as_str().is_some_and(|words| (*least..=*most).contains(&words.chars().count())),
         Day => value.as_str().is_some_and(|day| re!(r"^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$").test(day)),
         Number => value.is_number(),
         AtLeastZero => value.as_f64().is_some_and(|number| number >= 0.0),
@@ -166,4 +165,13 @@ fn fits(value: &Value, is: &Is) -> bool {
         By(is) => value.as_object().is_some_and(|all| all.values().all(|one| fits(one, is))),
         Fields(fields) => has(value, fields),
     }
+}
+
+#[test]
+fn record_limits_count_letters() {
+    let car = |name: &str| serde_json::json!({"kind":"car", "id":"blue", "version":1, "at":"2026-01-01T00:00:00Z", "vinEnd":null, "name":name});
+    assert!(is_record(&car(&"🚗".repeat(80))));
+    assert!(!is_record(&car(&"🚗".repeat(81))));
+    assert!(!is_record(&car(&"e\u{301}".repeat(41))));
+    assert!(fits(&Value::from("🚗US"), &Words(3, 3)));
 }

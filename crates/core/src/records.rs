@@ -1035,8 +1035,16 @@ pub fn is_record_file(name: &str) -> bool {
 }
 
 fn safe(part: &str) -> String {
-    let safe = re!("[^A-Za-z0-9-]", "g").replace(part, "-");
-    if safe.is_empty() { "car".into() } else { text::slice(&safe, 0, Some(80)).into() }
+    if part.is_empty() {
+        return "car".into();
+    }
+    part.encode_utf16().take(80).map(|unit| u8::try_from(unit).ok().filter(u8::is_ascii_alphanumeric).map_or('-', char::from)).collect()
+}
+
+#[test]
+fn file_names_keep_one_dash_per_unit() {
+    assert_eq!(file_path("🚗/😀x"), ("--".into(), "--x.json".into()));
+    assert_eq!(safe(&format!("{}😀", "a".repeat(79))), format!("{}-", "a".repeat(79)));
 }
 
 /// `None` if it isn't a record. What a newer Glovebox has added to one stays in it, because the next change here would take it
