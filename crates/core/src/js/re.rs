@@ -27,6 +27,26 @@ struct Exact(regress::Regex);
 #[cfg(not(target_arch = "wasm32"))]
 impl Exact {
     fn new(pattern: &str, flags: &str) -> Self {
+        // Without u, [a-z] with i still means only ASCII letters. Folding the range
+        // as Unicode would also admit ſ and K into words we can split at any byte.
+        let expanded;
+        let pattern = if flags.contains('i') && !flags.contains(['u', 'v']) && (pattern.contains("a-z") || pattern.contains("A-Z")) {
+            static CLASSES: std::sync::LazyLock<regress::Regex> =
+                std::sync::LazyLock::new(|| regress::Regex::new(r"\\.|\[(?:\\.|[^\]\\])*\]").expect("character classes"));
+            expanded = CLASSES.replace_all_with(pattern, |found| {
+                let class = &pattern[found.range()];
+                if let Some(range) = ["a-z", "A-Z"].into_iter().find(|range| class.contains(range))
+                    && !class.chars().any(|c| !c.is_ascii() && c.is_alphabetic())
+                {
+                    format!("(?-i:{})", class.replacen(range, "a-zA-Z", 1))
+                } else {
+                    class.into()
+                }
+            });
+            expanded.as_str()
+        } else {
+            pattern
+        };
         Self(regress::Regex::with_flags(pattern, flags).unwrap_or_else(|error| panic!("/{pattern}/{flags}: {error}")))
     }
     fn test(&self, text: &str) -> bool {
@@ -162,7 +182,8 @@ impl Re {
             let (pattern, ignores_case, many_lines) = &self.source;
             regex::RegexBuilder::new(&loosened(pattern)?).case_insensitive(*ignores_case).multi_line(*many_lines).dot_matches_new_line(true).build().ok()
         });
-        gate.as_ref().is_none_or(|gate| gate.is_match(text))
+        // In a negated class a wider definition of space or word can turn a match into a miss.
+        gate.as_ref().is_none_or(|gate| gate.is_match(text) || (!text.is_ascii() && text.contains(['\u{85}', 'ſ', 'K'])))
     }
     #[cfg(not(feature = "gate"))]
     fn may_match(&self, _: &str) -> bool {
@@ -378,6 +399,16 @@ mod tests {
         assert_eq!(re!(",").split(",a,"), ["", "a", ""]);
         assert_eq!(re!(r"(-)|(\+)").split_with("a-b+c"), [Some("a"), Some("-"), None, Some("b"), None, Some("+"), Some("c")]);
         assert_eq!(re!(r"(?=[A-Z])").split("aBcD"), ["a", "Bc", "D"]);
+    }
+
+    #[test]
+    fn exclusions_still_let_unusual_letters_and_marks_through() {
+        for (pattern, flags, text) in [(r"^[^\s]$", "", "\u{85}"), (r"^[^\w]$", "", "ſ"), (r"^[^a-z]$", "i", "K")] {
+            let re = Re::new(pattern, flags);
+            for _ in 0..60 {
+                assert!(re.test(text), "{pattern}");
+            }
+        }
     }
 
     /// The gate comes up after many tries, and must not change any answer.

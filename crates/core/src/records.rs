@@ -1035,8 +1035,38 @@ pub fn is_record_file(name: &str) -> bool {
 }
 
 fn safe(part: &str) -> String {
-    let safe = re!("[^A-Za-z0-9-]", "g").replace(part, "-");
-    if safe.is_empty() { "car".into() } else { text::slice(&safe, 0, Some(80)).into() }
+    if part.is_empty() {
+        return "car".into();
+    }
+    part.encode_utf16().take(80).map(|unit| u8::try_from(unit).ok().filter(u8::is_ascii_alphanumeric).map_or('-', char::from)).collect()
+}
+
+#[test]
+fn file_names_keep_one_dash_per_unit() {
+    assert_eq!(file_path("🚗/😀x"), ("--".into(), "--x.json".into()));
+    assert_eq!(safe(&format!("{}😀", "a".repeat(79))), format!("{}-", "a".repeat(79)));
+}
+
+#[test]
+fn changing_a_record_with_a_bad_time_fails() {
+    let mut args = crate::bridge::Given::new(vec![serde_json::json!({"at":"bad"}), serde_json::json!({}), serde_json::json!({"$date":0})]);
+    assert_eq!(call("changed", &mut args), Some(Err("Invalid time value".into())));
+}
+
+#[test]
+fn inherited_names_do_not_count_as_new_fields() {
+    let car = serde_json::json!({"id":"blue","at":"2026-01-01T00:00:00.000Z","version":1,"kind":"car","name":"Blue","vinEnd":null,"constructor":1,"toString":2,"future":null});
+    assert_eq!(serde_json::to_value(parse_record(car.clone())).ok(), Some(car.clone()));
+    let mut args = crate::bridge::Given::new(vec![car]);
+    assert_eq!(call("unknownIn", &mut args), Some(Ok(serde_json::json!({"future":null}))));
+}
+
+#[test]
+fn a_number_on_its_own_can_also_be_a_date() {
+    assert_eq!(came_in("0"), Date::parse("2000-01-01T00:00"));
+    assert_eq!(came_in("1"), Date::parse("2001-01-01T00:00"));
+    assert_eq!(came_in("13"), None);
+    assert_eq!(came_in("99"), Date::parse("1999-01-01T00:00"));
 }
 
 /// `None` if it isn't a record. What a newer Glovebox has added to one stays in it, because the next change here would take it
@@ -1210,7 +1240,9 @@ bridge! {
         for (name, value) in changes {
             if value.get("$undef").is_some() { record.shift_remove(&name); } else { record.insert(name, value); }
         }
-        record.insert("at".into(), moment_after(&was, given.get(2)?).iso().into());
+        let previous = Date::parse(&was).ok_or("Invalid time value")?;
+        let now = given.get::<Option<Date>>(2)?.unwrap_or_else(Date::now);
+        record.insert("at".into(), Date(now.0.max(previous.0 + 1)).iso().into());
         say(record)
     },
     "cameIn" => |given| say_number(came_in(&given.get::<WithId>(0)?.id).map_or(f64::NAN, |at| at.0 as f64)),
@@ -1223,7 +1255,13 @@ bridge! {
     "besides" => |given| say(besides(&given.get::<String>(0)?, &given.get::<String>(1)?)),
     "isRecordFile" => |given| say(is_record_file(&given.get::<String>(0)?)),
     "parseRecord" => |given| say(parse_record(given.get(0)?)),
-    "unknownIn" => |given| say(unknown_in(&given.get(0)?)),
+    "unknownIn" => |given| {
+        // The page asks whether a name is known, including inherited names. The record itself keeps every field.
+        let mut fields = unknown_in(&given.get(0)?).clone();
+        fields.retain(|name, _| !matches!(name.as_str(), "constructor" | "toString" | "toLocaleString" | "valueOf" | "isPrototypeOf" |
+            "propertyIsEnumerable" | "hasOwnProperty" | "__proto__" | "__defineGetter__" | "__defineSetter__" | "__lookupGetter__" | "__lookupSetter__"));
+        say(fields)
+    },
     "merge" => |given| say(merge(given.get(0)?, given.get(1)?)),
     "isReal" => |given| say(is_real(&given.get(0)?)),
     "ownerOf" => |given| say(owner_of(given.get::<Option<String>>(0)?.as_deref(), &given.get(1)?, &given.get::<Vec<_>>(2)?)),

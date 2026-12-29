@@ -113,6 +113,37 @@ pub fn to_bytes(hex: &str) -> Vec<u8> {
 pub fn to_hex(byte: u8) -> String {
     format!("{byte:02X}")
 }
+
+// The adapter only deals in bytes, but the page can ask for any number on its own.
+fn hex_number(value: f64) -> String {
+    if !value.is_finite() {
+        return crate::js::Num(value).to_string().to_uppercase();
+    }
+    if (0.0..=255.0).contains(&value) && value.fract() == 0.0 {
+        return to_hex(value as u8);
+    }
+    let digit = |v: f64| b"0123456789ABCDEF"[(v % 16.) as usize] as char;
+    let mut whole = value.abs().trunc();
+    let mut digits = vec![digit(whole)];
+    while whole >= 16. {
+        whole = (whole / 16.).trunc();
+        digits.push(digit(whole));
+    }
+    if value < 0. {
+        digits.push('-');
+    }
+    let mut hex: String = digits.into_iter().rev().collect();
+    let mut fraction = value.abs().fract();
+    if fraction != 0. {
+        hex.push('.');
+        while fraction != 0. {
+            fraction *= 16.;
+            hex.push(digit(fraction));
+            fraction = fraction.fract();
+        }
+    }
+    hex
+}
 // Only validated hex goes into a frame. A pair supplied on its own may have
 // just one digit, or no number at all.
 fn byte_numbers(hex: &str) -> crate::bridge::Answer {
@@ -144,5 +175,13 @@ bridge! {
 "isCan"=>|g|say(is_can(&g.get::<String>(0)?)),
 "parseReply"=>|g|say(parse_reply(&g.get::<Vec<String>>(0)?,&g.get::<String>(1)?)),
 "toBytes"=>|g|byte_numbers(&g.get::<String>(0)?),
-"toHex"=>|g|say(to_hex(g.get(0)?)),
+"toHex"=>|g|say(hex_number(g.get(0)?)),
+}
+
+#[test]
+fn hex_given_something_other_than_one_byte() {
+    for (value, expected) in [(256., "100"), (-10., "-A"), (1.5, "1.8"), (1e30, "C9F2C9CD04675000000000000")] {
+        let mut given = crate::bridge::Given::new(vec![serde_json::json!(value)]);
+        assert_eq!(call("toHex", &mut given), Some(Ok(expected.into())));
+    }
 }

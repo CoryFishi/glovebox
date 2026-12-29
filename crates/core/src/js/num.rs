@@ -22,6 +22,9 @@ pub fn to_fixed(value: f64, digits: u8) -> String {
 
 /// `Math.round(value)`: halves go up, also below zero.
 pub fn round(value: f64) -> f64 {
+    if (-0.5..0.0).contains(&value) {
+        return -0.0;
+    }
     let down = value.floor();
     if value - down >= 0.5 { down + 1.0 } else { down }
 }
@@ -32,9 +35,21 @@ pub fn number(text: &str) -> f64 {
     if text.is_empty() {
         return 0.0;
     }
-    for (start, radix) in [("0x", 16), ("0b", 2), ("0o", 8)] {
+    for (start, radix) in [("0x", 16u32), ("0b", 2), ("0o", 8)] {
         if text.get(..2).is_some_and(|begin| begin.eq_ignore_ascii_case(start)) {
-            return u64::from_str_radix(&text[2..], radix).map_or(f64::NAN, |number| number as f64);
+            let digits = &text[2..];
+            if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+                return f64::NAN;
+            }
+            let digits = digits.trim_start_matches('0');
+            let bits = radix.ilog2() as usize;
+            let (front, rest) = digits.split_at(digits.len().min(64 / bits));
+            let mut top = u64::from_str_radix(front, radix).unwrap_or_default();
+            // Beyond the first 61 to 64 bits, only whether we are past a halfway point matters.
+            if rest.bytes().any(|c| c != b'0') {
+                top |= 1;
+            }
+            return top as f64 * 2f64.powi((rest.len().min(1024) * bits) as i32);
         }
     }
     match text {
@@ -59,7 +74,31 @@ pub fn parse_int(text: &str) -> f64 {
 
 /// `value.toLocaleString('en-US')` with exactly so many decimals: '118,900.0'
 pub fn grouped(value: f64, digits: u8) -> String {
-    let fixed = to_fixed(value, digits);
+    if value.is_infinite() {
+        return if value.is_sign_negative() { "-∞" } else { "∞" }.into();
+    }
+    if value.is_nan() {
+        return "NaN".into();
+    }
+    let written = Num(value).to_string();
+    let mut fixed = if let Some((mantissa, power)) = written.split_once("e+") {
+        // The exponent counts from the first digit, before the decimal point.
+        let mut whole = mantissa.replace('.', "");
+        let places = power.parse::<usize>().unwrap_or_default() + 1;
+        whole.extend(std::iter::repeat_n('0', places.saturating_sub(whole.trim_start_matches('-').len())));
+        whole
+    } else if written.contains("e-") || written.split_once('.').is_some_and(|(_, tail)| tail.len() > digits as usize) {
+        to_fixed(value, digits)
+    } else {
+        written
+    };
+    if digits > 0 {
+        if !fixed.contains('.') {
+            fixed.push('.');
+        }
+        let places = fixed.split_once('.').map_or(0, |(_, tail)| tail.len());
+        fixed.extend(std::iter::repeat_n('0', digits as usize - places));
+    }
     let (sign, rest) = fixed.strip_prefix('-').map_or(("", fixed.as_str()), |rest| ("-", rest));
     let (whole, decimals) = rest.split_once('.').map_or((rest, None), |(whole, decimals)| (whole, Some(decimals)));
     let mut out = String::from(sign);
@@ -79,6 +118,34 @@ pub fn grouped(value: f64, digits: u8) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_with_a_base_have_no_sign_after_the_prefix() {
+        for text in ["0x+1", "0o+14", "0b+1", "0x", "0x1z"] {
+            assert!(number(text).is_nan(), "{text}");
+        }
+    }
+
+    #[test]
+    fn long_numbers_with_a_base_round_only_once() {
+        let base = (1u128 << 64) as f64;
+        assert_eq!(number("0x10000000000000000"), base);
+        assert_eq!(number("0x10000000000000800"), base);
+        assert_eq!(number("0x10000000000000801"), base + 4096.);
+        assert_eq!(number("0x10000000000001800"), base + 8192.);
+        assert_eq!(number("0x100000000000017ff"), base + 4096.);
+        assert_eq!(number(&format!("0b1{}", "0".repeat(84))), (1u128 << 84) as f64);
+        assert_eq!(number(&format!("0o1{}", "0".repeat(24))), (1u128 << 72) as f64);
+        assert_eq!(number(&format!("0x{}", "f".repeat(256))), f64::INFINITY);
+        assert!(number(&format!("0x{}z", "f".repeat(257))).is_nan());
+    }
+
+    #[test]
+    fn rounding_up_to_zero_keeps_the_sign() {
+        for value in [-0.5, -0.1, -0.] {
+            assert_eq!(round(value).to_bits(), (-0.0f64).to_bits());
+        }
+    }
 
     #[test]
     fn numbers_look_as_in_javascript() {

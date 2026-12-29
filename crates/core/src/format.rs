@@ -35,9 +35,15 @@ fn region_of(locale: &str) -> Option<String> {
         ("pi", "mymr") => Some("MM".to_owned()),
         ("pi", "sinh") => Some("LK".to_owned()),
         ("pi", "thai") => Some("TH".to_owned()),
+        ("und", "latn" | "cher") => Some("US".to_owned()),
+        ("und", "deva") => Some("IN".to_owned()),
         _ => None,
     };
-    named.map(str::to_uppercase).or_else(lettered).or_else(usual)
+    match named {
+        Some("840") => Some("US".to_owned()),
+        Some(region) => Some(region.to_uppercase()),
+        None => lettered().or_else(usual),
+    }
 }
 const LANGUAGES: &[(&str, &str)] = &[
     ("ZA", "af nr ss st tn ts ve xh zu"),
@@ -51,7 +57,7 @@ const LANGUAGES: &[(&str, &str)] = &[
     ("DK", "da"),
     ("DE", "de"),
     ("GR", "el"),
-    ("US", "en ik nv und"),
+    ("US", "chr en haw ik nv und"),
     ("EE", "et ie"),
     ("FI", "fi"),
     ("NL", "fy li nl"),
@@ -191,6 +197,7 @@ pub fn format_day(at: &str) -> String {
         || "Invalid Date".into(),
         |at| {
             let (year, month, day) = at.local_day();
+            let year = if year > 0 { year } else { 1 - year };
             format!("{} {day}, {year}", month_name(month))
         },
     )
@@ -281,6 +288,9 @@ pub fn format_distance(km: f64, units: Units) -> String {
 /// For what is only an estimate: '112,000 mi', '1,300 mi' or '40 mi'.
 pub fn format_about(km: f64, units: Units) -> String {
     let distance = from_km(km, units);
+    if distance.is_nan() {
+        return with_unit("NaN", distance_unit(units));
+    }
     let step = if distance >= 10_000.0 {
         1000.0
     } else if distance >= 500.0 {
@@ -318,6 +328,8 @@ pub fn format_money(money: &Money) -> String {
         0
     } else if THREE_CENTS.contains(&code.as_str()) {
         3
+    } else if matches!(code.as_str(), "CLF" | "UYW") {
+        4
     } else {
         2
     };
@@ -342,7 +354,7 @@ fn grouped_as_written(value: f64, digits: u8) -> String {
 }
 const NO_CENTS: &[&str] = &[
     "AFN", "ALL", "BIF", "CLP", "COP", "DJF", "GNF", "HUF", "IDR", "IQD", "IRR", "ISK", "JPY", "KMF", "KPW", "KRW", "LAK", "LBP", "MGA", "MMK", "PKR", "PYG",
-    "RWF", "SLL", "SOS", "SYP", "UGX", "VND", "VUV", "XAF", "XOF", "XPF", "YER",
+    "RWF", "SLL", "SOS", "SYP", "UGX", "UYI", "VND", "VUV", "XAF", "XOF", "XPF", "YER",
 ];
 const THREE_CENTS: &[&str] = &["BHD", "JOD", "KWD", "LYD", "OMR", "TND"];
 /// What stands for a currency, and whether there is a gap between it and the number
@@ -397,10 +409,19 @@ pub fn currency_for(locale: &str) -> &'static str {
     if EURO.split(' ').any(|one| one == region) { "EUR" } else { CURRENCIES.iter().find(|(known, _)| *known == region).map_or("USD", |(_, currency)| currency) }
 }
 
+fn locale(given: &mut crate::bridge::Given) -> Result<String, String> {
+    let locale: String = given.get(0)?;
+    if locale.split('-').all(|part| (1..=8).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_alphanumeric())) {
+        Ok(locale)
+    } else {
+        Err("Incorrect locale information provided".into())
+    }
+}
+
 bridge! {
     "NOT_A_MILEAGE" => |given| say(NOT_A_MILEAGE),
-    "unitsFor" => |given| say(units_for(&given.get::<String>(0)?)),
-    "currencyFor" => |given| say(currency_for(&given.get::<String>(0)?)),
+    "unitsFor" => |given| say(units_for(&locale(given)?)),
+    "currencyFor" => |given| say(currency_for(&locale(given)?)),
     "formatReading" => |given| say(format_reading(&given.get::<String>(0)?, given.get(1)?, &given.get::<String>(2)?, given.get(3)?)),
     "formatRange" => |given| say(format_range(&given.get::<String>(0)?, given.get(1)?, given.get(2)?, &given.get::<String>(3)?, given.get(4)?)),
     "formatChange" => |given| say(format_change(&given.get::<String>(0)?, given.get(1)?, given.get(2)?, &given.get::<String>(3)?, given.get(4)?)),
@@ -408,15 +429,57 @@ bridge! {
     "formatMoment" => |given| say(format_moment(&given.get::<String>(0)?)),
     "distanceUnit" => |given| say(distance_unit(given.get(0)?)),
     "volumeUnit" => |given| say(volume_unit(given.get(0)?)),
-    "parseNumber" => |given| say(parse_number(&given.get::<String>(0)?, given.get::<Option<bool>>(1)?.unwrap_or(false))),
-    "toKm" => |given| say(to_km(given.get(0)?, given.get(1)?)),
-    "fromKm" => |given| say(from_km(given.get(0)?, given.get(1)?)),
-    "toLiters" => |given| say(to_liters(given.get(0)?, given.get(1)?)),
-    "fromLiters" => |given| say(from_liters(given.get(0)?, given.get(1)?)),
+    "parseNumber" => |given| parse_number(&given.get::<String>(0)?, given.get::<Option<bool>>(1)?.unwrap_or(false)).map_or_else(|| say(None::<f64>), say_number),
+    "toKm" => |given| say_number(to_km(given.get(0)?, given.get(1)?)),
+    "fromKm" => |given| say_number(from_km(given.get(0)?, given.get(1)?)),
+    "toLiters" => |given| say_number(to_liters(given.get(0)?, given.get(1)?)),
+    "fromLiters" => |given| say_number(from_liters(given.get(0)?, given.get(1)?)),
     "formatDistance" => |given| say(format_distance(given.get(0)?, given.get(1)?)),
     "formatAbout" => |given| say(format_about(given.get(0)?, given.get(1)?)),
     "formatGuess" => |given| say(format_guess(given.get(0)?, given.get(1)?)),
     "formatVolume" => |given| say(format_volume(given.get(0)?, given.get(1)?)),
     "formatEconomy" => |given| say(format_economy(given.get(0)?, given.get(1)?)),
     "formatMoney" => |given| say(format_money(&given.get(0)?)),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn money_keeps_the_currency_precision() {
+        assert_eq!(format_money(&Money::new(1.005, "CLF")), "CLF\u{a0}1.0050");
+        assert_eq!(format_money(&Money::new(17.555, "UYW")), "UYW\u{a0}17.5550");
+        assert_eq!(format_money(&Money::new(17.555, "UYI")), "UYI\u{a0}18");
+    }
+
+    #[test]
+    fn groups_the_written_number_even_when_it_is_large() {
+        assert_eq!(format_money(&Money::new(1e21, "USD")), "$1,000,000,000,000,000,000,000");
+        assert_eq!(format_reading("v", 1000000000000000100., "V", Units::Us), "1,000,000,000,000,000,100.0 V");
+        assert_eq!(format_money(&Money::new(1000000000000000.1, "USD")), "$1,000,000,000,000,000.10");
+    }
+
+    #[test]
+    fn no_gas_used() {
+        assert_eq!(format_economy(0., Units::Us), "∞ mpg");
+        assert_eq!(format_economy(f64::NEG_INFINITY, Units::Metric), "-∞ L/100 km");
+    }
+
+    #[test]
+    fn a_locale_uses_dashes() {
+        for name in ["currencyFor", "unitsFor"] {
+            let mut args = crate::bridge::Given::new(vec!["en_US".into()]);
+            assert_eq!(call(name, &mut args), Some(Err("Incorrect locale information provided".into())));
+        }
+    }
+
+    #[test]
+    fn units_follow_the_region_and_script() {
+        for locale in ["haw", "chr", "en-840", "und-Latn"] {
+            assert_eq!(units_for(locale), Units::Us);
+        }
+        assert_eq!(units_for("und-Arab"), Units::Metric);
+        assert_eq!(currency_for("und-Deva"), "INR");
+    }
 }

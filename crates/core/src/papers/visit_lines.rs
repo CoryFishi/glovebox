@@ -512,6 +512,20 @@ bridge! {
 }
 
 #[test]
+fn odd_letters_do_not_become_ascii_words() {
+    for _ in 0..60 {
+        assert!(!has_words("xK"));
+        assert!(!has_words("xſ"));
+    }
+}
+
+#[test]
+fn spaces_around_odd_letters() {
+    assert_eq!(shape_of("abcdefK"), "abcdefk");
+    assert_eq!(shape_of("abcdefſ"), "abcdefſ");
+}
+
+#[test]
 fn recognizes_labels_and_keeps_their_places() {
     let reading = spaced("OdometerReading");
     assert_eq!(reading.text, "Odometer Reading");
