@@ -105,6 +105,19 @@ struct ForCar {
     car: CarRecord,
     care: Known,
 }
+
+#[test]
+fn stores_for_a_filter_when_the_engine_is_unknown() {
+    use crate::{finder::supplies::supply_of, js::Date, models::model_of, records::new_car};
+    let car = new_car("2008 Pontiac Torrent", Some(Date(0)));
+    let care = Known { model: model_of(&car.name), plan: None };
+    let wanted = Wanted::Supply(supply_of("oil-filter").expect("oil filter"));
+    let offers = stores_for(&wanted, &car, &care);
+    assert_eq!(offers.iter().map(|o| o.store.id).collect::<Vec<_>>(), ["rockauto", "autozone", "oreilly", "napa", "amazon", "ebay", "gm-parts"]);
+    assert_eq!(offers[0].link, "https://www.rockauto.com/en/catalog/pontiac,2008,torrent");
+    assert_eq!(offers[6].link, "https://parts.gmparts.com/search?query=Oil%20filter");
+}
+
 bridge! {
 "storeCar"=>|g|{let n=g.get::<ForCar>(0)?;say(store_car(&n.car,&n.care))},
 "storesFor"=>|g|{let n=g.get::<ForCar>(1)?;say(stores_for(&g.get(0)?,&n.car,&n.care))},

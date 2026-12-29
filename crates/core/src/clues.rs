@@ -150,6 +150,45 @@ pub fn other_times(entry: &NoticedEntry, entries: &[Entry]) -> Times {
 struct ById {
     id: String,
 }
+
+#[test]
+fn work_around_a_symptom_on_the_same_day() {
+    use crate::{js::Date, looks::looks_of, records::new_car};
+    let looks = looks_of(&new_car("2008 Pontiac Torrent", Some(Date(0))));
+    let day = "2026-12-01";
+    let noticed = Same::new(NoticedEntry { id: "noticed/02".into(), on: day.into(), symptom: Some("brake-squeal".into()), ..Default::default() });
+    let places = points_to(&noticed);
+    assert!(places.iter().any(|p| p == "front-brakes"));
+    let first = Same::new(Work { id: "work/01".into(), on: day.into(), places: Some(vec!["front-brakes".into()]), ..Default::default() });
+    let second = first.with(|w| w.id = "work/03".into());
+    let fix = first.with(|w| {
+        w.id = "work/04".into();
+        w.fixes = Some(vec![noticed.id.clone()]);
+    });
+    let inspection = first.with(|w| {
+        w.places = None;
+        w.jobs = vec!["brake-check".into()];
+    });
+    let before = noticed.with(|n| n.id = "noticed/00".into());
+    let after = noticed.with(|n| n.id = "noticed/05".into());
+    let entries = vec![
+        after.clone().into(),
+        fix.clone().into(),
+        second.clone().into(),
+        noticed.clone().into(),
+        inspection.into(),
+        first.clone().into(),
+        before.clone().into(),
+    ];
+    let began = Began { on: day.into(), id: Some(noticed.id.clone()) };
+    assert_eq!(work_before(&began, &places, &entries, &looks), [first]);
+    assert_eq!(work_since(&noticed, &places, &entries), [second]);
+    assert_eq!(work_for(&noticed.id, &entries), [fix]);
+    let times = other_times(&noticed, &entries);
+    assert_eq!(times.before, [before]);
+    assert_eq!(times.after, [after]);
+}
+
 bridge! {
 "nearTo"=>|g|say(near_to(&g.get::<Vec<_>>(0)?,&g.get(1)?)),
 "cluesOf"=>|g|say(clues_of(&g.get(0)?,&g.get(1)?,&g.get::<Vec<_>>(2)?,&g.get::<Vec<_>>(3)?,&g.get(4)?)),

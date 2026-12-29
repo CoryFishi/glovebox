@@ -498,7 +498,7 @@ pub fn wishes_with(plan: Option<&Plan>, job: &str, changes: Option<&Wish>) -> In
             wish.every.clone_from(&c.every)
         }
         wish.extra.extend(c.extra.clone());
-        wish.extra.retain(|_, v| v != &false && v.get("$undef").is_none());
+        wish.extra.retain(|_, v| v != false && v.get("$undef").is_none());
         if wish != Wish::default() {
             others.insert(job.to_string(), wish);
         }

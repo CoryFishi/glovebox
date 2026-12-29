@@ -1,5 +1,6 @@
 /// Nobody has to look up which one fits.
 pub const ANY_BRAND: &str = "Any brand will do.";
+/// Something to buy for a car, a part or a fluid.
 #[serde_with::skip_serializing_none]
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
