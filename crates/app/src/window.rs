@@ -65,8 +65,8 @@ pub fn open(app: &AppHandle, data: &Path) -> tauri::Result<()> {
                     thread::spawn(move || app.state::<App>().tidy_up());
                 }
             }
-        })
-        .build()?;
+        });
+    let window = switched(window).build()?;
     window.set_background_color(Some(bay(window.theme()?)))?;
     frame::set_up(&window)?;
     show_at(&window, &place)?;
@@ -83,6 +83,17 @@ pub fn open(app: &AppHandle, data: &Path) -> tauri::Result<()> {
         _ => {}
     });
     Ok(())
+}
+
+/// With the switches of a test. WebView2 has a variable of its own for them, but ignores it in a program that runs as
+/// administrator. All windows need the same ones, because they share a folder.
+#[cfg(feature = "stand-in")]
+fn switched<'a, M: Manager<tauri::Wry>>(window: WebviewWindowBuilder<'a, tauri::Wry, M>) -> WebviewWindowBuilder<'a, tauri::Wry, M> {
+    window.additional_browser_args(&std::env::var("GLOVEBOX_SWITCHES").unwrap_or_default())
+}
+#[cfg(not(feature = "stand-in"))]
+const fn switched<T>(window: T) -> T {
+    window
 }
 
 /// Somebody has started the app once more.
@@ -149,9 +160,8 @@ fn open_elsewhere(url: &Url, app: &AppHandle) {
                 .on_new_window(|_, _| NewWindowResponse::Deny)
                 .on_download(|_, _| false)
                 .owner(&owner)
-                .ok()?
-                .build()
                 .ok()?;
+            let reader = switched(reader).build().ok()?;
             frame::set_up(&reader).ok()
         });
     }

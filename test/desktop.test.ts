@@ -855,7 +855,7 @@ const answer = (data: string, question: string, answer: unknown) => writeFile(jo
 /** Starts the app with this folder. */
 function begin(data: string): ChildProcess {
   const program = join(BUILT, 'glovebox.exe');
-  const env = { ...process.env, GLOVEBOX_DATA: data, GLOVEBOX_STAND_IN: standIn(data), GLOVEBOX_PAGE: pages, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: SWITCHES };
+  const env = { ...process.env, GLOVEBOX_DATA: data, GLOVEBOX_STAND_IN: standIn(data), GLOVEBOX_PAGE: pages, GLOVEBOX_SWITCHES: SWITCHES };
   return ASIDE ? spawn(ASIDE, [program], { env, stdio: 'inherit' }) : spawn(program, { env, stdio: 'inherit' });
 }
 
