@@ -138,11 +138,9 @@ impl<'a, L: Link> Elm<'a, L> {
         let wire = if interrupt { " ".into() } else { format!("{command}\r") };
         let link = self.link;
         let mut deadline = pin!(link.wait(timeout));
+        let mut write = pin!(link.write(&wire));
+        let mut sent = false;
         let mut reply = pin!(async {
-            if let Err(message) = link.write(&wire).await {
-                self.log.push(format!("! {message}"));
-                return Err(CarError::new(Trouble::Disconnected));
-            }
             let mut text = String::new();
             while let Some(piece) = link.receive().await {
                 if let Some((last, _)) = piece.split_once('>') {
@@ -155,6 +153,14 @@ impl<'a, L: Link> Elm<'a, L> {
             Err(CarError::new(Trouble::Disconnected))
         });
         poll_fn(|cx| {
+            // The first notification can arrive before the write is acknowledged.
+            if !sent && let Poll::Ready(result) = write.as_mut().poll(cx) {
+                sent = true;
+                if let Err(message) = result {
+                    self.log.push(format!("! {message}"));
+                    return Poll::Ready(Err(CarError::new(Trouble::Disconnected)));
+                }
+            }
             if let Poll::Ready(answer) = reply.as_mut().poll(cx) {
                 return Poll::Ready(answer);
             }

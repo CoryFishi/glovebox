@@ -329,3 +329,19 @@ fn adapter_never_replies() {
     assert_eq!(check(&link).unwrap_err().trouble, Trouble::Silent);
     assert_eq!(*link.waits.borrow(), [5000, 1000, 5000, 1000]);
 }
+
+#[test]
+fn cancellation_during_a_pending_reply() {
+    use std::{
+        future::Future,
+        pin::pin,
+        task::{Context, Waker},
+    };
+    let stop = AbortSignal::default();
+    let link = pretend_link(some_car(), 5).with_wait(|_| pending());
+    let mut run = pin!(run_check_up(&link, CheckUpOptions { signal: Some(&stop), ..options() }));
+    assert!(run.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
+    stop.abort();
+    assert_eq!(block_on(run).unwrap_err().trouble, Trouble::Cancelled);
+    assert!(!link.is_open());
+}

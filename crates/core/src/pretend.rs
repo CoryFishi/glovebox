@@ -12,8 +12,9 @@ use serde::{Deserialize, Serialize};
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, VecDeque},
-    future::{Future, pending},
+    future::{Future, poll_fn},
     pin::Pin,
+    task::{Poll, Waker},
 };
 /// A car that exists only in memory, for the demo and the tests.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -101,6 +102,7 @@ pub struct PretendLink {
     open: Cell<bool>,
     state: RefCell<State>,
     pieces: RefCell<VecDeque<String>>,
+    listener: Cell<Option<Waker>>,
 }
 struct State {
     echo: bool,
@@ -121,6 +123,7 @@ pub fn pretend_link(car: PretendCar, delay: u64) -> PretendLink {
         open: Cell::new(true),
         state: RefCell::new(State { echo: true, newline: "\r\n", chosen: "0".into(), searched: false, turn: 0 }),
         pieces: RefCell::default(),
+        listener: Cell::default(),
     }
 }
 impl PretendLink {
@@ -181,6 +184,7 @@ impl Link for PretendLink {
             return Err("The pretend adapter is not connected.".into());
         }
         let command = text::trim(text);
+        self.pieces.borrow_mut().clear();
         let answer = if command.is_empty() {
             ">".into()
         } else {
@@ -194,16 +198,23 @@ impl Link for PretendLink {
             self.wait(self.delay).await
         }
         *self.pieces.borrow_mut() = re!(r"[\s\S]{1,20}", "g").matches(&answer).into_iter().map(str::to_string).collect();
+        if let Some(listener) = self.listener.take() {
+            listener.wake();
+        }
         Ok(())
     }
     async fn receive(&self) -> Option<String> {
-        if !self.open.get() {
-            return None;
-        }
-        if let Some(piece) = self.pieces.borrow_mut().pop_front() {
-            return Some(piece);
-        }
-        pending().await
+        poll_fn(|cx| {
+            if !self.open.get() {
+                return Poll::Ready(None);
+            }
+            if let Some(piece) = self.pieces.borrow_mut().pop_front() {
+                return Poll::Ready(Some(piece));
+            }
+            self.listener.set(Some(cx.waker().clone()));
+            Poll::Pending
+        })
+        .await
     }
     async fn wait(&self, millis: u64) {
         if let Some(wait) = &self.wait { wait(millis).await } else { self.elapsed.set(self.elapsed.get().saturating_add(millis as i64)) }
@@ -213,6 +224,9 @@ impl Link for PretendLink {
     }
     async fn close(&self) -> Result<(), String> {
         self.open.set(false);
+        if let Some(listener) = self.listener.take() {
+            listener.wake();
+        }
         Ok(())
     }
 }

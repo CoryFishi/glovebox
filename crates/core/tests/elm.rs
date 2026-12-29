@@ -14,10 +14,14 @@ struct Wire {
     pieces: RefCell<VecDeque<String>>,
     waits: RefCell<Vec<u64>>,
     failed: Cell<bool>,
+    unacknowledged: Cell<bool>,
 }
 impl Link for Wire {
     async fn write(&self, text: &str) -> Result<(), String> {
         self.sent.borrow_mut().push(text.into());
+        if self.unacknowledged.get() {
+            pending::<()>().await;
+        }
         if self.failed.get() {
             return Err("unplugged".into());
         }
@@ -36,6 +40,14 @@ impl Link for Wire {
     async fn close(&self) -> Result<(), String> {
         Ok(())
     }
+}
+#[test]
+fn reply_before_write_acknowledgement() {
+    let wire = Wire::default();
+    wire.unacknowledged.set(true);
+    wire.pieces.borrow_mut().push_back("OK\r>".into());
+    assert_eq!(block_on(Elm::new(&wire).send("ATH1")).unwrap(), ["OK"]);
+    assert!(wire.waits.borrow().is_empty());
 }
 #[test]
 fn refused_commands_never_reach_the_adapter() {
