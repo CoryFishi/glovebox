@@ -133,10 +133,11 @@ const sealed: Plugin = {
 
 const inFolder = (reads: boolean, end: string) => `${reads ? 'scan' : 'assets'}/[name]-[hash]${end}`;
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // Relative, so the page works in any folder of any server.
   base: './',
-  plugins: [react(), pdfFiles, heicFiles, offline, credits, sealed],
+  // The desktop app has its files at hand, and says itself what the page may do.
+  plugins: [react(), pdfFiles, heicFiles, credits, ...(mode === 'app' ? [] : [offline, sealed])],
   // They find their own files next to them, and packed into one they would not.
   optimizeDeps: { exclude: ['onnxruntime-web', 'pdfjs-dist'] },
   build: {
@@ -161,4 +162,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

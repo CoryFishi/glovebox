@@ -26,6 +26,7 @@
     "@fontsource/barlow": "6.0.0",
     "@fontsource/barlow-condensed": "6.0.0",
     "@modelcontextprotocol/sdk": "1.32.3",
+    "@tauri-apps/api": "2.13.0",
     "libheif-js": "1.23.7",
     "onnxruntime-web": "1.31.1",
     "pdfjs-dist": "6.5.438",

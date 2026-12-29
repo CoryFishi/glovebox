@@ -2,6 +2,7 @@ import { packCopy, type Copy } from '../core/copy.ts';
 import { only, type GloveboxRecord } from '../core/records.ts';
 import { isSame, together } from '../core/versions.ts';
 import { keep, type OfCar } from './actions.ts';
+import { desktop } from './desktop.ts';
 import type { Shelf } from './shelf.ts';
 
 /** Offers everything as one file. Gives back how many papers aren't in it, because their files are gone. */
@@ -13,7 +14,9 @@ export async function saveCopy(shelf: Shelf, records: GloveboxRecord[]): Promise
     if (file) files.set(paper.id, new Uint8Array(await file.arrayBuffer()));
   }
   const { ending, content } = packCopy({ records, files });
-  download(`glovebox-${new Date().toLocaleDateString('sv')}.${ending}`, new Blob([content], { type: `application/${ending}` }));
+  const name = `glovebox-${new Date().toLocaleDateString('sv')}.${ending}`;
+  if (desktop) await desktop.saveCopy(name, typeof content === 'string' ? new TextEncoder().encode(content) : content);
+  else download(name, new Blob([content], { type: `application/${ending}` }));
   return papers.length - files.size;
 }
 
