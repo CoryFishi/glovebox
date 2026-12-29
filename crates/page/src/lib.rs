@@ -1,5 +1,7 @@
 //! The core for the page. `src/core/rust.ts` is the other side: it writes JSON into this memory, calls, and reads the answer.
 
+mod live;
+
 use glovebox_core::{
     bridge::{self, Given},
     js::json,
@@ -14,6 +16,8 @@ mod page {
     unsafe extern "C" {
         /// The core has given up and says why.
         pub fn failed(text: *const u8, length: usize);
+        /// What a check-up wants to have done, see `live.rs`.
+        pub fn tell(text: *const u8, length: usize);
     }
 }
 
@@ -53,7 +57,7 @@ pub extern "C" fn call() -> usize {
     let Value::Array(mut all) = asked() else { panic!("a call is a list") };
     let given = all.split_off(2);
     let (module, name) = (all[0].as_str().unwrap_or_default(), all[1].as_str().unwrap_or_default());
-    let answer = match bridge::call(module, name, &mut Given::new(given)) {
+    let answer = match if module == "live" { live::call(name, &mut Given::new(given)) } else { bridge::call(module, name, &mut Given::new(given)) } {
         Some(Ok(answer)) => format!("y{}", json::stringify(&answer)),
         Some(Err(why)) => format!("n{module}.{name}: {why}"),
         None => format!("n{module} has no {name}"),

@@ -25,7 +25,7 @@ async function bytesOf(file: URL): Promise<Response | Uint8Array<ArrayBuffer>> {
 }
 
 /** What the Rust side asks for, see `js/host.rs`. */
-function asked(memory: () => WebAssembly.Memory) {
+function asked(memory: () => WebAssembly.Memory, onTell: (text: string) => void) {
   const patterns: { first: RegExp; all: RegExp; hasGroups: boolean }[] = [];
   // One that is empty is never handed over.
   const texts: string[] = Array(257).fill('');
@@ -81,6 +81,7 @@ function asked(memory: () => WebAssembly.Memory) {
       answer = new Uint8Array(Int32Array.from(places).buffer);
       return answer.length;
     },
+    tell: (at: number, length: number) => onTell(read(at, length)),
     failed(at: number, length: number): never {
       throw new Error(read(at, length));
     },
@@ -95,11 +96,14 @@ export interface Part {
   of<F extends Call>(module: string, name: string): F;
   /** The constant `name`. */
   constant<T>(module: string, name: string): T;
+  /** Hears what a check-up wants to have done, see `live.ts`. */
+  onTell(listener: (text: string) => void): void;
 }
 
 export function part(file: URL): Part {
   let rust: Exports | undefined;
   let loading: Promise<void> | undefined;
+  let tell: (text: string) => void = () => {};
 
   const numbers = new WeakMap<object, number>();
   const kept = new Map<number, WeakRef<object>>();
@@ -181,7 +185,7 @@ export function part(file: URL): Part {
 
   async function start() {
     let memory: WebAssembly.Memory;
-    const imports = { page: asked(() => memory) };
+    const imports = { page: asked(() => memory, (text) => tell(text)) };
     const bytes = await bytesOf(file);
     const { instance } = bytes instanceof Response ? await WebAssembly.instantiateStreaming(bytes, imports) : await WebAssembly.instantiate(bytes, imports);
     rust = instance.exports as unknown as Exports;
@@ -194,6 +198,7 @@ export function part(file: URL): Part {
       throw error;
     })),
     of: <F extends Call>(module: string, name: string) => ((...given: unknown[]) => call(module, name, given)) as unknown as F,
+    onTell: (listener) => void (tell = listener),
     constant: <T>(module: string, name: string) => call(module, name, []) as T,
   };
 }
