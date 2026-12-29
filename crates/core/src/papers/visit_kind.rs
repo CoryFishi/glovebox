@@ -19,8 +19,6 @@ use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 use std::sync::LazyLock;
 
-/// What kind of paper it is. That decides what its lines mean: on an estimate nothing was done, and what a store sold isn't in the car yet.
-
 static OFFER: LazyLock<Re> = LazyLock::new(|| says(&["estimate", "quote", "quotation", "proposal"]));
 /// These talk about an offer that came before the work, or about offers in general.
 static NO_TITLE: LazyLock<Re> = LazyLock::new(|| {
@@ -366,6 +364,7 @@ static FAILED: LazyLock<Re> = LazyLock::new(|| says(&["fail", "failed", "rejecte
 static NOTICE: LazyLock<Re> = LazyLock::new(|| says(&["renewal notice", "please pay", "amount due", "payment due", "pay by", "reminder", "final notice"]));
 static SETTLED: LazyLock<Re> = LazyLock::new(|| says(&["paid", "receipt"]));
 static PROOF: LazyLock<Re> = LazyLock::new(|| says(&["proof of", "evidence of"]));
+/// 'Amount due if paid by 01/31' is a bill, and so is a paper that calls itself no registration.
 static UNPAID: LazyLock<Re> =
     LazyLock::new(|| says(&["if paid", "when paid", "until paid", "unless paid", "must be paid", "to be paid", "not paid", "paid late"]));
 static NOT_YET: LazyLock<Re> = LazyLock::new(|| {
@@ -706,7 +705,7 @@ pub fn kind_of(p: &Paper) -> VisitKind {
     let store = is_store(lines, p.has_odometer, stores);
     let sums = p.amounts.iter().filter(|a| matches!(a.kind, Total | Balance | Payment | BeforeTax | Share)).collect::<Vec<_>>();
     // Whoever got money back has brought something back.
-    let is_return = lines.iter().any(|l| l.at < 8 && l.cells.iter().any(|c| RETURN.test(&slice(&l.shape, c.from as isize, Some(c.to as isize)))));
+    let is_return = lines.iter().any(|l| l.at < 8 && l.cells.iter().any(|c| RETURN.test(slice(&l.shape, c.from as isize, Some(c.to as isize)))));
     if sums.iter().any(|a| (a.kind == Total || is_return) && a.value < 0.) && !sums.iter().any(|a| a.value > 0.) {
         return Other;
     }

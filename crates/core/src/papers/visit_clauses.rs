@@ -1,9 +1,9 @@
 //! Cuts a line where something new begins, but not where one word at the end goes for all: 'left and right struts', 'engine and transmission mounts'.
 use crate::js::{Caps, Re, text::trim};
 use std::sync::LazyLock;
-/// Cuts a line where something new begins, but not where one word at the end goes for all: 'left and right struts', 'engine and transmission mounts'.
 
 static CUT: LazyLock<Re> = LazyLock::new(|| Re::new(r"(?:,(?!\d)|[;\t])\s*|\s(?:and|&|\+|[-–—])\s", "gi"));
+/// Which one of several it is. Alone, such a word names nothing.
 static ENDS_IN_SIDE: LazyLock<Re> = LazyLock::new(|| {
     Re::new(
         r"(?<![a-z\d])(?:front|frt|rear|left|lft|right|rgt|upper|lower|inner|outer|driver(?:['’]?s)?|passenger(?:['’]?s)?|side|high|low|upstream|downstream|[lr][fr]|fr|[lr]h|[flr]|(?<!cylinder )head|tail|fog|cabin|interior|pollen|air|fuel|drive|timing|accessory)\W*$",
@@ -64,10 +64,12 @@ static SHARED: LazyLock<Vec<(Re, Re)>> = LazyLock::new(|| {
                 "i",
             ),
         ),
+        // But 'alternator and drive belts' are an alternator and belts.
         (
             Re::new(r"(?<![a-z])(?:alternator|generator)\W*$", "i"),
             Re::new(r"^(?:(?:power steering|p\/s|a\/?c|fan)\s+(?:(?:and|&)\s+)?){1,2}(?:belts)(?![a-z])", "i"),
         ),
+        // Of these, no job asks for more than the words of the paper.
         (
             Re::new(
                 r"(?<![a-z])(?:engine|motor|transmission|trans|differential|diff|case|brake|clutch|steering|axle|radiator|heater|coolant|oil|battery|starter|alternator|doors?|windows?|trunk|hood|lift ?gate|tail ?gate|hatch|covers?|manifold|intake|exhaust|cam|crank|cam ?shaft|crank ?shaft|vacuum|a\/?c|condenser|evaporator|compressor|shifter|parking|oxygen|knock|abs|speed|temperature|temp|pressure|turbo|seat|mirror|sun ?roof|bumper|fender)\W*$",

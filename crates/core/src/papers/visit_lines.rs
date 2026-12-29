@@ -13,7 +13,7 @@ use crate::{
     same::Same,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::LazyLock;
+use std::sync::{LazyLock, RwLock};
 pub type Line = Same<LineOnPaper>;
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -219,8 +219,9 @@ fn as_digits(text: &str) -> String {
 }
 const LINK: &str = r"[ \t.,/:#&()_'’-]*";
 /// The words of all rules, to find them again in a label where one letter was misread.
-static SPELLING: LazyLock<Speller> = LazyLock::new(|| {
+static SPELLING: LazyLock<RwLock<Mender<Speller>>> = LazyLock::new(|| {
     let mut spelling = speller(Some(5));
+    // Learn the rules in order before reading the first line, even those whose patterns haven't been needed yet.
     for word in
         r"next due expires expire expiration exp date valid until thru good through come back warranty warr birth dob of in service prod production build built
 original purchase last visit shipped on ships arriving arrives estimated delivery orig inv invoice sale order receipt previous prior since loss accident
@@ -309,12 +310,16 @@ oper immediate log orders nhtsa bulletin bulletins tsb tsbs earlier invoices"
     {
         spelling.learn(word, None)
     }
-    spelling
+    RwLock::new(mender(spelling, |words| words.iter().any(|w| w == "not" || w.len() > 7)))
 });
 fn rule_of(phrase: &str) -> String {
+    let mut spelling = SPELLING.write().unwrap_or_else(|e| e.into_inner());
     phrase
         .split(' ')
         .map(|word| {
+            if spelling.rules.exact(&alike(word)).is_none() {
+                spelling.rules.learn(word, None);
+            }
             // 'Paid' with a round 'd' is the 'Palo' of a street.
             if len(word) <= 4 {
                 return shaped(word);
@@ -374,19 +379,19 @@ pub struct LabelOnPaper {
 
 /// Puts the spaces of a sentence right, with the words of the rules and those that shops use.
 pub fn spaced(text: &str) -> Mended {
-    static MEND: LazyLock<Mender> = LazyLock::new(|| mender(&SPELLING, |words| words.iter().any(|w| w == "not" || w.len() > 7)));
-    MEND.mend(text)
+    SPELLING.read().unwrap_or_else(|e| e.into_inner()).mend(text)
 }
 /// Words with one wrong letter become the word of a rule that they look like.
 fn spelled(shape: &str) -> String {
+    let spelling = SPELLING.read().unwrap_or_else(|e| e.into_inner());
     re!(r"[a-z]{5,}", "g")
         .replace_by(shape, |m| {
             let word = m.all();
-            if let Some(exact) = SPELLING.exact(word) {
+            if let Some(exact) = spelling.rules.exact(word) {
                 return alike(exact);
             }
             if !is_known(word)
-                && let Some(almost) = SPELLING.almost(word)
+                && let Some(almost) = spelling.rules.almost(word)
             {
                 return alike(&almost);
             }
@@ -504,4 +509,14 @@ bridge! {
 "shapeOf"=>|g|say(shape_of(&g.get::<String>(0)?)),
 "before"=>|g|say(before(&g.get(0)?)),
 "above"=>|g|say(above(&g.get::<Vec<Line>>(0)?,&g.get(1)?)),
+}
+
+#[test]
+fn recognizes_labels_and_keeps_their_places() {
+    let reading = spaced("OdometerReading");
+    assert_eq!(reading.text, "Odometer Reading");
+    assert_eq!(reading.place(9), 8);
+    assert_eq!(shape_of("INVO1CE DATE"), "lnvolce date");
+    let label = says(&["quaznorf"]);
+    assert!(label.test(&shape_of("quaznrf")));
 }

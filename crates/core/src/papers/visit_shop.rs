@@ -40,6 +40,7 @@ struct Sheet<'a> {
     /// How high most letters are.
     usual: f64,
 }
+/// What else many names are made of.
 static SPELLING: LazyLock<Speller> = LazyLock::new(|| {
     let mut names = speller(None);
     for w in r"auto automotive autos car cars tire tires lube oil service services service center garage motor motors motorsports repair repairs center centre parts brake
@@ -233,6 +234,7 @@ static CHAIN: LazyLock<Re> = LazyLock::new(|| {
         "big o",
     ])
 });
+/// Gas stations are called like their gas, and put the number of the station or a kind of gas behind it: 'SHELL V-POWER', 'ARCO 4471'.
 static STATION: LazyLock<Re> = LazyLock::new(|| {
     Re::new(
         r"^(?:arco|shell|esso|exxon|mobil|chevron|texaco|marathon|sunoco|circle k|conoco|valero|citgo|phillips 66|bp|speedway|gulf|sinclair|petro-canada|ultramar|husky)$",
@@ -681,7 +683,6 @@ fn points_of(p: &Part, s: &Sheet) -> f64 {
     if len(text) > 45
         || is_address(text)
         || NO_NAME.test(text)
-        || moods_of(text).contains(&Mood::Done) && names_part(text)
         || re!(r"[@$:_]|\.\w{3}|\d{2}[/-]\d{2}").test(text)
         || re!("[.!?]$").test(&re!(r"\b(?:inc|co|ltd|corp|st)\.$", "i").replace(text, ""))
     {
@@ -708,7 +709,10 @@ fn points_of(p: &Part, s: &Sheet) -> f64 {
         return 0.;
     }
     // 'Brake fluid' can be there twice as well. 'Twin Rivers Transmission' is a name.
-    let work = (!jobs_in(text).is_empty() || names_part(text)) && !((p.at < 6 || followed) && has_own_word(shape));
+    if moods_of(text).contains(&Mood::Done) && names_part(text) {
+        return 0.;
+    }
+    let work = !((p.at < 6 || followed) && has_own_word(shape)) && (names_part(text) || !jobs_in(text).is_empty());
     let site = s.sites.contains(&squash(text));
     let again = if site {
         2.
@@ -904,4 +908,10 @@ bridge! {
 "isAddress"=>|g|say(is_address(&g.get::<String>(0)?)),
 "isSurelyAddress"=>|g|say(is_surely_address(&g.get::<String>(0)?)),
 "shopOf"=>|g|or_undefined(shop_of(&g.get::<Vec<Line>>(0)?,&g.get(1)?)),
+}
+
+#[test]
+fn distinguishes_a_street_address_from_a_name() {
+    assert!(is_address("123 Cedar Road"));
+    assert!(!is_address("Cedar Auto"));
 }
