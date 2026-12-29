@@ -403,10 +403,19 @@ pub fn currency_for(locale: &str) -> &'static str {
     if EURO.split(' ').any(|one| one == region) { "EUR" } else { CURRENCIES.iter().find(|(known, _)| *known == region).map_or("USD", |(_, currency)| currency) }
 }
 
+fn locale(given: &mut crate::bridge::Given) -> Result<String, String> {
+    let locale: String = given.get(0)?;
+    if locale.split('-').all(|part| (1..=8).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_alphanumeric())) {
+        Ok(locale)
+    } else {
+        Err("Incorrect locale information provided".into())
+    }
+}
+
 bridge! {
     "NOT_A_MILEAGE" => |given| say(NOT_A_MILEAGE),
-    "unitsFor" => |given| say(units_for(&given.get::<String>(0)?)),
-    "currencyFor" => |given| say(currency_for(&given.get::<String>(0)?)),
+    "unitsFor" => |given| say(units_for(&locale(given)?)),
+    "currencyFor" => |given| say(currency_for(&locale(given)?)),
     "formatReading" => |given| say(format_reading(&given.get::<String>(0)?, given.get(1)?, &given.get::<String>(2)?, given.get(3)?)),
     "formatRange" => |given| say(format_range(&given.get::<String>(0)?, given.get(1)?, given.get(2)?, &given.get::<String>(3)?, given.get(4)?)),
     "formatChange" => |given| say(format_change(&given.get::<String>(0)?, given.get(1)?, given.get(2)?, &given.get::<String>(3)?, given.get(4)?)),
@@ -449,6 +458,14 @@ mod tests {
     fn no_gas_used() {
         assert_eq!(format_economy(0., Units::Us), "∞ mpg");
         assert_eq!(format_economy(f64::NEG_INFINITY, Units::Metric), "-∞ L/100 km");
+    }
+
+    #[test]
+    fn a_locale_uses_dashes() {
+        for name in ["currencyFor", "unitsFor"] {
+            let mut args = crate::bridge::Given::new(vec!["en_US".into()]);
+            assert_eq!(call(name, &mut args), Some(Err("Incorrect locale information provided".into())));
+        }
     }
 
     #[test]
