@@ -165,8 +165,21 @@ fn precision(value: f64, digits: usize) -> f64 {
     if value == 0. || !value.is_finite() {
         return value;
     }
+    // At an exact half, take the larger magnitude even if the last digit is even.
     let places = digits - 1;
-    number(&format!("{value:.places$e}"))
+    let scientific = format!("{value:.places$e}");
+    let exponent = scientific.split_once('e').and_then(|(_, n)| n.parse::<i32>().ok()).unwrap_or_default();
+    let decimals = places as i32 - exponent;
+    if (0..=100).contains(&decimals) {
+        return number(&to_fixed(value, decimals as u8));
+    }
+    if (-22..0).contains(&decimals) {
+        let step = 10f64.powi(-decimals);
+        if value.abs() % step == step / 2. {
+            return (value.abs() + step / 2.).copysign(value);
+        }
+    }
+    number(&scientific)
 }
 /// Without a format, Excel shows no more than eleven digits.
 fn general_of(value: f64) -> String {
@@ -203,4 +216,14 @@ fn clock_of(seconds: f64) -> String {
 bridge! {
 "FORMATS"=>|_g|say(&*FORMATS),
 "shownAs"=>|g|say(shown_as(&g.get::<String>(0)?,g.get(1)?,g.get::<Option<bool>>(2)?.unwrap_or_default())),
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exact_halves_in_the_last_shown_digit() {
+        assert_eq!(shown_as("General", 1000000000.25, false), "1000000000.3");
+        assert_eq!(shown_as("General", 10000000000.5, false), "10000000001");
+        assert_eq!(shown_as("0", 1000000000000005., false), "1000000000000010");
+    }
 }
