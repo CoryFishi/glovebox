@@ -120,7 +120,7 @@ fn failed(text: String) -> Value {
     json!({"content": [{"type": "text", "text": text}], "isError": true})
 }
 fn reply(id: &Value, result: Value) -> Value {
-    json!({"jsonrpc": "2.0", "id": id, "result": result})
+    json!({"result": result, "jsonrpc": "2.0", "id": id})
 }
 fn valid_id(id: &Value) -> bool {
     id.is_string() || id.as_f64().is_some_and(|n| n.fract() == 0. && n.abs() <= 9007199254740991.)
@@ -327,6 +327,19 @@ fn write(name: &str, a: &inputs::Args, g: &mut Garage) -> glovebox_files::Done<S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn success_and_error_keep_the_sdk_field_order() {
+        let mut workers = Workers::default();
+        let mut client = String::new();
+        for (method, expected) in [
+            ("ping", r#"{"result":{},"jsonrpc":"2.0","id":1}"#),
+            ("resources/list", r#"{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"Method not found"}}"#),
+        ] {
+            let line = json!({"jsonrpc":"2.0","id":1,"method":method}).to_string();
+            assert_eq!(request(line.as_bytes(), &mut client, &mut workers).unwrap().to_string(), expected);
+        }
+    }
 
     #[test]
     fn bad_lines_and_notifications_do_not_answer_or_start_a_worker() {
