@@ -1,7 +1,7 @@
 //! What nobody has filed yet and what wasn't clear on a paper, in words for Claude.
 use crate::{
     answers::*,
-    filled_in::{about_entry, came_on, is_from_app, unsure_of},
+    filled_in::{about_entry, app_entries, came_on, unsure_of},
     finding::key_of,
     garage::Found,
     papers::{keys_at, pages_text},
@@ -26,7 +26,7 @@ pub fn waiting_text(now: &Found) -> String {
 }
 pub fn waiting_for(now: &CarNow, units: glovebox_core::format::Units) -> String {
     let unclear = unclear_entries(now);
-    let unseen = now.entries.iter().filter(|e| is_from_app(e, now) && !unclear.contains(e)).count();
+    let unseen = app_entries(now).filter(|e| !is_unclear(e)).count();
     let how_many = if unclear.is_empty() { count(unseen, "entry", "entries") } else { count(unseen, "more entry", "more entries") };
     paragraphs!(
         bullets("Papers without an entry:", list_of(&now.waiting, |p| paper_line(p, now))),
@@ -45,7 +45,10 @@ pub fn waiting_for(now: &CarNow, units: glovebox_core::format::Units) -> String 
 }
 /// Whether the tank was full stands on no receipt, so that alone is no reason to ask.
 pub fn unclear_entries(now: &CarNow) -> Vec<&Entry> {
-    now.entries.iter().filter(|e| unsure_of(e).iter().any(|s| s != "full")).collect()
+    now.entries.iter().filter(|e| is_unclear(e)).collect()
+}
+fn is_unclear(entry: &Entry) -> bool {
+    unsure_of(entry).iter().any(|s| s != "full")
 }
 /// '20261227T102900Z-paper: PDF “invoice.pdf”, 3 pages, since Dec 27, 2026; it begins with “QUICK LUBE / Invoice 20418”'
 pub fn paper_line(p: &Same<Paper>, now: &CarNow) -> String {

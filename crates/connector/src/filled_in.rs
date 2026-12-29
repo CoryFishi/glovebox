@@ -11,17 +11,71 @@ use glovebox_core::{
 /// Whether the app made this from a paper and the owner had no hand in it yet.
 /// If the owner wrote it and added the paper later, it is still theirs.
 pub fn is_from_app(entry: &Entry, now: &CarNow) -> bool {
+    from_papers(entry, |id| {
+        now.papers.iter().find(|p| p.id == id)?;
+        Some(now.entries.iter().filter(|e| papers_in(e).iter().any(|paper| paper == id)).count())
+    })
+}
+
+/// When listing the whole log, count the rows of each paper just once.
+pub fn app_entries(now: &CarNow) -> impl Iterator<Item = &Entry> {
+    let mut rows: std::collections::HashMap<_, usize> = now.papers.iter().map(|p| (p.id.as_str(), 0)).collect();
+    for entry in &now.entries {
+        for id in paper_ids(entry) {
+            if let Some(count) = rows.get_mut(id) {
+                *count += 1;
+            }
+        }
+    }
+    now.entries.iter().filter(move |entry| from_papers(entry, |id| rows.get(id).copied()))
+}
+
+fn paper_ids(entry: &Entry) -> impl Iterator<Item = &str> {
+    let ids = papers_in(entry);
+    ids.iter().enumerate().filter_map(|(i, id)| (!ids[..i].contains(id)).then_some(id.as_str()))
+}
+
+fn from_papers(entry: &Entry, row_count: impl Fn(&str) -> Option<usize>) -> bool {
     if entry.by() != Some(Writer::Owner) || entry.auto().is_none_or(|a| a.touched == Some(true)) {
         return false;
     }
-    let papers = now.papers.iter().filter(|p| papers_in(entry).contains(&p.id));
     // The app gives the rows of a list one second each.
-    let rows: usize = papers.clone().map(|p| entries_from(p, now).len()).sum();
-    let first = papers.filter_map(|p| came_in(&p.id)).map(|d| d.0).min();
+    let mut rows = 0;
+    let first = paper_ids(entry)
+        .filter_map(|id| {
+            rows += row_count(id)?;
+            came_in(id).map(|d| d.0)
+        })
+        .min();
     came_in(entry.id()).zip(first).is_some_and(|(made, first)| made.0 >= first - (rows as i64 + 60) * 1000)
 }
 pub fn entries_from(p: &Paper, now: &CarNow) -> Vec<Entry> {
     now.entries.iter().filter(|e| papers_in(e).contains(&p.id)).cloned().collect()
+}
+
+#[test]
+fn a_paper_with_two_rows_allows_two_extra_seconds_even_when_named_twice() {
+    use glovebox_core::{
+        format::Units,
+        js::Date,
+        now::car_now,
+        records::{Auto, Kept, new_car, new_entry, new_note},
+    };
+    let at = Date(1_750_000_000_000);
+    let car = new_car("2012 Bird", Some(at));
+    let paper = new_entry(&car.id, Paper::default(), Some(at));
+    let row = |seconds: i64| {
+        let mut note = new_note(&car.id, "Blue Quill", Writer::Owner, Some(Date(at.0 - seconds * 1000)));
+        note.auto = Some(Auto::default());
+        note.papers = Some(vec![paper.id.clone(), paper.id.clone()]);
+        note.into_record()
+    };
+    let records = [row(62), row(63), paper.into_record()];
+    let now = car_now(&car.into(), &records, Units::Us, Some("2026-01-01")).unwrap();
+    let indexed = app_entries(&now).collect::<Vec<_>>();
+    assert_eq!(indexed, now.entries.iter().filter(|e| is_from_app(e, &now)).collect::<Vec<_>>());
+    assert_eq!(indexed.len(), 1);
+    assert_eq!(indexed[0].id(), records[0].id());
 }
 /// '“invoice.pdf” (key 20261227T102900Z-paper)'
 pub fn called_in(p: &Paper) -> String {
