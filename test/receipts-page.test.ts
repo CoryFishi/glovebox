@@ -208,7 +208,7 @@ inChrome('the pages for receipts in Chrome', ({ scenario }) => {
   });
 
   scenario('the folder of another Glovebox that is dropped brings its cars and their originals', async (visit, cleanUp) => {
-    const [there, page] = await Promise.all([visit({ picture: 'receipts' }), visit({ picture: 'receipts' })]);
+    const [there, page] = await Promise.all([visit({ picture: false }), visit({ picture: false })]);
     await goTo(there, '#/papers');
     await give(there, 'dealer-civic.pdf');
     await says(there, 'Filed: Oil and filter changed');
@@ -225,7 +225,7 @@ inChrome('the pages for receipts in Chrome', ({ scenario }) => {
   });
 
   scenario('a picture that is pasted is read, and a field keeps what is pasted into it', async (visit) => {
-    const page = await garage(visit, [TORRENT], { picture: 'receipts' });
+    const page = await garage(visit, [TORRENT], { picture: false });
     const photo = [...(await readFile(join('test', 'papers', 'quick-lube-torrent.jpg')))];
     await goTo(page, '#/car/2008-pontiac-torrent/new/note');
     await heading(page, 'Write a note');
@@ -310,7 +310,7 @@ inChrome('the pages for receipts in Chrome', ({ scenario }) => {
   });
 
   scenario('a photo that is hard to read can be answered by hand or taken again', async (visit) => {
-    const page = await seeded(visit, BLURRED, { picture: 'receipts' });
+    const page = await seeded(visit, BLURRED, { picture: false });
     const ask = page.locator('.ask');
     const blurred = ask.getByRole('heading', { name: 'This is hard to read. Another photo may help.' });
     await blurred.waitFor();
@@ -329,7 +329,7 @@ inChrome('the pages for receipts in Chrome', ({ scenario }) => {
   });
 
   scenario('a better photo takes the place of the old one, and Undo brings that back', async (visit) => {
-    const page = await garage(visit, [TORRENT], { picture: 'receipts' });
+    const page = await garage(visit, [TORRENT], { picture: false });
     const [old, better] = await Promise.all([24, 30].map((size) => photoOf(page, `${size}.jpg`, receipt({ on: lastWeek }), size)));
     const original = async () => {
       const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save it' }).click()]);
@@ -356,7 +356,7 @@ inChrome('the pages for receipts in Chrome', ({ scenario }) => {
   });
 
   scenario('the photos of one invoice lie together until its owner separates them, and Undo puts them together again', async (visit) => {
-    const page = await garage(visit, [TORRENT], { picture: 'receipts' });
+    const page = await garage(visit, [TORRENT], { picture: false });
     const texts = inTwo({ shop: 'lopez', on: lastWeek, number: '40811', car: TORRENT, lines: [['Replace front brake pads', 189], ['Rotate tires', 25], ['Replace battery', 164], ['Coolant flush', 96]] });
     await pick(page, 'Choose files', ...(await Promise.all(texts.map((text, index) => photoOf(page, `page-${index + 1}.jpg`, text)))));
     await says(page, 'Filed: ');
@@ -408,7 +408,7 @@ inChrome('the pages for receipts in Chrome', ({ scenario }) => {
   });
 
   scenario('a receipt gets into the log with nothing but the keyboard', async (visit) => {
-    const page = await garage(visit, [TORRENT], { picture: 'receipts' });
+    const page = await garage(visit, [TORRENT], { picture: false });
     const enter = async (button: Locator) => {
       await tabTo(button);
       await page.keyboard.press('Enter');
@@ -520,7 +520,7 @@ inChrome('the pages for receipts in Chrome', ({ scenario }) => {
   });
 
   scenario('a photo waits until the part that reads it can be loaded', async (visit) => {
-    const page = await garage(visit, [TORRENT], { picture: 'receipts', serviceWorkers: 'block' });
+    const page = await garage(visit, [TORRENT], { picture: false, serviceWorkers: 'block' });
     await page.route('**/*.onnx', (route) => route.abort());
     await pick(page, 'Choose files', await photoOf(page, 'image.jpg', receipt({ on: lastWeek })));
     const question = 'Glovebox couldn’t load the part that reads photos. Check your connection and try again.';
@@ -533,7 +533,7 @@ inChrome('the pages for receipts in Chrome', ({ scenario }) => {
   }, /ERR_FAILED/);
 
   scenario('a receipt that went to the wrong car gets to the right one', async (visit) => {
-    const page = await garage(visit, [TORRENT, CIVIC], { picture: 'receipts' });
+    const page = await garage(visit, [TORRENT, CIVIC], { picture: false });
     await choose(page, ['receipt.txt', receipt({ car: '', on: lastWeek })]);
     await press(page, 'The Torrent');
     await says(page, 'Filed for the Torrent: Front brake pads replaced.');
@@ -558,7 +558,7 @@ inChrome('the pages for receipts in Chrome', ({ scenario }) => {
   });
 
   scenario('what is deleted can be taken back even if the page takes long to leave', async (visit) => {
-    const page = await visit({ picture: 'receipts' });
+    const page = await visit({ picture: false });
     await goTo(page, '#/papers');
     await give(page, 'dealer-civic.pdf');
     await says(page, 'Filed: Oil and filter changed');
@@ -611,7 +611,7 @@ inChrome('the pages for receipts in Chrome', ({ scenario }) => {
   });
 
   scenario('what nobody can tell gets into the log with a form, and then nothing is asked any more', async (visit) => {
-    const page = await garage(visit, [TORRENT], { picture: 'receipts' });
+    const page = await garage(visit, [TORRENT], { picture: false });
     await choose(page, ['letter.txt', LETTER]);
     await says(page, 'Glovebox can’t tell what “letter.txt” is about.');
     const asked = page.locator('.ask').getByRole('heading', { name: 'What is this about?' });
@@ -693,7 +693,7 @@ inChrome('the pages for receipts in Chrome', ({ scenario }) => {
   }
 
   scenario('a mileage that doesn’t fit the log is left out until its owner has said what is right', async (visit) => {
-    const page = await garage(visit, [TORRENT], { picture: 'receipts' });
+    const page = await garage(visit, [TORRENT], { picture: false });
     await choose(page, ['oil.txt', receipt({ on: longAgo, title: 'Invoice 3207', car: `${TORRENT}     Mileage 151,204`, lines: [['Conventional oil change 5W-30', 49.99]] })]);
     await says(page, 'Filed: Oil and filter changed.');
     await choose(page, ['tires.txt', receipt({ on: lastWeek, car: `${TORRENT}     Mileage 115,204`, lines: [['Rotate tires', 25]] })]);
@@ -760,7 +760,7 @@ inChrome('the pages for receipts in Chrome', ({ scenario }) => {
   });
 
   scenario('a form is filled in from the receipt, and what its owner changes there stays as they typed it', async (visit) => {
-    const page = await garage(visit, [TORRENT], { picture: 'receipts' });
+    const page = await garage(visit, [TORRENT], { picture: false });
     await choose(page, ['receipt.txt', receipt({ ...LABOR, on: lastWeek, car: `${TORRENT}     Mileage 151,204` })]);
     await press(page, 'Just keep it');
     await openFirst(page);

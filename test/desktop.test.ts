@@ -19,7 +19,7 @@ import { changed, newCar, newEntry, newNote, newPaper, only, type GloveboxRecord
 import type { Change } from '../src/core/versions.ts';
 import { addNote } from '../src/mcp/folder.ts';
 import type { DesktopShelf } from '../src/web/desktop-shelf.ts';
-import { give, goTo, heading, isDrawn, openFirst, press, says, soon } from './in-chrome.ts';
+import { give, goTo, heading, isDrawn, openFirst, press, says, SLOW, soon } from './in-chrome.ts';
 
 /**
  * The finished desktop app, always with a data folder of its own. Most of it
@@ -32,6 +32,9 @@ const civic = newCar('2026 Honda Civic Hybrid', new Date('2026-12-02T12:00:00Z')
 
 /** Whoever is working on this computer can name a script here that keeps the windows off the screen. */
 const ASIDE = process.env.GLOVEBOX_ASIDE ? ['-r', process.env.GLOVEBOX_ASIDE] : [];
+
+/** Nothing here looks at the 3D cars, and without a graphics card they take longer to draw than everything else together. */
+const FLAT = SLOW > 1 ? ['--disable-3d-apis'] : [];
 
 /** Nothing of a test belongs in somebody's Recycle Bin. It lands in the folder "Bin" next to the cars instead. */
 const BIN = `
@@ -326,8 +329,8 @@ describe('the desktop app', () => {
     await shelf.evaluate((shelf, car) => shelf.save(car), torrent);
     const before = await contentOf(data, /^(Cars|settings)/);
 
-    const windows = process.platform === 'win32' ? ['..\\\\settings.json', 'C:\\\\Windows\\\\win.ini', 'C:win.ini'] : [];
-    for (const name of [...windows, '../settings.json', '/etc/hosts', join(data, 'settings.json'), 'a/b.pdf', '..', '.', '', 'paper.pdf:stream', 'paper\\0.pdf', 7, null]) {
+    const windows = process.platform === 'win32' ? ['..\\settings.json', 'C:\\Windows\\win.ini', 'C:win.ini', 'a\\b.pdf'] : [];
+    for (const name of [...windows, '../settings.json', '/etc/hosts', join(data, 'settings.json'), 'a/b.pdf', '..', '.', '', 'paper.pdf:stream', 'paper\0.pdf', 7, null]) {
       for (const ask of ['file', 'done', 'put'] as const) {
         const answer = page.evaluate(async ([ask, name]): Promise<unknown> => window.glovebox?.inbox[ask](name as string, new Uint8Array([1])), [ask, name] as const);
         await assert.rejects(answer, /The name of a file was expected/, `${ask} ${name}`);
@@ -775,7 +778,7 @@ describe('the desktop app', () => {
   async function start(given?: string): Promise<Running & { shelf: JSHandle<DesktopShelf> }> {
     const running = await launch(given);
     const { page } = running;
-    page.setDefaultTimeout(10_000);
+    page.setDefaultTimeout(10_000 * SLOW);
     await page.goto('app://glovebox/parts/empty.html');
     const shelf = await page.evaluateHandle(async (part) => {
       const { DesktopShelf } = await import(part);
@@ -791,7 +794,7 @@ describe('the desktop app', () => {
     const running = await launch(given);
     const { app, data, page } = running;
     // Reading a photo takes a few seconds, and in a window that nobody sees even longer.
-    page.setDefaultTimeout(30_000);
+    page.setDefaultTimeout(30_000 * SLOW);
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.setBackgroundThrottling(false));
     await page.getByRole('heading', { level: 1 }).waitFor();
     await goTo(page, '#/papers');
@@ -802,8 +805,8 @@ describe('the desktop app', () => {
   async function launch(given?: string): Promise<Running> {
     const data = given ?? (await mkdtemp(join(tmpdir(), 'glovebox-data-')));
     // Chromium still hides Bluetooth on Linux.
-    const args = [...ASIDE, '-r', join(made, 'bin.cjs'), `--user-data-dir=${data}`, '--enable-blink-features=WebBluetooth', '--phone-host=127.0.0.1', program];
-    const app = await _electron.launch({ args, chromiumSandbox: true, timeout: 20_000 });
+    const args = [...ASIDE, ...FLAT, '-r', join(made, 'bin.cjs'), `--user-data-dir=${data}`, '--enable-blink-features=WebBluetooth', '--phone-host=127.0.0.1', program];
+    const app = await _electron.launch({ args, chromiumSandbox: true, timeout: 20_000 * SLOW });
     return {
       app,
       page: await app.firstWindow(),

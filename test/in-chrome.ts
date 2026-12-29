@@ -14,6 +14,9 @@ import { someCar } from './help.ts';
  * the clipboard and the folder picker are stand-ins.
  */
 
+/** How much longer everything may take. The computers of GitHub have few processors and no graphics card. */
+export const SLOW = process.env.CI ? 4 : 1;
+
 /** The system may hand out one of these for the page, and Chrome keeps websites away from them. */
 const REFUSED = [1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080];
 
@@ -49,8 +52,8 @@ async function hasGraphicsCard(browser: Browser): Promise<boolean> {
 
 interface Setting {
   from?: PreviewServer;
-  /** `receipts` draws what lies in front of the car, but not the car, so it costs little even without a graphics card. */
-  picture?: boolean | 'receipts';
+  /** Whether it draws the car. A receipt is drawn in any case, because that costs little even without a graphics card. */
+  picture?: boolean;
   onDisk?: boolean;
 }
 
@@ -71,7 +74,7 @@ export const TORRENT = '2008 Pontiac Torrent';
 export const CIVIC = '2026 Honda Civic Hybrid';
 export const lean = someCar({ light: true, codes: { stored: ['P0171'], pending: [], permanent: [] } });
 
-const usual = Math.max(2, Math.floor(availableParallelism() / 2));
+const usual = SLOW > 1 ? 1 : Math.max(2, Math.floor(availableParallelism() / 2));
 
 /** `atOnce` is how many tests run at the same time, at most. Reading a photo takes every core there is, so tests that do it need a lower number. */
 export function inChrome(about: string, tests: (tools: Tools) => void, atOnce = usual): void {
@@ -109,7 +112,7 @@ export function inChrome(about: string, tests: (tools: Tools) => void, atOnce = 
     const serve = () => preview({ logLevel: 'error', build: { outDir: made }, preview: { port: 0, host: 'localhost' } });
 
     const scenario = (name: string, run: Run, expected?: RegExp) =>
-      void test(name, { timeout: 120_000 }, async (context) => {
+      void test(name, { timeout: 120_000 * SLOW }, async (context) => {
         const chrome = browser;
         if (!chrome) return context.skip('Google Chrome is not installed');
         const problems: string[] = [];
@@ -120,16 +123,15 @@ export function inChrome(about: string, tests: (tools: Tools) => void, atOnce = 
           const given: BrowserContextOptions = { locale: 'en-US', reducedMotion: 'reduce', ...options };
           const context = onDisk ? await openOnDisk(given, leftovers) : await chrome.newContext(given);
           leftovers.defer(() => context.close());
-          context.setDefaultTimeout(20_000);
+          context.setDefaultTimeout(20_000 * SLOW);
           context.on('weberror', (error) => problems.push(String(error.error())));
           context.on('console', (message) => {
-            const isExpected = (picture !== true && message.text().includes('Error creating WebGL context')) || expected?.test(message.text());
+            const isExpected = (!picture && message.text().includes('Error creating WebGL context')) || expected?.test(message.text());
             if (message.type() === 'error' && !isExpected) problems.push(message.text());
           });
           await context.addInitScript(standIns);
           // Then the page says that this browser can’t draw the car, and everything else has to work without it.
-          if (!picture) await context.addInitScript(() => void (HTMLCanvasElement.prototype.getContext = () => null));
-          if (picture === 'receipts') {
+          if (!picture) {
             await context.addInitScript(() => {
               const its = HTMLCanvasElement.prototype.getContext;
               const flat = function (this: HTMLCanvasElement, kind: string, how?: unknown) {
@@ -166,7 +168,7 @@ export const goTo = (page: Page, hash: string) => page.evaluate((hash) => void (
 export const says = (page: Page, text: string) => page.getByRole('status').getByText(text).waitFor();
 /** Holds before long. The page doesn't wait for the disk, so nobody can tell when. */
 export async function soon(check: () => Promise<void>): Promise<void> {
-  for (const end = Date.now() + 10_000; ; await new Promise((next) => setTimeout(next, 50))) {
+  for (const end = Date.now() + 10_000 * SLOW; ; await new Promise((next) => setTimeout(next, 50))) {
     try {
       return await check();
     } catch (error) {

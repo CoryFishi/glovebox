@@ -52,6 +52,10 @@ const fleet = `Vehicle,Date,Odometer,Service,Cost
 const worksOf = (box: Box) => box.entries('work').map(({ car, on, jobs }) => `${car.slice(5, 10)} ${on} ${jobs.join('+')}`).sort();
 const asksOf = (box: Box, car = torrent) => box.waiting(car).map(({ question, matter, sharesPage }) => [question?.ask, matter.is === 'visit' && matter.visit.cost?.value.amount, sharesPage]);
 const numbersOf = (box: Box, car = torrent) => box.waiting(car).map(({ matter }) => matter.is === 'visit' && matter.visit.number?.value);
+/** In time and not in turns, because some of the work happens on other threads. */
+async function until(isSo: () => boolean) {
+  for (const end = performance.now() + 10_000; !isSo() && performance.now() < end; ) await new Promise((resolve) => setImmediate(resolve));
+}
 const asked = (box: Box, ask: string) => box.waiting(torrent).find(({ question }) => question?.ask === ask)!;
 
 suite('incoming: what is said', () => {
@@ -214,7 +218,7 @@ suite('incoming: while something else happens', () => {
     await box.add(photo('1.jpg', inTwo(brakes)[0]));
     isClosed = true;
     void box.intake.add([photo('2.jpg', inTwo(brakes)[1])]);
-    for (let turn = 0; turn < 500 && box.papers().length === 1; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    await until(() => box.papers().length > 1);
     assert.deepEqual([worksOf(box), box.papers().length], [['ponti 2026-11-21 front-pads+brake-fluid'], 2]);
   });
 
@@ -956,7 +960,7 @@ suite('incoming: a better photo', () => {
     const [old] = box.papers();
     isClosed = true;
     void box.intake.add([photo('2.jpg', receipt(brakes))], { insteadOf: old!.id });
-    for (let turn = 0; turn < 500 && box.papers().some(({ id }) => id === old!.id); turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    await until(() => box.papers().every(({ id }) => id !== old!.id));
     assert.deepEqual([worksOf(box), box.papers().map(({ name }) => name)], [['ponti 2026-11-21 front-pads+brake-fluid'], ['2.jpg']]);
   });
 

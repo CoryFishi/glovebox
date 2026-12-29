@@ -6,7 +6,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { only } from '../src/core/records.ts';
 import { someCar } from './help.ts';
-import { addCar, carIs, checkUp, CIVIC, comeBack, files, follow, give, goTo, hasFocus, heading, inChrome, lean, openCar, openTab, PHONE, plugIn, press, saved, says, SCREENS, tabTo, TORRENT } from './in-chrome.ts';
+import { addCar, carIs, checkUp, CIVIC, comeBack, files, follow, give, goTo, hasFocus, heading, inChrome, lean, openCar, openTab, PHONE, plugIn, press, saved, says, SCREENS, SLOW, tabTo, TORRENT } from './in-chrome.ts';
 
 /** Its address and its folder. */
 const AT = '2008-pontiac-torrent';
@@ -519,7 +519,7 @@ inChrome('the page in Chrome', ({ scenario, serve }) => {
     await follow(page, 'Run a check-up');
     await press(page, 'Start the check-up');
     // Every answer from the adapter waits for the next frame, and there are more than a hundred.
-    await page.getByText('Check-up done.').waitFor({ timeout: 60_000 });
+    await page.getByText('Check-up done.').waitFor({ timeout: 60_000 * SLOW });
     await openTab(page, 'Check-ups');
     // Three came with the car.
     const older = page.getByRole('button', { name: 'Older check-up' });

@@ -308,7 +308,7 @@ const hashOf = (content: Uint8Array) => createHash('sha256').update(content).dig
 const markOf = async (name: string) => hashOf(await original(name));
 
 async function receipts(visit: Visit, options: Parameters<Visit>[0] = {}): Promise<Page> {
-  const page = await visit({ picture: 'receipts', ...options });
+  const page = await visit({ picture: false, ...options });
   await goTo(page, '#/papers');
   await heading(page, 'Receipts');
   return page;
