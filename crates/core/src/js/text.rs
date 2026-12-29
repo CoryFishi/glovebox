@@ -83,6 +83,9 @@ pub fn nfc(text: &str) -> String {
 pub fn nfkc(text: &str) -> String {
     if text.is_ascii() { text.to_owned() } else { host::normalize(text, "NFKC") }
 }
+pub fn nfkd(text: &str) -> String {
+    if text.is_ascii() { text.to_owned() } else { host::normalize(text, "NFKD") }
+}
 
 /// `text.charAt(0).toUpperCase() + text.slice(1)`
 pub fn upper_first(text: &str) -> String {
