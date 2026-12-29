@@ -225,12 +225,18 @@ fn the_inbox_shows_what_is_finished_the_oldest_first() {
     let (inbox, folder) = (Inbox::default(), cars.join("Inbox"));
     assert!(named(&inbox, &folder).is_empty());
     fs::create_dir_all(folder.join("folder")).unwrap();
-    for name in ["b.pdf", "a.jpg", "Thumbs.db", "desktop.ini", "~$book.xlsx", ".hidden", "c.pdf.crdownload"] {
-        fs::write(folder.join(name), name).unwrap();
-        sleep(Duration::from_millis(20));
-    }
-    // A scanner may still be writing.
-    let first = inbox.list(&folder);
+    // A scanner may still be writing. On a computer that was busy for too long in between, the first one is finished already.
+    let first = loop {
+        let start = Instant::now();
+        for name in ["b.pdf", "a.jpg", "Thumbs.db", "desktop.ini", "~$book.xlsx", ".hidden", "c.pdf.crdownload"] {
+            fs::write(folder.join(name), name).unwrap();
+            sleep(Duration::from_millis(20));
+        }
+        let first = inbox.list(&folder);
+        if start.elapsed() < Duration::from_millis(600) {
+            break first;
+        }
+    };
     assert!(first.files.is_empty() && first.look_again);
     sleep(Duration::from_millis(900));
     let ready = inbox.list(&folder);
