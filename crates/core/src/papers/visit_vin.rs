@@ -141,6 +141,9 @@ fn is_nearly_proven(vin: &str) -> bool {
 
 /// Whether a text has a whole VIN in it, also one that was read wrong.
 pub fn has_vin(text: &str) -> bool {
+    if text.len() < 15 || text.bytes().filter(u8::is_ascii_digit).nth(3).is_none() {
+        return false;
+    }
     let lines = lines_of(&[Row::new(RowOnPaper { text: text.to_owned(), ..Default::default() })]);
     let Some(line) = lines.first() else { return false };
     let words = words_of(line);
