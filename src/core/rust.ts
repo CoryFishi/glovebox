@@ -1,0 +1,211 @@
+/**
+ * The way into the Rust core. `crates/page` is the other side: values travel as JSON through the memory of the
+ * WebAssembly, and what JSON has no word for is an object with one field, such as `{ $date: … }`.
+ */
+
+type Call = (...given: never[]) => unknown;
+interface Exports {
+  memory: WebAssembly.Memory;
+  start(): void;
+  room(length: number): number;
+  call(): number;
+  answer(): number;
+  keep(): void;
+  forget(number: number): void;
+}
+
+const encoder = new TextEncoder();
+// It would swallow a mark at the start of a text otherwise.
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+const isRecord = (value: object) => 'kind' in value && 'id' in value && 'at' in value && typeof value.kind === 'string' && typeof value.id === 'string';
+
+async function bytesOf(file: URL): Promise<Response | Uint8Array<ArrayBuffer>> {
+  // Tests run in Node, which fetches no files.
+  return file.protocol === 'file:' ? new Uint8Array(process.getBuiltinModule('node:fs').readFileSync(file)) : fetch(file);
+}
+
+/** What the Rust side asks for, see `js/host.rs`. */
+function asked(memory: () => WebAssembly.Memory, onTell: (text: string) => void) {
+  const patterns: { first: RegExp; all: RegExp; hasGroups: boolean }[] = [];
+  // One that is empty is never handed over.
+  const texts: string[] = Array(257).fill('');
+  let answer: Uint8Array = new Uint8Array();
+  const read = (at: number, length: number) => decoder.decode(new Uint8Array(memory().buffer, at, length));
+  const placesOf = (found: RegExpExecArray, hasGroups: boolean) =>
+    hasGroups ? found.indices!.flatMap((ends) => ends ?? [-1, -1]) : [found.index, found.index + found[0].length];
+  return {
+    now: () => Date.now(),
+    offset: (moment: number) => new Date(moment).getTimezoneOffset() * -60_000,
+    from_local(moment: number) {
+      const day = new Date(moment);
+      return new Date(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), day.getUTCHours(), day.getUTCMinutes(), day.getUTCSeconds(), day.getUTCMilliseconds()).getTime();
+    },
+    pow: Math.pow,
+    ln: Math.log,
+    sin: Math.sin,
+    hypot: Math.hypot,
+    compare: (a: number, aLength: number, b: number, bLength: number) => read(a, aLength).localeCompare(read(b, bLength), 'en-US'),
+    normalize(at: number, length: number, form: number, withoutMarks: number) {
+      const text = read(at, length).normalize(['NFC', 'NFD', 'NFKC', 'NFKD'][form]);
+      answer = encoder.encode(withoutMarks ? text.replace(/\p{M}/gu, '') : text);
+      return answer.length;
+    },
+    decode(at: number, length: number, charset: number, charsetLength: number, fatal: number) {
+      try {
+        answer = encoder.encode(new TextDecoder(read(charset, charsetLength), { fatal: fatal !== 0 }).decode(new Uint8Array(memory().buffer, at, length)));
+        return answer.length;
+      } catch {
+        // An unknown charset, or bytes that don't fit it.
+        return -1;
+      }
+    },
+    take: (at: number) => new Uint8Array(memory().buffer, at, answer.length).set(answer),
+    pattern(number: number, at: number, length: number, flagsAt: number, flagsLength: number) {
+      const source = read(at, length), flags = read(flagsAt, flagsLength);
+      const groups = new RegExp(`${source}|`, flags).exec('')!.length;
+      // Places of groups take the browser a second look, so they are asked for only where there are any.
+      patterns[number] = { first: new RegExp(source, flags), all: new RegExp(source, `${flags}g${groups > 1 ? 'd' : ''}`), hasGroups: groups > 1 };
+      return groups;
+    },
+    text: (place: number, at: number, length: number) => void (texts[place] = read(at, length)),
+    test: (pattern: number, place: number) => Number(patterns[pattern]!.first.test(texts[place]!)),
+    find(pattern: number, place: number, from: number, all: number) {
+      const { all: exact, hasGroups } = patterns[pattern]!, text = texts[place]!;
+      exact.lastIndex = from;
+      let places: number[] = [];
+      if (all) for (const found of text.matchAll(exact)) places.push(...placesOf(found as RegExpExecArray, hasGroups));
+      else {
+        const found = exact.exec(text);
+        if (found) places = placesOf(found, hasGroups);
+      }
+      answer = new Uint8Array(Int32Array.from(places).buffer);
+      return answer.length;
+    },
+    tell: (at: number, length: number) => onTell(read(at, length)),
+    failed(at: number, length: number): never {
+      throw new Error(read(at, length));
+    },
+  };
+}
+
+/** One WebAssembly file with a part of the core. */
+export interface Part {
+  /** Loads it. Nothing can be called before that is done. */
+  load(): Promise<void>;
+  /** The function `name` of `src/core/{module}`. */
+  of<F extends Call>(module: string, name: string): F;
+  /** The constant `name`. */
+  constant<T>(module: string, name: string): T;
+  /** Hears what a check-up wants to have done, see `live.ts`. */
+  onTell(listener: (text: string) => void): void;
+}
+
+export function part(file: URL): Part {
+  let rust: Exports | undefined;
+  let loading: Promise<void> | undefined;
+  let tell: (text: string) => void = () => {};
+
+  const numbers = new WeakMap<object, number>();
+  const kept = new Map<number, WeakRef<object>>();
+  const gone = new FinalizationRegistry((number: number) => {
+    kept.delete(number);
+    rust!.forget(number);
+  });
+  let last = 0;
+  let toKeep: string[] = [];
+
+  /** Every record goes over once. After that its number says it, see `same.rs`. */
+  function numberOf(record: object): number {
+    const known = numbers.get(record);
+    if (known) return known;
+    const number = ++last;
+    numbers.set(record, number);
+    kept.set(number, new WeakRef(record));
+    gone.register(record, number);
+    toKeep.push(`[${number},${fieldsOf(record)}]`);
+    return number;
+  }
+  function fieldsOf(value: object): string {
+    let out = '';
+    for (const [name, one] of Object.entries(value)) if (one !== undefined) out += `${out && ','}${JSON.stringify(name)}:${written(one)}`;
+    return `{${out}}`;
+  }
+  function written(value: unknown): string {
+    if (value === undefined) return '{"$undef":true}';
+    if (typeof value === 'number' && !Number.isFinite(value)) return `{"$num":"${value}"}`;
+    if (typeof value !== 'object' || value === null) return JSON.stringify(value);
+    if (Array.isArray(value)) return `[${value.map(written).join()}]`;
+    if (value instanceof Date) return `{"$date":${JSON.stringify(value.getTime())}}`;
+    if (value instanceof Uint8Array) return `{"$bytes":"${toBase64(value)}"}`;
+    if (value instanceof Map) return `{"$map":${written([...value])}}`;
+    if (value instanceof Set) return `{"$set":${written([...value])}}`;
+    return isRecord(value) ? `{"$ref":${numberOf(value)},"kind":${JSON.stringify((value as { kind: string }).kind)}}` : fieldsOf(value);
+  }
+  function opened(value: unknown): unknown {
+    if (typeof value !== 'object' || value === null) return value;
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) value[i] = opened(value[i]);
+      return value;
+    }
+    const fields = value as Record<string, unknown>;
+    if ('$ref' in fields) return kept.get(fields.$ref as number)!.deref();
+    if ('$undef' in fields) return undefined;
+    if ('$num' in fields) return Number(fields.$num);
+    if ('$date' in fields) return new Date((fields.$date as number | null) ?? NaN);
+    if ('$bytes' in fields) return fromBase64(fields.$bytes as string);
+    if ('$set' in fields) return new Set(opened(fields.$set) as unknown[]);
+    if ('$map' in fields) return new Map(opened(fields.$map) as [unknown, unknown][]);
+    for (const name in fields) fields[name] = opened(fields[name]);
+    return value;
+  }
+
+  function hand(text: string): Exports {
+    if (!rust) throw new Error(`${file.pathname} is not loaded yet`);
+    const bytes = encoder.encode(text);
+    const at = rust.room(bytes.length);
+    new Uint8Array(rust.memory.buffer, at, bytes.length).set(bytes);
+    return rust;
+  }
+  function call(module: string, name: string, given: unknown[]): unknown {
+    // The records stay alive until the answer is here, because `given` holds them.
+    const question = `["${module}","${name}"${given.map((one) => `,${written(one)}`).join('')}]`;
+    if (toKeep.length > 0) {
+      const all = `[${toKeep.join()}]`;
+      toKeep = [];
+      hand(all).keep();
+    }
+    const answering = hand(question);
+    const length = answering.call();
+    const answer = decoder.decode(new Uint8Array(answering.memory.buffer, answering.answer(), length));
+    if (answer.startsWith('n')) throw new Error(answer.slice(1));
+    const value: unknown = JSON.parse(answer.slice(1));
+    // In a text the quotation mark would have a backslash before it.
+    return answer.includes('{"$') ? opened(value) : value;
+  }
+
+  async function start() {
+    let memory: WebAssembly.Memory;
+    const imports = { page: asked(() => memory, (text) => tell(text)) };
+    const bytes = await bytesOf(file);
+    const { instance } = bytes instanceof Response ? await WebAssembly.instantiateStreaming(bytes, imports) : await WebAssembly.instantiate(bytes, imports);
+    rust = instance.exports as unknown as Exports;
+    memory = rust.memory;
+    rust.start();
+  }
+  return {
+    load: () => (loading ??= start().catch((error: unknown) => {
+      loading = undefined;
+      throw error;
+    })),
+    of: <F extends Call>(module: string, name: string) => ((...given: unknown[]) => call(module, name, given)) as unknown as F,
+    onTell: (listener) => void (tell = listener),
+    constant: <T>(module: string, name: string) => call(module, name, []) as T,
+  };
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let text = '';
+  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(text);
+}
+const fromBase64 = (text: string) => Uint8Array.from(atob(text), (sign) => sign.charCodeAt(0));

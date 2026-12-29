@@ -1,8 +1,26 @@
 //! Texts. JavaScript counts them in UTF-16 units, Rust in bytes. Wherever a length or a place is compared with a number,
 //! it has to be counted as there.
 
+use super::host;
 use std::cmp::Ordering;
-use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+
+/// TextDecoder with its usual handling of a byte order mark. None if the name is unknown,
+/// or for broken text when a clean reading was asked for.
+pub fn decode(bytes: &[u8], charset: &str, fatal: bool) -> Option<String> {
+    let label = charset.trim_matches(|c| matches!(c, '\t' | '\n' | '\x0c' | '\r' | ' ')).to_ascii_lowercase();
+    if matches!(label.as_str(), "utf-8" | "utf8" | "unicode-1-1-utf-8" | "unicode11utf8" | "unicode20utf8" | "x-unicode20utf8") {
+        let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+        return if fatal { std::str::from_utf8(bytes).ok().map(String::from) } else { Some(String::from_utf8_lossy(bytes).into_owned()) };
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let encoding = encoding_rs::Encoding::for_label_no_replacement(label.as_bytes())?;
+        let (text, errors) = encoding.decode_with_bom_removal(bytes);
+        (!fatal || !errors).then(|| text.into_owned())
+    }
+    #[cfg(target_arch = "wasm32")]
+    host::decode(bytes, &label, fatal)
+}
 
 /// `text.length`
 pub fn len(text: &str) -> usize {
@@ -53,17 +71,17 @@ pub fn compare(a: &str, b: &str) -> Ordering {
 
 /// `text.normalize('NFD').replace(/\p{M}/gu, '')`: 'Citroën' becomes 'Citroen'
 pub fn without_accents(text: &str) -> String {
-    if text.is_ascii() { text.to_owned() } else { text.nfd().filter(|sign| !is_combining_mark(*sign)).collect() }
+    if text.is_ascii() { text.to_owned() } else { host::without_marks(text, "NFD") }
 }
 /// The same with `NFKD`, which also takes '½' apart
 pub fn without_accents_or_forms(text: &str) -> String {
-    if text.is_ascii() { text.to_owned() } else { text.nfkd().filter(|sign| !is_combining_mark(*sign)).collect() }
+    if text.is_ascii() { text.to_owned() } else { host::without_marks(text, "NFKD") }
 }
 pub fn nfc(text: &str) -> String {
-    text.nfc().collect()
+    if text.is_ascii() { text.to_owned() } else { host::normalize(text, "NFC") }
 }
 pub fn nfkc(text: &str) -> String {
-    text.nfkc().collect()
+    if text.is_ascii() { text.to_owned() } else { host::normalize(text, "NFKC") }
 }
 
 /// `text.charAt(0).toUpperCase() + text.slice(1)`
@@ -78,7 +96,7 @@ pub fn lower_first(text: &str) -> String {
 
 /// `a.localeCompare(b)`, the way English sorts
 pub fn locale_compare(a: &str, b: &str) -> Ordering {
-    plain_compare(a, b).unwrap_or_else(|| compare_as_words(a, b))
+    plain_compare(a, b).unwrap_or_else(|| host::compare(a, b))
 }
 
 /// Most of what gets sorted are days, ids and names in plain letters. Where the first two signs that differ aren't the same
@@ -98,17 +116,6 @@ fn plain_compare(a: &str, b: &str) -> Option<Ordering> {
         }
     }
     Some(a.len().cmp(&b.len()))
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn compare_as_words(a: &str, b: &str) -> Ordering {
-    use icu_collator::{Collator, CollatorBorrowed, options::CollatorOptions};
-    thread_local!(static ENGLISH: CollatorBorrowed<'static> = Collator::try_new(icu_locale_core::locale!("en-US").into(), CollatorOptions::default()).expect("English is always there"));
-    ENGLISH.with(|english| english.compare(a, b))
-}
-#[cfg(target_arch = "wasm32")]
-fn compare_as_words(a: &str, b: &str) -> Ordering {
-    js_sys::JsString::from(a).locale_compare(b, &js_sys::Array::new(), &js_sys::Object::new()).cmp(&0)
 }
 
 #[cfg(test)]
@@ -142,7 +149,7 @@ mod tests {
                 (0..=next(4)).map(|_| if next(3) == 0 { b"aAbBzZ09"[next(8) as usize] as char } else { char::from(b' ' + next(95) as u8) }).collect::<String>()
             });
             if let Some(order) = plain_compare(&a, &b) {
-                assert_eq!(order, compare_as_words(&a, &b), "{a:?} and {b:?}");
+                assert_eq!(order, host::compare(&a, &b), "{a:?} and {b:?}");
             }
         }
     }

@@ -1,6 +1,10 @@
 //! Things that many hands hold at once, as objects in JavaScript.
 
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{
+    Deserialize, Deserializer, Serialize, Serializer,
+    de::{DeserializeOwned, Error},
+};
+use serde_json::Value;
 use std::{fmt, ops::Deref, sync::Arc};
 
 /// Something that is cheap to hand on, because all of its copies share one value. Two are equal if they are the same one
@@ -57,13 +61,129 @@ impl<T: fmt::Debug> fmt::Debug for Same<T> {
         self.0.fmt(f)
     }
 }
-impl<T: Serialize> Serialize for Same<T> {
+impl<T: Serialize + 'static> Serialize for Same<T> {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        self.0.serialize(to)
+        match kept::number_of(Arc::as_ptr(&self.0).cast()) {
+            Some(number) => kept::Reference { number }.serialize(to),
+            None => self.0.serialize(to),
+        }
     }
 }
-impl<'de, T: Deserialize<'de>> Deserialize<'de> for Same<T> {
+impl<'de, T: DeserializeOwned + 'static> Deserialize<'de> for Same<T> {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        T::deserialize(from).map(Self::new)
+        if !kept::in_use() {
+            return T::deserialize(from).map(Self::new);
+        }
+        let value = Value::deserialize(from)?;
+        match kept::number_in(&value) {
+            Some(number) => kept::find(number).map(Self).map_err(D::Error::custom),
+            None => T::deserialize(&value).map(Self::new).map_err(D::Error::custom),
+        }
+    }
+}
+
+/// What the page has handed over before. It holds hundreds of records and asks many small questions about all of them, so
+/// each one makes the way through WebAssembly once, and then only its number does. On the way back a number becomes the very
+/// object the page has, so `===` keeps working there. Nothing is in here unless `put` is called, which only the page does.
+pub mod kept {
+    use super::{Arc, DeserializeOwned, Serialize, Value};
+    use std::{
+        any::Any,
+        cell::{Cell, RefCell},
+        collections::HashMap,
+    };
+
+    #[derive(Serialize)]
+    pub(super) struct Reference {
+        #[serde(rename = "$ref")]
+        pub number: u32,
+    }
+
+    struct Kept {
+        value: Value,
+        /// The same record can be read as different types, by functions that want to know more or less of it.
+        read: Vec<Read>,
+    }
+    struct Read {
+        place: *const (),
+        /// An `Arc` of some type.
+        shared: Box<dyn Any>,
+    }
+    #[derive(Default)]
+    struct Shelf {
+        kept: HashMap<u32, Kept>,
+        /// By where they are. Nothing else can be there for as long as they are kept.
+        numbers: HashMap<*const (), u32>,
+    }
+    thread_local! {
+        static SHELF: RefCell<Shelf> = RefCell::default();
+        static IN_USE: Cell<bool> = const { Cell::new(false) };
+        static ANSWERING: Cell<bool> = const { Cell::new(false) };
+        static LOOKED_UP: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub fn put(number: u32, value: Value) {
+        IN_USE.set(true);
+        SHELF.with_borrow_mut(|shelf| shelf.kept.insert(number, Kept { value, read: vec![] }));
+    }
+    /// The page has no use for it any more.
+    pub fn drop(number: u32) {
+        let gone = SHELF.with_borrow_mut(|shelf| {
+            let gone = shelf.kept.remove(&number);
+            for read in gone.iter().flat_map(|gone| &gone.read) {
+                shelf.numbers.remove(&read.place);
+            }
+            gone
+        });
+        std::mem::drop(gone);
+    }
+    pub(crate) fn in_use() -> bool {
+        IN_USE.get()
+    }
+    /// How many times a number was looked up so far.
+    pub(crate) fn looked_up() -> usize {
+        LOOKED_UP.get()
+    }
+    pub(super) fn number_in(value: &Value) -> Option<u32> {
+        value.get("$ref")?.as_u64().map(|number| number as u32)
+    }
+    /// Only in an answer: whatever the core writes down for itself says everything.
+    pub(super) fn number_of(place: *const ()) -> Option<u32> {
+        if ANSWERING.get() { SHELF.with_borrow(|shelf| shelf.numbers.get(&place).copied()) } else { None }
+    }
+    pub(crate) fn answering<T>(write: impl FnOnce() -> T) -> T {
+        ANSWERING.set(IN_USE.get());
+        let written = write();
+        ANSWERING.set(false);
+        written
+    }
+    pub(super) fn find<T: DeserializeOwned + 'static>(number: u32) -> Result<Arc<T>, String> {
+        LOOKED_UP.set(LOOKED_UP.get() + 1);
+        let known = SHELF.with_borrow(|shelf| {
+            let kept = shelf.kept.get(&number).ok_or_else(|| format!("nothing is kept as {number}"))?;
+            Ok::<_, String>(kept.read.iter().find_map(|read| read.shared.downcast_ref::<Arc<T>>()).cloned().ok_or_else(|| kept.value.clone()))
+        })?;
+        known.or_else(|value| {
+            let read = Arc::new(T::deserialize(&value).map_err(|error| error.to_string())?);
+            let place = Arc::as_ptr(&read).cast();
+            SHELF.with_borrow_mut(|shelf| {
+                shelf.numbers.insert(place, number);
+                if let Some(kept) = shelf.kept.get_mut(&number) {
+                    kept.read.push(Read { place, shared: Box::new(read.clone()) });
+                }
+            });
+            Ok(read)
+        })
+    }
+    /// The same with everything written out, for a type that doesn't share what it is made of.
+    pub(crate) fn written_out(value: Value) -> Value {
+        if let Some(number) = number_in(&value) {
+            return SHELF.with_borrow(|shelf| shelf.kept.get(&number).map(|kept| kept.value.clone())).unwrap_or(value);
+        }
+        match value {
+            Value::Array(all) => all.into_iter().map(written_out).collect(),
+            Value::Object(fields) => fields.into_iter().map(|(name, value)| (name, written_out(value))).collect(),
+            _ => value,
+        }
     }
 }

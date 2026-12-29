@@ -8,8 +8,6 @@ use crate::js::Re;
 use indexmap::IndexSet;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
-/// Tells whether two sentences are about the same thing. Papers name most things more than once.
-
 static SIDES: LazyLock<Re> = LazyLock::new(|| Re::new(r"^(?:left|right|front|rear|upper|lower|inner|outer|driver|passenger)$", ""));
 static EMPTY: LazyLock<Re> = LazyLock::new(|| {
     Re::new(

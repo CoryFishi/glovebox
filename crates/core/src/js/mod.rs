@@ -3,6 +3,7 @@
 #[macro_use]
 pub mod re;
 pub mod date;
+mod host;
 pub mod json;
 pub mod num;
 pub mod text;

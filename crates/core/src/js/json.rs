@@ -44,3 +44,7 @@ pub fn stringify(value: &(impl Serialize + ?Sized)) -> String {
 pub fn pretty(value: &(impl Serialize + ?Sized)) -> String {
     written(value, PrettyFormatter::with_indent(b"  "))
 }
+/// The text copy has one space per level.
+pub fn indented(value: &(impl Serialize + ?Sized)) -> String {
+    written(value, PrettyFormatter::with_indent(b" "))
+}

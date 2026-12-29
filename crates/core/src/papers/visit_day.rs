@@ -246,6 +246,7 @@ static LABELS: LazyLock<Vec<(Re, f64)>> = LazyLock::new(|| {
             5.,
         ),
         (says(&["date paid", "paid on", "payment date", "paid", "payment received", "posted", "posted on"]), 4.),
+        // Dealers print old orders again: 'Page 1, Created: 11/12/2026 09:14 AM'
         (Re::new(r"(?<![a-z])page[^a-z]+created", ""), 1.),
         (says(&["printed", "print date", "printed on", "date printed", "reprinted", "reprint"]), 1.),
         (says(&["written by", "prepared by", "created by", "estimated by", "estimator", "service writer"]), 1.5),
@@ -276,7 +277,9 @@ static LABELS: LazyLock<Vec<(Re, f64)>> = LazyLock::new(|| {
             ]),
             1.5,
         ),
+        // On these the car wasn't there yet.
         (says(&["created", "date created", "created on", "appointment", "appt", "scheduled", "requested", "called"]), 1.4),
+        // Shops often need longer than they promised.
         (says(&["promised", "promise date", "promised by", "promise time", "promised time", "promise", "promised date", "promised for"]), 1.1),
         (
             says(&[
